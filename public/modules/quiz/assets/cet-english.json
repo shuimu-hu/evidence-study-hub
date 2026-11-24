@@ -1,0 +1,298 @@
+{
+  "name": "四六级英语精选套卷 · CET-4 与 CET-6",
+  "description": "15 道原创四六级英语题：CET-4 社区修理咖啡馆仔细阅读 5 题、CET-6 数字孪生学术阅读 5 题、语境词汇单选 3 题、文化与技术汉译英 2 题。阅读题附完整原文、逐题定位句及干扰项分析。",
+  "questions": [
+    {
+      "id": 1,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "1",
+      "score": 2,
+      "paper": "四六级英语精选套卷 · CET-4 Passage 1",
+      "chapter": "仔细阅读·Passage 1",
+      "chNo": 1,
+      "source": "四六级英语精选套卷 · 原创 CET-4 Passage 1 · 第1题",
+      "stem": "【阅读原文 · CET-4 Passage 1】\n\nWhen Maya Chen opened a small repair café in the basement of her neighborhood library, she expected only a few neighbors to bring broken lamps and loose buttons. Instead, the first evening drew a line that curled around the stairs. What struck her was the stories attached to them: a radio from a first apartment, a grandmother's clock, and an old toy.\n\nAt the café, volunteers do not simply fix things. They explain each step and let owners take over whenever it is safe. A cracked radio can teach circuitry, and a torn jacket can prompt a sewing lesson. The aim is to make people feel capable rather than helpless and to show that a scratched object is not necessarily ready for the rubbish bin.\n\nThe project has also changed local attitudes toward waste. Residents who once replaced faulty appliances now ask whether a new battery, a missing handle, or cleaning might be enough. Local businesses donate spare parts and tools, while skilled retirees pass on knowledge that might otherwise gather dust. The café has thus become a meeting place where generations exchange practical skills and stories.\n\nNot every repair succeeds, and volunteers are careful not to promise miracles. Some objects cannot be safely recovered, and owners are told honestly when professional help is needed. Yet a failed attempt is rarely treated as a waste of time. Participants compare notes, save the object for another day, or learn why it cannot be mended. That openness turns frustration into shared problem-solving.\n\nChen insists that the café's real achievement is measured in confidence, not in the number of items rescued. Each small success can breathe new life into both an object and its owner. A broken radio may play again, but the quieter victory is that its owner leaves thinking, after years of doubt, I can try.\n\n【题目】Which of the following is the most suitable title for the passage?",
+      "options": [
+        "A Neighborhood Workshop That Restores Objects and Confidence",
+        "Why Repairing Household Objects Is Always Cheaper",
+        "How Retired Volunteers Keep Local Libraries Running",
+        "The Growing Demand for Professional Repair Services"
+      ],
+      "answer": "A",
+      "explanation": "【定位句】Chen insists that the café's real achievement is measured in confidence, not in the number of items rescued.\n【解析】文章围绕社区修理咖啡馆展开：它帮助居民修复物品，更让参与者在动手过程中重拾信心，末段明确点出衡量标准是 confidence 而非物品数量。A 同时概括了“修复物品”和“恢复信心”两层作用，最适合做标题。\n【干扰项】B “修理总是更便宜”：原文未比较维修与购买的成本，always 也过于绝对；C “退休志愿者维持图书馆运转”：退休者只是贡献技能的一方，图书馆并非文章讨论重点；D “专业维修服务需求增长”：文章恰恰鼓励居民尝试自己动手，且说明部分物品仍需专业帮助，并非强调需求增长。\n【高频考点词】repair café 修理咖啡馆；a handful of 少数；inherited 继承的；screwdriver 螺丝刀；scratch 划痕；rubbish bin 垃圾桶；spare part 备件；retiree 退休人员；promise miracles 承诺创造奇迹；mend 修补；breathe new life into 为……注入新生命。"
+    },
+    {
+      "id": 2,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "2",
+      "score": 2,
+      "paper": "四六级英语精选套卷 · CET-4 Passage 1",
+      "chapter": "仔细阅读·Passage 1",
+      "chNo": 1,
+      "source": "四六级英语精选套卷 · 原创 CET-4 Passage 1 · 第2题",
+      "stem": "【阅读原文 · CET-4 Passage 1】\n\nWhen Maya Chen opened a small repair café in the basement of her neighborhood library, she expected only a few neighbors to bring broken lamps and loose buttons. Instead, the first evening drew a line that curled around the stairs. What struck her was the stories attached to them: a radio from a first apartment, a grandmother's clock, and an old toy.\n\nAt the café, volunteers do not simply fix things. They explain each step and let owners take over whenever it is safe. A cracked radio can teach circuitry, and a torn jacket can prompt a sewing lesson. The aim is to make people feel capable rather than helpless and to show that a scratched object is not necessarily ready for the rubbish bin.\n\nThe project has also changed local attitudes toward waste. Residents who once replaced faulty appliances now ask whether a new battery, a missing handle, or cleaning might be enough. Local businesses donate spare parts and tools, while skilled retirees pass on knowledge that might otherwise gather dust. The café has thus become a meeting place where generations exchange practical skills and stories.\n\nNot every repair succeeds, and volunteers are careful not to promise miracles. Some objects cannot be safely recovered, and owners are told honestly when professional help is needed. Yet a failed attempt is rarely treated as a waste of time. Participants compare notes, save the object for another day, or learn why it cannot be mended. That openness turns frustration into shared problem-solving.\n\nChen insists that the café's real achievement is measured in confidence, not in the number of items rescued. Each small success can breathe new life into both an object and its owner. A broken radio may play again, but the quieter victory is that its owner leaves thinking, after years of doubt, I can try.\n\n【题目】What is the main purpose of the repair café?",
+      "options": [
+        "To repair as many objects as possible within one evening",
+        "To help residents gain practical skills and self-confidence",
+        "To encourage residents to donate objects they no longer need",
+        "To train professional technicians for local businesses"
+      ],
+      "answer": "B",
+      "explanation": "【定位句】The aim is to make people feel capable rather than helpless and to show that a scratched object is not necessarily ready for the rubbish bin.\n【解析】第二段说明，志愿者不仅动手修理，还讲解步骤并让物品主人在安全时接手，目的是让人们感到自己有能力（capable），而不是无助，并改变“有划痕就该丢弃”的想法。因此 B “帮助居民获得实用技能和自信”准确。\n【干扰项】A “一晚修好尽可能多的物品”：数量不是目标，文章反而重视学习过程；C “鼓励居民捐赠不用的物品”：文中没有捐赠物品的计划；D “为当地企业培训专业技师”：参与修理的居民并非在接受职业培训。\n【高频考点词】volunteer 志愿者；owner 物主；take over 接手；circuit 电路；prompt 促使；capable 有能力的；helpless 无助的；scratch 划痕；rubbish bin 垃圾桶。"
+    },
+    {
+      "id": 3,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "3",
+      "score": 2,
+      "paper": "四六级英语精选套卷 · CET-4 Passage 1",
+      "chapter": "仔细阅读·Passage 1",
+      "chNo": 1,
+      "source": "四六级英语精选套卷 · 原创 CET-4 Passage 1 · 第3题",
+      "stem": "【阅读原文 · CET-4 Passage 1】\n\nWhen Maya Chen opened a small repair café in the basement of her neighborhood library, she expected only a few neighbors to bring broken lamps and loose buttons. Instead, the first evening drew a line that curled around the stairs. What struck her was the stories attached to them: a radio from a first apartment, a grandmother's clock, and an old toy.\n\nAt the café, volunteers do not simply fix things. They explain each step and let owners take over whenever it is safe. A cracked radio can teach circuitry, and a torn jacket can prompt a sewing lesson. The aim is to make people feel capable rather than helpless and to show that a scratched object is not necessarily ready for the rubbish bin.\n\nThe project has also changed local attitudes toward waste. Residents who once replaced faulty appliances now ask whether a new battery, a missing handle, or cleaning might be enough. Local businesses donate spare parts and tools, while skilled retirees pass on knowledge that might otherwise gather dust. The café has thus become a meeting place where generations exchange practical skills and stories.\n\nNot every repair succeeds, and volunteers are careful not to promise miracles. Some objects cannot be safely recovered, and owners are told honestly when professional help is needed. Yet a failed attempt is rarely treated as a waste of time. Participants compare notes, save the object for another day, or learn why it cannot be mended. That openness turns frustration into shared problem-solving.\n\nChen insists that the café's real achievement is measured in confidence, not in the number of items rescued. Each small success can breathe new life into both an object and its owner. A broken radio may play again, but the quieter victory is that its owner leaves thinking, after years of doubt, I can try.\n\n【题目】What contribution do local businesses and retired volunteers make?",
+      "options": [
+        "They give residents money to buy replacement appliances.",
+        "They run classes that award professional qualifications.",
+        "They provide materials and transmit useful experience.",
+        "They charge residents for repairing broken objects."
+      ],
+      "answer": "C",
+      "explanation": "【定位句】Local businesses donate spare parts and tools, while skilled retirees pass on knowledge that might otherwise gather dust.\n【解析】当地企业捐赠备件和工具，提供修理所需的物质资源；有技术的退休者传授可能被闲置的知识，发挥经验传承作用。C 的“提供材料并传递有用经验”完整概括这两类贡献。\n【干扰项】A “给居民购买替代电器的钱”：原文是捐赠备件和工具，不是现金；B “开设颁发职业资格的课程”：修理过程可能像临时教学，但没有职业资格；D “向居民收取修理费”：原文没有收费信息。\n【高频考点词】project 项目；appliance 电器；at the first sign of trouble 一出现故障就；spare part 备件；donate 捐赠；retiree 退休者；pass on 传授；gather dust 闲置、积灰；generation 一代人；exchange 交流。"
+    },
+    {
+      "id": 4,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "4",
+      "score": 2,
+      "paper": "四六级英语精选套卷 · CET-4 Passage 1",
+      "chapter": "仔细阅读·Passage 1",
+      "chNo": 1,
+      "source": "四六级英语精选套卷 · 原创 CET-4 Passage 1 · 第4题",
+      "stem": "【阅读原文 · CET-4 Passage 1】\n\nWhen Maya Chen opened a small repair café in the basement of her neighborhood library, she expected only a few neighbors to bring broken lamps and loose buttons. Instead, the first evening drew a line that curled around the stairs. What struck her was the stories attached to them: a radio from a first apartment, a grandmother's clock, and an old toy.\n\nAt the café, volunteers do not simply fix things. They explain each step and let owners take over whenever it is safe. A cracked radio can teach circuitry, and a torn jacket can prompt a sewing lesson. The aim is to make people feel capable rather than helpless and to show that a scratched object is not necessarily ready for the rubbish bin.\n\nThe project has also changed local attitudes toward waste. Residents who once replaced faulty appliances now ask whether a new battery, a missing handle, or cleaning might be enough. Local businesses donate spare parts and tools, while skilled retirees pass on knowledge that might otherwise gather dust. The café has thus become a meeting place where generations exchange practical skills and stories.\n\nNot every repair succeeds, and volunteers are careful not to promise miracles. Some objects cannot be safely recovered, and owners are told honestly when professional help is needed. Yet a failed attempt is rarely treated as a waste of time. Participants compare notes, save the object for another day, or learn why it cannot be mended. That openness turns frustration into shared problem-solving.\n\nChen insists that the café's real achievement is measured in confidence, not in the number of items rescued. Each small success can breathe new life into both an object and its owner. A broken radio may play again, but the quieter victory is that its owner leaves thinking, after years of doubt, I can try.\n\n【题目】What can we learn about the volunteers' approach to unsuccessful repairs?",
+      "options": [
+        "They hide all mistakes made during the repair process.",
+        "They guarantee to restore every object to its original state.",
+        "They avoid accepting objects that are seriously damaged.",
+        "They recognize limits and explain when expert help is needed."
+      ],
+      "answer": "D",
+      "explanation": "【定位句】Some objects cannot be safely recovered, and owners are told honestly when professional help is needed.\n【解析】not to promise miracles 表示不承诺“奇迹般”的结果；随后文章指出，有些物品无法安全修复，志愿者会如实告诉物主何时需要专业帮助。D 准确体现了他们对修复限度的认识和诚实说明。\n【干扰项】A “隐瞒所有修理错误”：文章没有隐瞒错误，反而提倡比较经验、共同分析；B “保证每件物品恢复原状”：与 promise miracles 和 cannot be safely recovered 相反；C “拒收严重损坏的物品”：原文只说必要时建议寻求专业帮助，并未拒收。\n【高频考点词】succeed 成功；promise miracles 承诺创造奇迹；safely 安全地；recover 修复、恢复；professional 专业的；failed attempt 失败的尝试；compare notes 交流经验、商讨；mend 修补；frustration 挫败感；problem-solving 解决问题。"
+    },
+    {
+      "id": 5,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "5",
+      "score": 2,
+      "paper": "四六级英语精选套卷 · CET-4 Passage 1",
+      "chapter": "仔细阅读·Passage 1",
+      "chNo": 1,
+      "source": "四六级英语精选套卷 · 原创 CET-4 Passage 1 · 第5题",
+      "stem": "【阅读原文 · CET-4 Passage 1】\n\nWhen Maya Chen opened a small repair café in the basement of her neighborhood library, she expected only a few neighbors to bring broken lamps and loose buttons. Instead, the first evening drew a line that curled around the stairs. What struck her was the stories attached to them: a radio from a first apartment, a grandmother's clock, and an old toy.\n\nAt the café, volunteers do not simply fix things. They explain each step and let owners take over whenever it is safe. A cracked radio can teach circuitry, and a torn jacket can prompt a sewing lesson. The aim is to make people feel capable rather than helpless and to show that a scratched object is not necessarily ready for the rubbish bin.\n\nThe project has also changed local attitudes toward waste. Residents who once replaced faulty appliances now ask whether a new battery, a missing handle, or cleaning might be enough. Local businesses donate spare parts and tools, while skilled retirees pass on knowledge that might otherwise gather dust. The café has thus become a meeting place where generations exchange practical skills and stories.\n\nNot every repair succeeds, and volunteers are careful not to promise miracles. Some objects cannot be safely recovered, and owners are told honestly when professional help is needed. Yet a failed attempt is rarely treated as a waste of time. Participants compare notes, save the object for another day, or learn why it cannot be mended. That openness turns frustration into shared problem-solving.\n\nChen insists that the café's real achievement is measured in confidence, not in the number of items rescued. Each small success can breathe new life into both an object and its owner. A broken radio may play again, but the quieter victory is that its owner leaves thinking, after years of doubt, I can try.\n\n【题目】What does Chen consider to be the café's most meaningful achievement?",
+      "options": [
+        "It can help ordinary people believe in their own abilities.",
+        "It can persuade people to abandon damaged possessions.",
+        "It can make repair skills seem easy and risk-free.",
+        "It can ensure that old objects become valuable antiques."
+      ],
+      "answer": "A",
+      "explanation": "【定位句】A broken radio may play again, but the quieter victory is that its owner leaves thinking, after years of doubt, I can try.\n【解析】收音机重新播放是看得见的成果，而更安静、更深层的胜利是物主在多年自我怀疑后开始相信“我可以试一试”。这呼应首段和末段对自信的强调，说明小修理能帮助普通人相信自己的能力，选 A。\n【干扰项】B “劝说人们放弃损坏物品”：与文章主旨相反；C “让修理技能显得简单且毫无风险”：文中明确承认失败和安全修复的限度；D “确保旧物成为贵重古董”：原文强调物品的情感与使用价值，没有谈及其市场价值。\n【高频考点词】achievement 成就；measure 衡量；rescue 挽救；household possession 家用物品；breathe new life into 为……注入新生命；quieter victory 不那么显眼的胜利；doubt 怀疑；believe in 相信；abandon 放弃；risk-free 无风险的；antique 古董。"
+    },
+    {
+      "id": 6,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "6",
+      "score": 2,
+      "paper": "四六级英语精选套卷 · CET-6 Passage 2",
+      "chapter": "仔细阅读·Passage 2",
+      "chNo": 2,
+      "source": "四六级英语精选套卷 · 原创 CET-6 Passage 2 · 第6题",
+      "stem": "【阅读原文 · CET-6 Passage 2】\n\nDigital twins, software models that mirror the condition of a physical system, have moved from a niche engineering tool into a tempting solution for urban management. A virtual copy of a bridge can combine sensor readings, weather records, and inspection reports, allowing engineers to test how different loads might affect its structure before choosing a repair. A hospital may likewise simulate patient flow through its wards, not to replace professional judgment, but to identify bottlenecks that are difficult to see in everyday operation.\n\nThe appeal is easy to understand. Physical experiments are costly, and many systems cannot be disturbed while people depend on them. A model can be run repeatedly under conditions that have never occurred, and an intervention can be compared with alternatives without interrupting the real service. For this reason, digital twins are often described as rehearsal spaces for decisions rather than crystal balls that forecast the future.\n\nThat distinction matters because a twin is only as reliable as the data and assumptions that sustain it. Sensors drift, buildings change, and human behavior resists neat mathematical rules. A model that reproduces yesterday's patterns accurately may still fail when an unusual heat wave, a sudden policy change, or a new social habit alters the underlying relationships. The polished image on a screen can therefore create an illusion of completeness, hiding information that was never collected.\n\nThere is also a political dimension to supposedly neutral models. City officials must decide which neighborhoods receive sensors, which forms of damage count as urgent, and whose schedules deserve priority. If the people most affected by these choices are excluded from designing the system, the twin may reproduce existing inequalities while presenting them as technical necessities. Transparency about data sources and uncertainty is consequently not merely an academic virtue; it is a condition of accountable government.\n\nThe most useful twins are therefore not those that imitate reality most elaborately, but those that make their limitations easiest to examine. They should allow users to question assumptions, compare outcomes, and revise a decision after unexpected events. Used in this way, a digital twin does not hand responsibility to an algorithm. It supports a more disciplined form of judgment by making trade-offs visible and keeping human choices open to challenge.\n\n【题目】What is the central argument of the passage?",
+      "options": [
+        "Digital twins will eventually replace human urban managers.",
+        "Digital twins help decision-making if their limits remain visible.",
+        "Detailed simulation guarantees accurate predictions of the future.",
+        "Technical expertise alone can ensure neutral urban policies."
+      ],
+      "answer": "B",
+      "explanation": "【定位句】It supports a more disciplined form of judgment by making trade-offs visible and keeping human choices open to challenge.\n【解析】文章肯定数字孪生模拟现实、比较方案的价值，同时强调数据与假设的局限，以及模型背后的政治选择。末句指出，它的作用是让权衡更清晰、让人的判断保持可质疑性，而不是取代人的责任。因此 B 最全面。\n【干扰项】A “最终取代人类城市管理者”：与 does not hand responsibility to an algorithm 相悖；C “精细模拟保证准确预测未来”：原文明确反对把数字孪生当作预测未来的 crystal balls，且模型可能失效；D “仅靠技术专长即可保证中立政策”：第三段说明模型受数据限制，第四段更指出其中包含政治价值选择。\n【高频考点词】digital twin 数字孪生；mirror 映射、反映；niche 小众的；virtual 虚拟的；sensor 传感器；inspection 检查；bottleneck 瓶颈；intervention 干预措施；rehearsal space 排练空间；crystal ball 水晶球（喻预言工具）；trade-off 权衡；accountable 负有责任的。"
+    },
+    {
+      "id": 7,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "7",
+      "score": 2,
+      "paper": "四六级英语精选套卷 · CET-6 Passage 2",
+      "chapter": "仔细阅读·Passage 2",
+      "chNo": 2,
+      "source": "四六级英语精选套卷 · 原创 CET-6 Passage 2 · 第7题",
+      "stem": "【阅读原文 · CET-6 Passage 2】\n\nDigital twins, software models that mirror the condition of a physical system, have moved from a niche engineering tool into a tempting solution for urban management. A virtual copy of a bridge can combine sensor readings, weather records, and inspection reports, allowing engineers to test how different loads might affect its structure before choosing a repair. A hospital may likewise simulate patient flow through its wards, not to replace professional judgment, but to identify bottlenecks that are difficult to see in everyday operation.\n\nThe appeal is easy to understand. Physical experiments are costly, and many systems cannot be disturbed while people depend on them. A model can be run repeatedly under conditions that have never occurred, and an intervention can be compared with alternatives without interrupting the real service. For this reason, digital twins are often described as rehearsal spaces for decisions rather than crystal balls that forecast the future.\n\nThat distinction matters because a twin is only as reliable as the data and assumptions that sustain it. Sensors drift, buildings change, and human behavior resists neat mathematical rules. A model that reproduces yesterday's patterns accurately may still fail when an unusual heat wave, a sudden policy change, or a new social habit alters the underlying relationships. The polished image on a screen can therefore create an illusion of completeness, hiding information that was never collected.\n\nThere is also a political dimension to supposedly neutral models. City officials must decide which neighborhoods receive sensors, which forms of damage count as urgent, and whose schedules deserve priority. If the people most affected by these choices are excluded from designing the system, the twin may reproduce existing inequalities while presenting them as technical necessities. Transparency about data sources and uncertainty is consequently not merely an academic virtue; it is a condition of accountable government.\n\nThe most useful twins are therefore not those that imitate reality most elaborately, but those that make their limitations easiest to examine. They should allow users to question assumptions, compare outcomes, and revise a decision after unexpected events. Used in this way, a digital twin does not hand responsibility to an algorithm. It supports a more disciplined form of judgment by making trade-offs visible and keeping human choices open to challenge.\n\n【题目】Why might a hospital use a digital twin of patient flow?",
+      "options": [
+        "To replace doctors when making clinical decisions",
+        "To forecast every illness before it develops",
+        "To reveal congestion that routine operations may obscure",
+        "To reduce the need for hospitals to collect patient data"
+      ],
+      "answer": "C",
+      "explanation": "【定位句】A hospital may likewise simulate patient flow through its wards, not to replace professional judgment, but to identify bottlenecks that are difficult to see in everyday operation.\n【解析】医院用数字孪生模拟病区内的患者流动，目的不是取代专业判断，而是发现日常运营中不易察觉的瓶颈，例如拥挤或流程受阻之处。C 的“揭示常规运营可能掩盖的拥堵”与原文一致。\n【干扰项】A “取代医生作临床决策”：原文明确说 not to replace professional judgment；B “预测每种疾病”：原文只涉及患者流动和流程瓶颈，未讨论疾病预测；D “减少医院收集患者数据的需要”：模拟恰恰依赖数据，文中没有减少收集的说法。\n【高频考点词】likewise 同样地；simulate 模拟；patient flow 患者流；ward 病房；professional judgment 专业判断；identify 识别；bottleneck 瓶颈；everyday operation 日常运营；congestion 拥堵；obscure 掩盖；clinical 临床的。"
+    },
+    {
+      "id": 8,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "8",
+      "score": 2,
+      "paper": "四六级英语精选套卷 · CET-6 Passage 2",
+      "chapter": "仔细阅读·Passage 2",
+      "chNo": 2,
+      "source": "四六级英语精选套卷 · 原创 CET-6 Passage 2 · 第8题",
+      "stem": "【阅读原文 · CET-6 Passage 2】\n\nDigital twins, software models that mirror the condition of a physical system, have moved from a niche engineering tool into a tempting solution for urban management. A virtual copy of a bridge can combine sensor readings, weather records, and inspection reports, allowing engineers to test how different loads might affect its structure before choosing a repair. A hospital may likewise simulate patient flow through its wards, not to replace professional judgment, but to identify bottlenecks that are difficult to see in everyday operation.\n\nThe appeal is easy to understand. Physical experiments are costly, and many systems cannot be disturbed while people depend on them. A model can be run repeatedly under conditions that have never occurred, and an intervention can be compared with alternatives without interrupting the real service. For this reason, digital twins are often described as rehearsal spaces for decisions rather than crystal balls that forecast the future.\n\nThat distinction matters because a twin is only as reliable as the data and assumptions that sustain it. Sensors drift, buildings change, and human behavior resists neat mathematical rules. A model that reproduces yesterday's patterns accurately may still fail when an unusual heat wave, a sudden policy change, or a new social habit alters the underlying relationships. The polished image on a screen can therefore create an illusion of completeness, hiding information that was never collected.\n\nThere is also a political dimension to supposedly neutral models. City officials must decide which neighborhoods receive sensors, which forms of damage count as urgent, and whose schedules deserve priority. If the people most affected by these choices are excluded from designing the system, the twin may reproduce existing inequalities while presenting them as technical necessities. Transparency about data sources and uncertainty is consequently not merely an academic virtue; it is a condition of accountable government.\n\nThe most useful twins are therefore not those that imitate reality most elaborately, but those that make their limitations easiest to examine. They should allow users to question assumptions, compare outcomes, and revise a decision after unexpected events. Used in this way, a digital twin does not hand responsibility to an algorithm. It supports a more disciplined form of judgment by making trade-offs visible and keeping human choices open to challenge.\n\n【题目】What does Paragraph 3 suggest about the reliability of digital twins?",
+      "options": [
+        "Human behavior can always be expressed in exact mathematical rules.",
+        "Historical accuracy makes a model reliable under all future conditions.",
+        "A polished simulation necessarily contains all necessary information.",
+        "Changing circumstances can undermine a previously accurate model."
+      ],
+      "answer": "D",
+      "explanation": "【定位句】A model that reproduces yesterday's patterns accurately may still fail when an unusual heat wave, a sudden policy change, or a new social habit alters the underlying relationships.\n【解析】模型即使能准确再现过去的模式，遇到极端高温、政策突变或新社会习惯时也可能失效，因为这些变化会改变原有关系。这说明模型的可靠性依赖数据和假设，环境变化会削弱其有效性，选 D。\n【干扰项】A “人类行为总能被精确数学规则表达”：原文说 human behavior resists neat mathematical rules，意思相反；B “历史准确保证未来任何条件下可靠”：原文用 may still fail 直接否定；C “精致模拟必然包含所有必要信息”：模型可能遗漏从未收集的数据，产生 illusion of completeness。\n【高频考点词】distinction 区别；reliable 可靠的；assumption 假设；sustain 维持；drift 漂移、偏移；resist 抗拒、难以服从；neat 简洁整齐的；underlying 根本的；polished 精美的；illusion 错觉；completeness 完整性；undermine 削弱。"
+    },
+    {
+      "id": 9,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "9",
+      "score": 2,
+      "paper": "四六级英语精选套卷 · CET-6 Passage 2",
+      "chapter": "仔细阅读·Passage 2",
+      "chNo": 2,
+      "source": "四六级英语精选套卷 · 原创 CET-6 Passage 2 · 第9题",
+      "stem": "【阅读原文 · CET-6 Passage 2】\n\nDigital twins, software models that mirror the condition of a physical system, have moved from a niche engineering tool into a tempting solution for urban management. A virtual copy of a bridge can combine sensor readings, weather records, and inspection reports, allowing engineers to test how different loads might affect its structure before choosing a repair. A hospital may likewise simulate patient flow through its wards, not to replace professional judgment, but to identify bottlenecks that are difficult to see in everyday operation.\n\nThe appeal is easy to understand. Physical experiments are costly, and many systems cannot be disturbed while people depend on them. A model can be run repeatedly under conditions that have never occurred, and an intervention can be compared with alternatives without interrupting the real service. For this reason, digital twins are often described as rehearsal spaces for decisions rather than crystal balls that forecast the future.\n\nThat distinction matters because a twin is only as reliable as the data and assumptions that sustain it. Sensors drift, buildings change, and human behavior resists neat mathematical rules. A model that reproduces yesterday's patterns accurately may still fail when an unusual heat wave, a sudden policy change, or a new social habit alters the underlying relationships. The polished image on a screen can therefore create an illusion of completeness, hiding information that was never collected.\n\nThere is also a political dimension to supposedly neutral models. City officials must decide which neighborhoods receive sensors, which forms of damage count as urgent, and whose schedules deserve priority. If the people most affected by these choices are excluded from designing the system, the twin may reproduce existing inequalities while presenting them as technical necessities. Transparency about data sources and uncertainty is consequently not merely an academic virtue; it is a condition of accountable government.\n\nThe most useful twins are therefore not those that imitate reality most elaborately, but those that make their limitations easiest to examine. They should allow users to question assumptions, compare outcomes, and revise a decision after unexpected events. Used in this way, a digital twin does not hand responsibility to an algorithm. It supports a more disciplined form of judgment by making trade-offs visible and keeping human choices open to challenge.\n\n【题目】What would help prevent a digital twin from reproducing existing inequalities?",
+      "options": [
+        "Involving affected residents in system design",
+        "Allowing technical experts to set all priorities alone",
+        "Using simulated results to conceal data uncertainty",
+        "Installing sensors in every neighborhood at once"
+      ],
+      "answer": "A",
+      "explanation": "【定位句】If the people most affected by these choices are excluded from designing the system, the twin may reproduce existing inequalities while presenting them as technical necessities.\n【解析】本段指出，传感器布局、损害的紧急程度和优先级都包含政治选择。如果排除受影响最深的群体，系统可能复制既有不平等。因此，避免这种问题需要让受影响居民参与设计，选 A。\n【干扰项】B “让技术专家独自决定所有优先级”：会延续文中批评的排除式决策；C “用模拟结果掩盖数据不确定性”：与 Transparency about data sources and uncertainty 相悖；D “立刻在所有社区安装传感器”：原文讨论的是资源分配与参与，不是统一安装，也未给出这一要求。\n【高频考点词】political dimension 政治层面；supposedly 据称、 supposed 假定的；neighborhood 社区；urgent 紧急的；priority 优先事项；exclude 排除；reproduce 复制、再现；inequality 不平等；transparency 透明；uncertainty 不确定性；academic virtue 学术价值；accountable government 负责任的政府。"
+    },
+    {
+      "id": 10,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "10",
+      "score": 2,
+      "paper": "四六级英语精选套卷 · CET-6 Passage 2",
+      "chapter": "仔细阅读·Passage 2",
+      "chNo": 2,
+      "source": "四六级英语精选套卷 · 原创 CET-6 Passage 2 · 第10题",
+      "stem": "【阅读原文 · CET-6 Passage 2】\n\nDigital twins, software models that mirror the condition of a physical system, have moved from a niche engineering tool into a tempting solution for urban management. A virtual copy of a bridge can combine sensor readings, weather records, and inspection reports, allowing engineers to test how different loads might affect its structure before choosing a repair. A hospital may likewise simulate patient flow through its wards, not to replace professional judgment, but to identify bottlenecks that are difficult to see in everyday operation.\n\nThe appeal is easy to understand. Physical experiments are costly, and many systems cannot be disturbed while people depend on them. A model can be run repeatedly under conditions that have never occurred, and an intervention can be compared with alternatives without interrupting the real service. For this reason, digital twins are often described as rehearsal spaces for decisions rather than crystal balls that forecast the future.\n\nThat distinction matters because a twin is only as reliable as the data and assumptions that sustain it. Sensors drift, buildings change, and human behavior resists neat mathematical rules. A model that reproduces yesterday's patterns accurately may still fail when an unusual heat wave, a sudden policy change, or a new social habit alters the underlying relationships. The polished image on a screen can therefore create an illusion of completeness, hiding information that was never collected.\n\nThere is also a political dimension to supposedly neutral models. City officials must decide which neighborhoods receive sensors, which forms of damage count as urgent, and whose schedules deserve priority. If the people most affected by these choices are excluded from designing the system, the twin may reproduce existing inequalities while presenting them as technical necessities. Transparency about data sources and uncertainty is consequently not merely an academic virtue; it is a condition of accountable government.\n\nThe most useful twins are therefore not those that imitate reality most elaborately, but those that make their limitations easiest to examine. They should allow users to question assumptions, compare outcomes, and revise a decision after unexpected events. Used in this way, a digital twin does not hand responsibility to an algorithm. It supports a more disciplined form of judgment by making trade-offs visible and keeping human choices open to challenge.\n\n【题目】What feature makes a digital twin most useful, according to the last paragraph?",
+      "options": [
+        "Those that display the most detailed and realistic images",
+        "Those that hide uncertainty to produce a single clear answer",
+        "Those that permit scrutiny of assumptions and human revision",
+        "Those that turn every management decision into an automatic one"
+      ],
+      "answer": "C",
+      "explanation": "【定位句】They should allow users to question assumptions, compare outcomes, and revise a decision after unexpected events.\n【解析】末段先指出，最有用的数字孪生不是模仿现实最复杂的，而是让局限最容易接受检验的。随后具体说明，用户应能质疑假设、比较结果，并在意外事件后修改决定。C 准确对应这些特征。\n【干扰项】A “展示最细致、最逼真的图像”：文中以 not those that imitate reality most elaborately 否定这种标准；B “隐藏不确定性以给出唯一明确答案”：与透明和可质疑性相反；D “把每项管理决策自动化”：数字孪生不把责任交给算法，而是支持人的判断。\n【高频考点词】elaborately 复杂而精细地；limitation 局限；examine 检验；question assumptions 质疑假设；compare outcomes 比较结果；revise 修改；unexpected 意外的；hand responsibility 移交责任；algorithm 算法；disciplined 严谨的、有纪律的；trade-off 权衡；automatic 自动的。"
+    },
+    {
+      "id": 11,
+      "type": "single",
+      "typeLabel": "语境词汇",
+      "no": "11",
+      "score": 2,
+      "paper": "四六级英语精选套卷 · CET 词汇单选",
+      "chapter": "词汇理解·语境运用",
+      "chNo": 2,
+      "source": "四六级英语精选套卷 · 原创语境词汇 · 第11题",
+      "stem": "The new housing policy is likely to ______ existing inequalities unless officials consult the communities most affected.",
+      "options": [
+        "alleviate",
+        "exacerbate",
+        "authenticate",
+        "integrate"
+      ],
+      "answer": "B",
+      "explanation": "【解析】unless 表示“除非”，整句指出：如果官员不咨询受影响最大的社区，新住房政策可能会让既有不平等变得更严重。exacerbate 意为“使恶化、加剧”，符合不利语境。alleviate 是“减轻”，与逻辑方向相反；authenticate 意为“鉴定真伪”；integrate 意为“整合、融合”。\n【高频考点词】exacerbate 使恶化、加剧；alleviate 减轻、缓解；authenticate 鉴定真伪；integrate 整合；inequality 不平等；consult 咨询；affected 受影响的；unless 除非。"
+    },
+    {
+      "id": 12,
+      "type": "single",
+      "typeLabel": "语境词汇",
+      "no": "12",
+      "score": 2,
+      "paper": "四六级英语精选套卷 · CET 词汇单选",
+      "chapter": "词汇理解·语境运用",
+      "chNo": 2,
+      "source": "四六级英语精选套卷 · 原创语境词汇 · 第12题",
+      "stem": "Before publishing the study, the research team asked an independent laboratory to ______ its findings by repeating the experiment.",
+      "options": [
+        "corroborate",
+        "culminate",
+        "commemorate",
+        "compensate"
+      ],
+      "answer": "A",
+      "explanation": "【解析】by repeating the experiment 说明了验证方式：研究团队请独立实验室重复实验，以证实研究发现。corroborate 意为“证实、为……提供确证”，常与 evidence、findings 搭配。culminate 意为“达到顶点”，通常搭配 in；commemorate 意为“纪念”；compensate 意为“补偿”。\n【高频考点词】corroborate 证实、确证；culminate in 以……告终、达到顶点；commemorate 纪念；compensate 补偿；independent 独立的；laboratory 实验室；finding 研究发现；publish 发表。"
+    },
+    {
+      "id": 13,
+      "type": "single",
+      "typeLabel": "语境词汇",
+      "no": "13",
+      "score": 2,
+      "paper": "四六级英语精选套卷 · CET 词汇单选",
+      "chapter": "词汇理解·语境运用",
+      "chNo": 2,
+      "source": "四六级英语精选套卷 · 原创语境词汇 · 第13题",
+      "stem": "By digitizing its archive, the museum has made thousands of rare documents ______ to researchers around the world.",
+      "options": [
+        "relevant",
+        "accessible",
+        "redundant",
+        "vulnerable"
+      ],
+      "answer": "B",
+      "explanation": "【解析】博物馆将档案数字化后，世界各地的研究者能够查阅这些稀有文献，因此它们变得“可获取、可访问”。accessible to sb. 是常用搭配，意为“某人能够获取的”。relevant 意为“相关的”；redundant 意为“多余的、被裁撤的”；vulnerable 意为“易受伤害的”。\n【高频考点词】accessible 可获取的、可访问的；relevant 相关的；redundant 多余的、冗余的；vulnerable 脆弱的、易受攻击的；digitize 数字化；archive 档案馆、档案；rare 稀有的；document 文献。"
+    },
+    {
+      "id": 14,
+      "type": "subjective",
+      "typeLabel": "汉译英",
+      "no": "14",
+      "score": 2,
+      "paper": "四六级英语精选套卷 · 文化与技术翻译",
+      "chapter": "翻译·汉译英",
+      "chNo": 3,
+      "source": "四六级英语精选套卷 · 原创汉译英 · 第14题",
+      "stem": "请将下列句子译成英文：\n中医药典籍不仅记录了古人对疾病的观察，也体现了他们尊重自然、调养身心的人生智慧。",
+      "answer": [
+        "Classical Chinese medical texts not only record ancient people's observations of illness, but also embody their wisdom on living in harmony with nature and nurturing both body and mind."
+      ],
+      "explanation": "【解析】原句主干为“典籍不仅记录……，也体现……”，可处理为 not only… but also… 的并列结构。record 后接“观察”的对应名词 observations；embody 表示“体现”，wisdom on… 表示“关于……的智慧”。“调养身心”不宜逐字硬译，nurturing both body and mind 自然传达调养身体与心灵的意涵。\n【高频考点词】classical 经典的；medical texts 医学典籍；record 记录；observation 观察；illness 疾病；embody 体现；wisdom 智慧；in harmony with 与……和谐相处；nurture 滋养、培养；body and mind 身心。"
+    },
+    {
+      "id": 15,
+      "type": "subjective",
+      "typeLabel": "汉译英",
+      "no": "15",
+      "score": 2,
+      "paper": "四六级英语精选套卷 · 文化与技术翻译",
+      "chapter": "翻译·汉译英",
+      "chNo": 3,
+      "source": "四六级英语精选套卷 · 原创汉译英 · 第15题",
+      "stem": "请将下列句子译成英文：\n人工智能在提高生产效率的同时，也可能使部分劳动者处于不利地位，因此，技术进步的成果应当被更广泛地分享。",
+      "answer": [
+        "While artificial intelligence can improve productivity, it may also put some workers at a disadvantage; therefore, the benefits of technological progress should be shared more widely."
+      ],
+      "explanation": "【解析】“在……的同时”可用 While 引导让步状语从句；“使部分劳动者处于不利地位”对应固定搭配 put some workers at a disadvantage，不能直译为 make… in a bad position。“因此”用 therefore 连接结果；“成果应当被更广泛地分享”处理为 the benefits… should be shared more widely，其中 benefits 比 achievements 更自然地表示发展带来的实际收益。\n【高频考点词】artificial intelligence 人工智能；productivity 生产效率；at a disadvantage 处于不利地位；therefore 因此；benefit 益处、成果；technological progress 技术进步；share 分享。"
+    }
+  ]
+}

@@ -275,24 +275,27 @@ export function createQuizStore(opts = {}) {
 
   async function init() {
     restore();
-    const [mathRaw, researchRaw, kyMath1Raw, kyMath2Raw, kyEnglishRaw] = await Promise.all([
+    const [mathRaw, researchRaw, kyMath1Raw, kyMath2Raw, kyEnglishRaw, cetEnglishRaw] = await Promise.all([
       fetchJson(assetsBase + 'questions.json'),
       fetchJson(assetsBase + 'research-methods.json'),
       fetchJson(assetsBase + 'kaoyan-math1.json'),
       fetchJson(assetsBase + 'kaoyan-math2.json'),
-      fetchJson(assetsBase + 'kaoyan-english.json')
+      fetchJson(assetsBase + 'kaoyan-english.json'),
+      fetchJson(assetsBase + 'cet-english.json')
     ]);
     const math = normalizeBank(mathRaw, 'cmc-math', '全国大学生数学竞赛真题库');
     const research = normalizeBank(researchRaw, 'research-methods', '科研与实验方法客观题示例库');
     const kyMath1 = normalizeBank(kyMath1Raw, 'kaoyan-math1', '考研数学（一）真题库');
     const kyMath2 = normalizeBank(kyMath2Raw, 'kaoyan-math2', '考研数学（二）真题库');
     const kyEnglish = normalizeBank(kyEnglishRaw, 'kaoyan-english', '考研英语（一）真题库');
+    const cetEnglish = normalizeBank(cetEnglishRaw, 'cet-english', '四六级英语精选套卷');
     banks = [
       { id: 'cmc-math', name: '全国大学生数学竞赛真题库', desc: `${math.questions.length} 道真题 · 2009–2025 · 含 LaTeX 公式与官方出处`, builtin: true, questions: math.questions },
       { id: 'research-methods', name: research.name, desc: researchRaw.description || `${research.questions.length} 道客观题 · 自动判分演示`, builtin: true, questions: research.questions },
       { id: 'kaoyan-math1', name: kyMath1.name, desc: `${kyMath1.questions.length} 道真题 · 2024–2025 · 选择自动判分 + 解答草稿纸演算`, builtin: true, questions: kyMath1.questions },
       { id: 'kaoyan-math2', name: kyMath2.name, desc: `${kyMath2.questions.length} 道真题 · 2024 · 附标准答案与逐步解析`, builtin: true, questions: kyMath2.questions },
       { id: 'kaoyan-english', name: kyEnglish.name, desc: `${kyEnglish.questions.length} 题 · 2023 · 完整阅读段落 · 划词查词联动`, builtin: true, questions: kyEnglish.questions },
+      { id: 'cet-english', name: cetEnglish.name, desc: `${cetEnglish.questions.length} 题 · 原创 CET-4 / CET-6 阅读 + 词汇与段落翻译 · 划词收词回跳`, builtin: true, questions: cetEnglish.questions },
       ...state.customBanks.map(b => ({ id: b.id, name: b.name, desc: `${b.questions.length} 题 · 自定义导入`, builtin: false, questions: b.questions, createdAt: b.createdAt, course: b.course || null }))
     ];
     if (!banks.some(b => b.id === state.prefs.bankId)) state.prefs.bankId = banks[0].id;

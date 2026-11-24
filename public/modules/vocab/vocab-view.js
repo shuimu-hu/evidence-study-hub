@@ -7,6 +7,7 @@
 
 import * as store from './vocab-store.js';
 import { installWordLookup } from './word-lookup.js';
+import { mountDeepLearning } from './deep-learning.js';
 
 /* ---------------- 内置范文数据（原创编写，结构参考四六级考纲题材） ---------------- */
 
@@ -365,7 +366,8 @@ export function mountVocabModule(rootEl, hooks = {}) {
   const tabDefs = [
     ['cards', '📇 词卡记忆'],
     ['writing', '✍️ 作文背诵'],
-    ['lookup', '🔍 划词查词']
+    ['lookup', '🔍 划词查词'],
+    ['deep', '🎧 精听与长难句']
   ];
   const tabButtons = new Map();
   for (const [id, label] of tabDefs) {
@@ -379,8 +381,10 @@ export function mountVocabModule(rootEl, hooks = {}) {
     cards: el('div', 'vc-panel'),
     writing: el('div', 'vc-panel'),
     lookup: el('div', 'vc-panel'),
+    deep: el('div', 'vc-panel'),
   };
   for (const p of Object.values(panels)) rootEl.appendChild(p);
+  let deepHandle = null;
 
   function switchTab(id) {
     view.tab = id;
@@ -388,6 +392,10 @@ export function mountVocabModule(rootEl, hooks = {}) {
     for (const [tid, p] of Object.entries(panels)) p.style.display = tid === id ? '' : 'none';
     if (id === 'cards') refreshDashboard();
     if (id === 'lookup') renderLookupTab();
+    if (id === 'deep') {
+      if (!deepHandle) deepHandle = mountDeepLearning(panels.deep, hooks);
+      else deepHandle.switchTab('sentence');
+    }
   }
 
   /* ================= Tab 1 词卡记忆 ================= */
@@ -680,6 +688,12 @@ export function mountVocabModule(rootEl, hooks = {}) {
     const p = el('div', 'vc-ctxtext');
     appendHighlighted(p, entry.contextSentence, entry.word);
     box.appendChild(p);
+    if (entry.sourceUid) {
+      box.appendChild(btn('vc-btn tiny vc-jumpquiz', '→ 跳回原阅读题', () => {
+        if (hooks.onJumpToQuiz) void hooks.onJumpToQuiz(entry.sourceUid);
+        else toast('当前预览未接入刷题跳转', 'warn');
+      }));
+    }
     return box;
   }
 
@@ -1508,6 +1522,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
       document.removeEventListener('keydown', onKeydown);
       unsubStore();
       if (essayLookupUninstall) essayLookupUninstall();
+      if (deepHandle) deepHandle.destroy();
       for (const u of lookupUninstalls) u();
       for (const u of uninstalls) u();
       try { window.speechSynthesis?.cancel(); } catch { /* 忽略 */ }

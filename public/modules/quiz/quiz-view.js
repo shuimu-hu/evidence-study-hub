@@ -1170,7 +1170,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   /* ---------- 闭卷模考题卡 ---------- */
   function buildExamCard(q, passage) {
     const ex = exam();
-    const card = h('article', { class: 'qz-card qz-exam-card' });
+    const card = h('article', { class: 'qz-card qz-exam-card', 'data-quiz-uid': q.uid });
     const flagged = !!ex.flags[q.uid];
     const tags = h('div', { class: 'qz-tags' },
       h('span', { class: 'qz-tag kind', text: KIND_LABEL[q.kind] }));
@@ -1223,7 +1223,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
       const ch = ex.answers[q.uid] || [];
       if (ch.length) rec = { ...(rec || {}), status: sameSet(ch, q.answer) ? 'correct' : 'wrong', choice: ch, fromExam: true };
     }
-    const card = h('article', { class: 'qz-card' });
+    const card = h('article', { class: 'qz-card', 'data-quiz-uid': q.uid });
     const mi = store.mistakeInfo(q.uid);
 
     const tags = h('div', { class: 'qz-tags' },
@@ -1316,6 +1316,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     if (S.split && S.split.key === passage.key) {
       S.split.rightCol.textContent = '';
       S.split.rightCol.append(card);
+      S.split.leftCard.dataset.quizUid = q.uid;
       S.split.qBadge.textContent = `正在做 · 第 ${S.idx + 1} 题`;
       updateHlUI();
       return;
@@ -1341,7 +1342,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
       collapseBtn.textContent = on ? '展开原文' : '收起原文';
     } }, '收起原文');
     const qBadge = h('span', { class: 'qz-chip info', text: `正在做 · 第 ${S.idx + 1} 题` });
-    const leftCard = h('section', { class: 'qz-card qz-passage-card', 'aria-label': '阅读原文栏' },
+    const leftCard = h('section', { class: 'qz-card qz-passage-card', 'aria-label': '阅读原文栏', 'data-quiz-uid': q.uid },
       h('div', { class: 'qz-passage-head' },
         h('div', { class: 'qz-passage-title' }, h('span', { class: 'ico', text: '◈' }), `阅读原文 · ${passage.title}`),
         qBadge, countChip, hlBtn, clearBtn, collapseBtn),

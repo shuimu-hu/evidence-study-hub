@@ -4,7 +4,7 @@ import { normalizeBank } from '../public/modules/quiz/quiz-store.js';
 import katex from 'katex';
 
 const base = fileURLToPath(new URL('../public/modules/quiz/assets/', import.meta.url));
-const files = [['kaoyan-math1.json', 'kaoyan-math1'], ['kaoyan-math2.json', 'kaoyan-math2'], ['kaoyan-english.json', 'kaoyan-english']];
+const files = [['kaoyan-math1.json', 'kaoyan-math1'], ['kaoyan-math2.json', 'kaoyan-math2'], ['kaoyan-english.json', 'kaoyan-english'], ['cet-english.json', 'cet-english']];
 let totalErr = 0, totalMath = 0, totalDrop = 0;
 const re = /\$\$([\s\S]+?)\$\$|\\\(([\s\S]+?)\\\)/g;
 

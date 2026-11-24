@@ -94,6 +94,7 @@ function normalizeEntry(raw) {
   if (raw.source) entry.source = raw.source;
   if (typeof raw.contextSentence === 'string' && raw.contextSentence.trim()) entry.contextSentence = raw.contextSentence.trim().slice(0, 240);
   if (typeof raw.contextSource === 'string' && raw.contextSource.trim()) entry.contextSource = raw.contextSource.trim().slice(0, 120);
+  if (typeof raw.sourceUid === 'string' && raw.sourceUid.trim()) entry.sourceUid = raw.sourceUid.trim().slice(0, 120);
   return entry;
 }
 
@@ -228,11 +229,19 @@ export function addExternalWord(entry) {
     note: entry?.note,
     contextSentence: entry?.contextSentence,
     contextSource: entry?.contextSource,
+    sourceUid: entry?.sourceUid,
   });
   if (!norm) return null;
   const key = norm.word.toLowerCase();
   const existing = state.notebook.find((e) => e.word.toLowerCase() === key);
-  if (existing) return existing;
+  if (existing) {
+    if (!existing.sourceUid && norm.sourceUid) {
+      existing.sourceUid = norm.sourceUid;
+      persist();
+      return existing;
+    }
+    return existing;
+  }
   norm.addedAt = Date.now();
   norm.source = entry?.source || 'manual';
   state.notebook.unshift(norm);

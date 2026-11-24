@@ -37,15 +37,16 @@ await page.evaluate(() => document.getElementById('fLinkQuiz').click());
 await new Promise(r => setTimeout(r, 900));
 const courseJumpOk = await page.evaluate(() => !document.getElementById('view-practice').hidden && !!document.querySelector('.qz-card'));
 
-// 刷题页：紧凑工具栏 + 5 题库全部可见 + 筛选默认折叠
+// 刷题页：紧凑工具栏 + 6 题库全部可见 + 筛选默认折叠
 const quizTop = await page.evaluate(() => {
   const banks = document.querySelector('.qz-banks');
   const tabs = [...banks.querySelectorAll('.qz-bank-tab')];
   const wrap = document.querySelector('.qz-filters-wrap');
   return {
     bankTabs: tabs.length,
+    cetBankVisible: tabs.some(t => t.textContent.includes('四六级英语精选套卷') && t.querySelector('.n')?.textContent === '15'),
     banksNoHScroll: banks.scrollWidth <= banks.clientWidth + 1,
-    allTabsVisible: tabs.every(t => t.offsetWidth > 0),
+    allTabsVisible: tabs.every(t => t.offsetWidth > 0 && t.getBoundingClientRect().right <= banks.getBoundingClientRect().right + 1),
     filtersCollapsed: getComputedStyle(wrap).display === 'none',
     toolbarRows: document.querySelectorAll('.qz-toolbar').length,
   };

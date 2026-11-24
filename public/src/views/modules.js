@@ -54,6 +54,20 @@ function vocabAskTutor(p) {
         p.book && `词书：${p.book}`,
       ].filter(Boolean).join('\n'),
     });
+  } else if (p.type === 'sentence') {
+    askTutor({
+      sourceModule: 'vocab-module',
+      title: `长难句精读：${p.tag || p.level || '学术英语'}`,
+      topic: p.tag || '英语长难句',
+      question: '请先不直接给全文翻译，循序讲解这个句子的语法骨架、修饰成分与翻译顺序，并给我一道同类变式练习。',
+      hiddenAnswer: p.translation || '',
+      material: [
+        `难度：${p.level || 'CET-6'}`,
+        `原句：${p.sentence || ''}`,
+        `主干：${[p.backbone?.subject, p.backbone?.verb, p.backbone?.object].filter(Boolean).join(' / ')}`,
+        `考点：${p.tag || ''}`,
+      ].filter(Boolean).join('\n'),
+    });
   } else {
     askTutor({
       sourceModule: 'vocab-module',
@@ -135,6 +149,9 @@ function ensureVocab() {
       } catch { /* 存储不可用时模块自带本地兜底提示 */ }
     },
     onAskTutor: vocabAskTutor,
+    onJumpToQuiz(uid) {
+      return gotoQuizQuestion(uid);
+    },
   });
 }
 
@@ -320,6 +337,9 @@ export function initModules(hub) {
       onShow: () => { void ensurePractice(); },
       onLeave: () => { document.querySelector('.qz-pad.open .qz-pad-head .qz-pad-icon[title*="收起草稿纸"]')?.click(); },
     },
-    vocab: { onShow: ensureVocab },
+    vocab: {
+      onShow: ensureVocab,
+      onLeave: () => { try { window.speechSynthesis?.cancel(); } catch { /* ignore */ } },
+    },
   };
 }

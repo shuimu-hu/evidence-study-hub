@@ -321,8 +321,14 @@ async function vocabAssist(req, res) {
       const text = String(body.text || '').slice(0, 6000);
       if (!text.trim()) return res.status(400).json({ error: '草稿为空' });
       user = `以下是学生参考范文「${String(body.title || '').slice(0, 120)}」(${body.level === 'CET-4' ? 'CET-4' : 'CET-6'}) 写的仿写草稿，请从结构与高分表达角度给出 3 条具体改进建议：\n${text}`;
+    } else if (body.type === 'translation') {
+      const sentence = String(body.sentence || '').slice(0, 2000);
+      const translation = String(body.userTranslation || '').slice(0, 2000);
+      const reference = String(body.reference || '').slice(0, 2000);
+      if (!sentence.trim() || !translation.trim()) return res.status(400).json({ error: '缺少原句或学习者译文' });
+      user = `请精评学习者对下列${String(body.level || 'CET-6')}难度句子的中文翻译，先指出准确性问题，再给一句更地道的参考表达，并说明一个语法要点。不要重复整段原文。\n原句：${sentence}\n学习者译文：${translation}\n参考译文：${reference || '（无）'}`;
     } else {
-      return res.status(400).json({ error: 'type 需为 word 或 writing' });
+      return res.status(400).json({ error: 'type 需为 word、writing 或 translation' });
     }
     const answer = await vocabChat(llm, ASSIST_SYSTEM, user);
     res.json({ answer });

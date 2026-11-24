@@ -124,7 +124,11 @@ function renderPop(word, hit, rect, hooks, ctx) {
   addBtn.textContent = already ? '✓ 已在生词本' : '+ 加入生词本';
   addBtn.disabled = already;
   addBtn.addEventListener('click', () => {
-    const ctxFields = ctx && ctx.sentence ? { contextSentence: ctx.sentence, contextSource: ctx.source || '' } : {};
+    const ctxFields = ctx && ctx.sentence ? {
+      contextSentence: ctx.sentence,
+      contextSource: ctx.source || '',
+      ...(ctx.sourceUid ? { sourceUid: ctx.sourceUid } : {}),
+    } : {};
     const entry = hit
       ? { word: hit.entry.word, trans: hit.entry.trans, phrases: hit.entry.phrases, source: 'lookup', ...ctxFields }
       : { word, source: 'manual', note: '划词手动收录（词库未命中）', ...ctxFields };
@@ -212,7 +216,12 @@ function handleSelection(container, hooks) {
   const block = nearestBlock(range.commonAncestorContainer, container);
   if (block) {
     const sentence = extractSentence(block, hit ? hit.entry.word : text);
-    if (sentence) ctx = { sentence, source: extractSource(block, container) };
+    const quizHost = block.closest('[data-quiz-uid]');
+    if (sentence) ctx = {
+      sentence,
+      source: extractSource(block, container),
+      ...(quizHost?.dataset.quizUid ? { sourceUid: quizHost.dataset.quizUid } : {}),
+    };
   }
   activeContainer = container;
   renderPop(text, hit, rect, hooks, ctx);
