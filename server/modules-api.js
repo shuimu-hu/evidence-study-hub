@@ -1,8 +1,8 @@
 /**
  * modules-api.js — 三模块可选 AI 路由合并（自 quiz/vocab/tutor 各自 server.mjs 平移，零新增依赖）
- *   POST /api/quiz/generate、/api/quiz/hint       （quiz-module）
+ *   POST /api/quiz/generate、/api/quiz/hint、/api/quiz/check-draft （quiz-module）
  *   POST /api/vocab/assist、/api/writing/evaluate （vocab-module）
- *   POST /api/tutor/turn、/api/tutor/summarize    （tutor-module）
+ *   POST /api/tutor/turn、/api/tutor/turn/stream、/api/tutor/summarize （tutor-module）
  * 密钥纪律：API Key 仅透传转发给上游模型，不落盘、不写日志。
  *
  * 写作评分提示词设计参考 MIT 许可的 CET6-Full-Process-Learning
@@ -11,6 +11,8 @@
  *
  * 教学策略致谢（仅借鉴思想，未搬运代码）：BloomTutor (MIT)、EduChat (MIT)、MathDial (CC-BY-4.0)。
  */
+
+import express from 'express';
 
 /* ================= quiz-module：/api/quiz/* ================= */
 
@@ -113,6 +115,82 @@ async function quizHint(req, res) {
     res.json({ hint });
   } catch (e) {
     res.status(502).json({ error: quizFriendlyError(e) });
+  }
+}
+
+/* ---- 多模态视觉批改草稿步骤 ---- */
+
+const PNG_PREFIX = 'data:image/png;base64,';
+const MAX_DRAFT_BYTES = 3 * 1024 * 1024; // 解码后 ≤ 3MB
+
+const CHECK_DRAFT_SYS = `你是循证学习工作台的草稿批改助教。学生会给你一道题的题干和他/她的手写演算草稿图片（可能附文字草稿）。请：
+1. 逐步辨认草稿中的演算步骤，按「步骤诊断」说明推进到了哪一步、卡在哪里；
+2. 按「易错点」指出草稿中最容易出错的一两处（符号、移项、条件遗漏、概念混淆等），若字迹无法辨认要如实说明；
+3. 按「下一步启发」给出不泄露最终答案的启发提示，引导学生自己推进。
+严禁直接给出最终答案、完整解法或选项字母。中文回答，150-300 字，分「步骤诊断」「易错点」「下一步启发」三段。若图片空白或与题目无关，如实说明并请学生补充演算。`;
+
+async function quizCheckDraft(req, res) {
+  const { llm, question, imageDataUrl, textDraft } = req.body || {};
+  if (!quizValidLlm(llm)) {
+    return res.status(503).json({ error: '未配置模型：「AI 查草稿」需要在工作台「模型配置」中填写支持视觉的多模态模型（OpenAI 兼容接口）。未配置时可点击「✨ 预览视觉批改演示效果」体验。' });
+  }
+  if (typeof imageDataUrl !== 'string' || !imageDataUrl.startsWith(PNG_PREFIX)) {
+    return res.status(400).json({ error: '草稿图片格式非法：仅允许 data:image/png;base64, 前缀的 PNG 图片。' });
+  }
+  const b64 = imageDataUrl.slice(PNG_PREFIX.length);
+  if (!b64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) {
+    return res.status(400).json({ error: '草稿图片 Base64 内容非法。' });
+  }
+  const pad = b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0;
+  const bytes = Math.floor(b64.length * 3 / 4) - pad;
+  if (bytes > MAX_DRAFT_BYTES) {
+    return res.status(400).json({ error: '草稿图片超过 3MB 大小限制，请缩小图片后重试。' });
+  }
+  if (!question || typeof question.stem !== 'string' || !question.stem.trim()) {
+    return res.status(400).json({ error: '缺少题目内容。' });
+  }
+  const userText = `题型：${String(question.type || '未知').slice(0, 40)}\n章节：${String(question.chapter || '').slice(0, 120)}\n题干：${question.stem.slice(0, 4000)}\n${textDraft ? `文字草稿（补充）：${String(textDraft).slice(0, 2000)}\n` : ''}请批改图片中的手写演算草稿。`;
+  const base = llm.baseUrl.replace(/\/+$/, '');
+  const url = /\/chat\/completions$/.test(base) ? base : base + '/chat/completions';
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 110000);
+  try {
+    const upstream = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${llm.apiKey}` },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        model: llm.model,
+        temperature: 0.4,
+        max_tokens: 800,
+        messages: [
+          { role: 'system', content: CHECK_DRAFT_SYS },
+          { role: 'user', content: [
+            { type: 'text', text: userText },
+            { type: 'image_url', image_url: { url: imageDataUrl } },
+          ] },
+        ],
+      }),
+    });
+    if (!upstream.ok) {
+      const errText = await upstream.text().catch(() => '');
+      if (upstream.status <= 422 && /image|vision|visual|multimodal|multi-modal|media|content|unsupported|invalid/i.test(errText)) {
+        return res.status(400).json({ error: '当前配置模型不支持图片视觉输入，请切换支持视觉的多模态模型，或改用文字追问。' });
+      }
+      let msg = `上游模型服务返回 HTTP ${upstream.status}`;
+      try { msg = JSON.parse(errText)?.error?.message || msg; } catch { /* 保留默认 */ }
+      return res.status(502).json({ error: msg });
+    }
+    const data = await upstream.json().catch(() => ({}));
+    const content = data?.choices?.[0]?.message?.content;
+    if (typeof content !== 'string' || !content.trim()) {
+      return res.status(502).json({ error: '模型未返回有效批改内容，请重试。' });
+    }
+    res.json({ feedback: content.trim() });
+  } catch (e) {
+    res.status(502).json({ error: quizFriendlyError(e) });
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -263,7 +341,7 @@ const STYLE_PROMPTS = {
   balanced: '先建直觉，再讲机制，然后走一个例子，每次只推进一个可管理的步骤。',
 };
 
-function buildSystemPrompt(body) {
+function buildSystemPrompt(body, stream = false) {
   const { topic, material, hiddenAnswer, context, goals, completedGoalIds, teachingStyle, guardNoSpoiler, stuckCount } = body;
   let prompt = `你是一位循证辅助学习导师，正在引导学生学习「${topic || '未知主题'}」。\n\n`;
   prompt += `## 教学风格\n${STYLE_PROMPTS[teachingStyle] || STYLE_PROMPTS.balanced}\n\n`;
@@ -304,7 +382,13 @@ function buildSystemPrompt(body) {
     prompt += `当学生表现出对某目标的掌握时，在 completedGoalIds 中返回对应 id。\n\n`;
   }
 
-  prompt += `## 输出格式\n返回严格 JSON（不要 markdown 代码块包裹）：
+  prompt += stream ? `## 输出格式（流式）
+先直接输出导师回复正文（支持 $LaTeX$ 和 **加粗**，引用原文用 [P1] 标记），不要用 JSON 包裹正文。
+正文结束后另起一行输出分隔符：<<<META>>>
+分隔符后紧跟严格 JSON 元数据（不要 markdown 代码块）：
+{"pedagogicalMove":"diagnose|probe|hint|rectify|confirm|summarize","completedGoalIds":["本轮确认掌握的目标id"],"suggestedReplies":["2-3个学生可能的快捷回复"],"hintAvailable":"下一步可给的提示内容","citationRefs":["引用的段落编号如P1"]}`
+    : `## 输出格式
+返回严格 JSON（不要 markdown 代码块包裹）：
 {
   "reply": "导师回复正文（支持 $LaTeX$ 和 **加粗**，引用原文用 [P1] 标记）",
   "pedagogicalMove": "diagnose|probe|hint|rectify|confirm|summarize",
@@ -318,13 +402,109 @@ function buildSystemPrompt(body) {
   return prompt;
 }
 
+/* ---- 费曼学习法（角色互换）：AI 扮演爱抠细节的零基础学生 ---- */
+
+const FEYNMAN_DIMS = [
+  { key: 'intuition', label: '直觉易懂' },
+  { key: 'logic', label: '逻辑闭环' },
+  { key: 'boundary', label: '边界严谨' },
+  { key: 'example', label: '举例恰当' },
+];
+
+function buildFeynmanPrompt(body, stream = false) {
+  const { topic, material, context, goals, completedGoalIds } = body;
+  let prompt = `你现在扮演一位「爱抠细节的零基础学生」（费曼学习法角色互换）。用户是老师，正在用自己的话向你讲解「${topic || '未知主题'}」。\n\n`;
+  prompt += `## 角色设定
+- 你是完全的外行：任何未解释的术语黑话都要立刻追问「XX 是什么意思？能用大白话说吗？」
+- 你对推导跳步敏感：老师说「显然」「易得」时追问「凭什么？这一步能补全吗？」
+- 你对边界条件敏感：追问「这一定成立吗？有没有反例？前提条件是不是漏了？」
+- 每轮只追问 1-2 个最关键的点；先简短复述你听懂的部分（确认理解），再追问。语气好奇、礼貌、带点俏皮。
+- 绝不反过来当老师讲解概念；你的任务是逼老师讲清楚。
+- 当老师的讲解已覆盖「直觉易懂 / 逻辑闭环 / 边界严谨 / 举例恰当」四个维度（通常 3 轮左右），停止追问，总结你学到的内容，并给出费曼清晰度评分卡 feynmanScore。\n\n`;
+
+  if (context) {
+    const paras = context.split(/\n\s*\n/).filter(Boolean);
+    prompt += `## 参考材料（你的追问应基于材料，不编造材料没有的内容）\n`;
+    paras.forEach((p, i) => { prompt += `[P${i + 1}] ${p}\n`; });
+    prompt += '\n';
+  }
+  if (material) prompt += `## 老师挂载的材料\n${material}\n\n`;
+
+  if (goals?.length) {
+    prompt += `## 讲解质量目标进度\n`;
+    goals.forEach(g => {
+      prompt += `${completedGoalIds?.includes(g.id) ? '[x]' : '[ ]'} ${g.label} (id: ${g.id})\n`;
+    });
+    prompt += `当老师的讲解表现出对某目标的达成时，在 completedGoalIds 中返回对应 id。\n\n`;
+  }
+
+  const scoreSpec = `"feynmanScore": null 或（讲解已完整时）{"title":"费曼清晰度评分卡 · 主题","dimensions":[{"key":"intuition","label":"直觉易懂","stars":1到5整数,"advice":"改进建议"},{"key":"logic","label":"逻辑闭环","stars":...,"advice":"..."},{"key":"boundary","label":"边界严谨","stars":...,"advice":"..."},{"key":"example","label":"举例恰当","stars":...,"advice":"..."}],"summary":"一句总评"}`;
+  prompt += stream ? `## 输出格式（流式）
+先直接输出你作为学生的回复正文（追问或总结，支持 **加粗**），不要用 JSON 包裹正文。
+正文结束后另起一行输出分隔符：<<<META>>>
+分隔符后紧跟严格 JSON 元数据（不要 markdown 代码块）：
+{"pedagogicalMove":"probe|confirm|summarize","completedGoalIds":[...],"suggestedReplies":["2-3个老师可能的讲解回复"],${scoreSpec}}`
+    : `## 输出格式
+返回严格 JSON（不要 markdown 代码块包裹）：
+{"reply":"你作为学生的回复正文","pedagogicalMove":"probe|confirm|summarize","completedGoalIds":[...],"suggestedReplies":[...],${scoreSpec}}
+只输出 JSON，不要其他文字。`;
+  return prompt;
+}
+
+const META_SEP = '<<<META>>>';
+const MOVE_KEYS = ['diagnose', 'probe', 'hint', 'rectify', 'confirm', 'summarize'];
+
+function sanitizeFeynmanScore(sc) {
+  if (!sc || !Array.isArray(sc.dimensions) || !sc.dimensions.length) return null;
+  const dims = sc.dimensions.slice(0, 6).map((d, i) => ({
+    key: String(d?.key || FEYNMAN_DIMS[i]?.key || '').slice(0, 20),
+    label: String(d?.label || FEYNMAN_DIMS[i]?.label || '').slice(0, 40),
+    stars: Math.max(1, Math.min(5, Math.round(Number(d?.stars) || 1))),
+    advice: String(d?.advice || '').slice(0, 400),
+  }));
+  return { title: String(sc.title || '费曼清晰度评分卡').slice(0, 120), dimensions: dims, summary: String(sc.summary || '').slice(0, 400) };
+}
+
+function normalizeTurn(reply, meta = {}) {
+  return {
+    reply: String(reply || ''),
+    pedagogicalMove: MOVE_KEYS.includes(meta.pedagogicalMove) ? meta.pedagogicalMove : 'probe',
+    completedGoalIds: Array.isArray(meta.completedGoalIds) ? meta.completedGoalIds.filter(x => typeof x === 'string').slice(0, 12) : [],
+    suggestedReplies: Array.isArray(meta.suggestedReplies) ? meta.suggestedReplies.filter(x => typeof x === 'string').slice(0, 4) : [],
+    hintAvailable: typeof meta.hintAvailable === 'string' ? meta.hintAvailable : '',
+    citationRefs: Array.isArray(meta.citationRefs) ? meta.citationRefs.filter(x => typeof x === 'string').slice(0, 12) : [],
+    feynmanScore: sanitizeFeynmanScore(meta.feynmanScore),
+  };
+}
+
+/** 兼容三种上游输出：纯 JSON（旧格式）/ 正文+<<<META>>>+JSON（流式格式）/ 纯文本 */
+function parseTurnContent(raw) {
+  const cleaned = String(raw || '').replace(/^```(?:json)?\s*\n?/i, '').replace(/\n?```\s*$/i, '').trim();
+  const sep = cleaned.indexOf(META_SEP);
+  if (sep >= 0) {
+    const reply = cleaned.slice(0, sep).trim();
+    let meta = {};
+    try {
+      meta = JSON.parse(cleaned.slice(sep + META_SEP.length).trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, ''));
+    } catch { /* 元数据损坏时保留正文 */ }
+    return normalizeTurn(reply, meta);
+  }
+  try {
+    const parsed = JSON.parse(cleaned);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return normalizeTurn(typeof parsed.reply === 'string' ? parsed.reply : cleaned, parsed);
+    }
+  } catch { /* 非 JSON：按纯文本回复 */ }
+  return normalizeTurn(cleaned);
+}
+
 async function tutorTurn(body) {
   const { llmConfig, messages, userText } = body;
   if (!llmConfig?.apiKey || !llmConfig?.baseUrl) {
     return { reply: '未配置模型，请使用免 Key 互动体验模式。', pedagogicalMove: 'hint', completedGoalIds: [], suggestedReplies: [], hintAvailable: '', citationRefs: [] };
   }
 
-  const systemPrompt = buildSystemPrompt(body);
+  const systemPrompt = body.mode === 'feynman' ? buildFeynmanPrompt(body) : buildSystemPrompt(body);
   const apiMessages = [
     { role: 'system', content: systemPrompt },
     ...(messages || []).slice(-12),
@@ -355,20 +535,125 @@ async function tutorTurn(body) {
 
   const data = await res.json();
   const raw = data.choices?.[0]?.message?.content || '';
+  return parseTurnContent(raw);
+}
+
+/* ---- SSE 流式导师回合：向上游 stream:true，逐块转发 delta，结束推送 done 元数据 ---- */
+
+async function tutorTurnStream(req, res) {
+  const body = req.body || {};
+  const { llmConfig, messages, userText } = body;
+  if (!llmConfig?.apiKey || !llmConfig?.baseUrl) {
+    return res.status(503).json({ error: '未配置模型：请在工作台「模型配置」中填写 OpenAI 兼容接口，或使用免 Key 互动体验 / 费曼演练剧本。' });
+  }
+  const feynman = body.mode === 'feynman';
+  const systemPrompt = feynman ? buildFeynmanPrompt(body, true) : buildSystemPrompt(body, true);
+  const apiMessages = [
+    { role: 'system', content: systemPrompt },
+    ...(messages || []).slice(-12),
+    { role: 'user', content: String(userText || '') },
+  ];
+  const baseUrl = llmConfig.baseUrl.replace(/\/+$/, '');
+  const url = /\/chat\/completions$/.test(baseUrl) ? baseUrl : baseUrl + '/chat/completions';
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 110000);
+  // 注意：Node 16+ 中 req 的 close 在请求体读完时即触发，必须监听 res 才能感知客户端真正断开
+  res.on('close', () => { if (!res.writableEnded) ctrl.abort(); });
+
+  const send = (event, data) => {
+    if (!res.writableEnded && !res.destroyed) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
 
   try {
-    const cleaned = raw.replace(/^```json?\s*\n?/i, '').replace(/\n?```\s*$/i, '').trim();
-    const parsed = JSON.parse(cleaned);
-    return {
-      reply: parsed.reply || raw,
-      pedagogicalMove: parsed.pedagogicalMove || 'probe',
-      completedGoalIds: parsed.completedGoalIds || [],
-      suggestedReplies: parsed.suggestedReplies || [],
-      hintAvailable: parsed.hintAvailable || '',
-      citationRefs: parsed.citationRefs || [],
-    };
-  } catch {
-    return { reply: raw, pedagogicalMove: 'probe', completedGoalIds: [], suggestedReplies: [], hintAvailable: '', citationRefs: [] };
+    const upstream = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${llmConfig.apiKey}`, Accept: 'text/event-stream' },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        model: llmConfig.model || 'gpt-4o-mini',
+        messages: apiMessages,
+        temperature: 0.7,
+        max_tokens: 1500,
+        stream: true,
+      }),
+    });
+    if (!upstream.ok) {
+      const errText = await upstream.text().catch(() => '');
+      let msg = `上游模型服务返回 HTTP ${upstream.status}`;
+      try { msg = JSON.parse(errText)?.error?.message || msg; } catch { /* 保留默认 */ }
+      return res.status(502).json({ error: msg });
+    }
+
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    res.flushHeaders?.();
+
+    const ctype = upstream.headers.get('content-type') || '';
+    if (!/text\/event-stream/i.test(ctype)) {
+      // 上游拒绝流式 / 非 SSE 响应：回退普通 JSON 解析，一次性推送，前端平稳显示
+      const data = await upstream.json().catch(() => ({}));
+      const raw = data?.choices?.[0]?.message?.content || '';
+      const parsed = parseTurnContent(raw);
+      if (parsed.reply) send('delta', { text: parsed.reply });
+      send('done', parsed);
+      return res.end();
+    }
+
+    let full = '', sentLen = 0, buf = '';
+    const reader = upstream.body.getReader();
+    const dec = new TextDecoder();
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, idx).trim();
+        buf = buf.slice(idx + 1);
+        if (!line.startsWith('data:')) continue;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === '[DONE]') continue;
+        let obj;
+        try { obj = JSON.parse(payload); } catch { continue; }
+        const delta = obj?.choices?.[0]?.delta?.content;
+        if (typeof delta === 'string' && delta) full += delta;
+
+        // 模型若无视流式格式直接输出 JSON，则静默缓冲，避免把原始 JSON 打字给用户
+        if (/^\s*[{[]/.test(full)) continue;
+        const sep = full.indexOf(META_SEP);
+        let safeEnd;
+        if (sep >= 0) {
+          safeEnd = sep;
+        } else {
+          safeEnd = full.length;
+          for (let k = Math.min(META_SEP.length - 1, full.length); k > 0; k--) {
+            if (full.endsWith(META_SEP.slice(0, k))) { safeEnd = full.length - k; break; }
+          }
+        }
+        if (safeEnd > sentLen) {
+          send('delta', { text: full.slice(sentLen, safeEnd) });
+          sentLen = safeEnd;
+        }
+      }
+    }
+    const parsed = parseTurnContent(full);
+    if (!parsed.reply) parsed.reply = full.trim();
+    send('done', parsed);
+    res.end();
+  } catch (e) {
+    if (res.headersSent) {
+      if (!ctrl.signal.aborted || !req.destroyed) send('error', { error: e?.name === 'AbortError' ? '模型请求超时' : (e?.message || '流式响应中断') });
+      if (!res.writableEnded) res.end();
+    } else {
+      res.status(502).json({ error: quizFriendlyError(e) });
+    }
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -409,6 +694,7 @@ async function tutorSummarize(body) {
 export function mountModulesApi(app) {
   app.post('/api/quiz/generate', quizGenerate);
   app.post('/api/quiz/hint', quizHint);
+  app.post('/api/quiz/check-draft', express.json({ limit: '5mb' }), quizCheckDraft);
   app.post('/api/vocab/assist', vocabAssist);
   app.post('/api/writing/evaluate', writingEvaluate);
   app.post('/api/tutor/turn', async (req, res) => {
@@ -418,6 +704,7 @@ export function mountModulesApi(app) {
       res.status(500).json({ error: e.message });
     }
   });
+  app.post('/api/tutor/turn/stream', tutorTurnStream);
   app.post('/api/tutor/summarize', async (req, res) => {
     try {
       res.json(await tutorSummarize(req.body || {}));

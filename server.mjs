@@ -18,7 +18,9 @@ try {
 
 const app = express();
 app.disable('x-powered-by');
-app.use(express.json({ limit: '2mb' }));
+const jsonParser = express.json({ limit: '2mb' });
+// check-draft 携带 ≤3MB PNG（Base64 后约 4MB），由路由级 5mb 解析器单独处理
+app.use((req, res, next) => req.path === '/api/quiz/check-draft' ? next() : jsonParser(req, res, next));
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'evidence-study-hub', version: '0.2.0' }));
 

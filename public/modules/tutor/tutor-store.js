@@ -70,7 +70,7 @@ export function setGuardNoSpoiler(val) {
   notify();
 }
 
-export function createSession({ scriptId, title, topic, material, question, hiddenAnswer, courseName, sourceModule, context }) {
+export function createSession({ scriptId, title, topic, material, question, hiddenAnswer, courseName, sourceModule, context, feynman, draftImage }) {
   const session = {
     id: 'sess_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
     scriptId: scriptId || null,
@@ -82,6 +82,9 @@ export function createSession({ scriptId, title, topic, material, question, hidd
     courseName: courseName || '',
     sourceModule: sourceModule || null,
     context: context || '',
+    feynman: !!feynman,
+    draftImage: draftImage || '',
+    feynmanScore: null,
     goals: [],
     completedGoalIds: [],
     messages: [],

@@ -28,6 +28,7 @@ function quizAskTutor(p) {
     topic: p.kind || p.bank || '',
     question: p.stem,
     hiddenAnswer: p.answer,
+    draftImage: p.draftImage || '',
     context: p.draftSummary ? `学生草稿：${p.draftSummary}` : undefined,
     material: [
       p.draftSummary && `学生草稿：${p.draftSummary}`,
@@ -315,7 +316,10 @@ export function initModules(hub) {
 
   return {
     learn: { onShow: ensureLearn },
-    practice: { onShow: () => { void ensurePractice(); } },
+    practice: {
+      onShow: () => { void ensurePractice(); },
+      onLeave: () => { document.querySelector('.qz-pad.open .qz-pad-head .qz-pad-icon[title*="收起草稿纸"]')?.click(); },
+    },
     vocab: { onShow: ensureVocab },
   };
 }

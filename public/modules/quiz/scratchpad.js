@@ -21,6 +21,8 @@ const SIZES = [2.4, 4.2, 7];        // 细 / 中 / 粗（逻辑像素）
 const COLORS = ['ink', 'blue', 'red', 'hl'];
 const PATTERNS = ['blank', 'grid', 'lines', 'axes'];
 const LAYOUTS = ['side', 'bottom', 'float'];
+const SHAPES = ['free', 'line', 'rect', 'ellipse'];
+const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
 function ensurePadCss() {
   if (document.querySelector('link[data-qz-pad-css]')) return;
@@ -85,7 +87,8 @@ export function mountScratchpad(hooks = {}) {
     eraser: false,
     penOnly: data.prefs.penOnly !== false,
     pattern: PATTERNS.includes(data.prefs.pattern) ? data.prefs.pattern : 'grid',
-    layout: LAYOUTS.includes(data.prefs.layout) ? data.prefs.layout : 'side'
+    layout: LAYOUTS.includes(data.prefs.layout) ? data.prefs.layout : 'side',
+    shape: SHAPES.includes(data.prefs.shape) ? data.prefs.shape : 'free'
   };
 
   /* ---------- 运行状态 ---------- */
@@ -94,7 +97,8 @@ export function mountScratchpad(hooks = {}) {
     open: false, min: false,
     undo: [], redo: [],
     stroke: null, pointerId: null,
-    floatPos: null, saveTimer: null
+    floatPos: null, saveTimer: null,
+    zoom: 1
   };
 
   const item = (uid = R.uid, create = false) => {
@@ -133,7 +137,7 @@ export function mountScratchpad(hooks = {}) {
 
   function persistNow() {
     clearTimeout(R.saveTimer); R.saveTimer = null;
-    data.prefs = { color: prefs.color, size: prefs.size, penOnly: prefs.penOnly, pattern: prefs.pattern, layout: prefs.layout };
+    data.prefs = { color: prefs.color, size: prefs.size, penOnly: prefs.penOnly, pattern: prefs.pattern, layout: prefs.layout, shape: prefs.shape };
     const entries = Object.entries(data.items).sort((a, b) => (b[1].t || 0) - (a[1].t || 0));
     for (const [uid] of entries.slice(MAX_ITEMS)) delete data.items[uid];
     let json = JSON.stringify(data);
@@ -187,6 +191,18 @@ export function mountScratchpad(hooks = {}) {
   const btnEraser = h('button', { class: 'qz-pad-tool', title: '橡皮擦（擦除笔画）', onclick: () => { prefs.eraser = !prefs.eraser; syncTools(); scheduleSave(); } }, '⌫ 橡皮');
   const btnUndo = h('button', { class: 'qz-pad-tool', title: '撤销上一笔', onclick: undo }, '↺ 撤销');
   const btnRedo = h('button', { class: 'qz-pad-tool', title: '重做', onclick: redo }, '↻ 重做');
+  const shapeBtns = [
+    ['free', '✎ 手绘', '自由手绘（压感平滑笔迹）'],
+    ['line', '╱ 直线', '直线：拖动实时预览，松手落笔'],
+    ['rect', '▭ 矩形', '矩形：拖动实时预览，松手落笔'],
+    ['ellipse', '◯ 椭圆', '椭圆：拖动实时预览，松手落笔'],
+  ].map(([s, label, title]) => h('button', {
+    class: 'qz-pad-tool shape', 'data-shape': s, title,
+    onclick: () => { prefs.shape = s; prefs.eraser = false; syncTools(); scheduleSave(); }
+  }, label));
+  const btnZoomOut = h('button', { class: 'qz-pad-zoom-btn', title: '缩小画布显示（50%–200%）', 'aria-label': '缩小画布', onclick: () => stepZoom(-1) }, '−');
+  const zoomLabel = h('button', { class: 'qz-pad-zoom-label', title: '点击复位 100%', 'aria-label': '画布缩放比例，点击复位 100%', onclick: () => setZoom(1) }, '100%');
+  const btnZoomIn = h('button', { class: 'qz-pad-zoom-btn', title: '放大画布显示（50%–200%）', 'aria-label': '放大画布', onclick: () => stepZoom(1) }, '＋');
   const btnPenOnly = h('button', { class: 'qz-pad-tool toggle', title: '开启后忽略手指触摸，仅响应手写笔与鼠标，防止手掌误触', onclick: () => { prefs.penOnly = !prefs.penOnly; syncTools(); scheduleSave(); } }, '✍ 仅手写笔');
   const selPattern = h('select', { class: 'qz-pad-select', title: '纸张底纹', 'aria-label': '纸张底纹', onchange: () => { prefs.pattern = selPattern.value; syncPaper(); scheduleSave(); } },
     h('option', { value: 'blank', text: '空白纸' }),
@@ -194,21 +210,28 @@ export function mountScratchpad(hooks = {}) {
     h('option', { value: 'lines', text: '横线纸' }),
     h('option', { value: 'axes', text: '坐标系' }));
   const btnExport = h('button', { class: 'qz-pad-tool', title: '导出当前页为 PNG 图片', onclick: exportPng }, '⤓ PNG');
+  const btnCheck = h('button', {
+    class: 'qz-pad-tool check',
+    title: '多模态视觉 AI 批改当前草稿页：指出卡在哪一步、哪里易错，给不泄题的下一步启发',
+    onclick: () => checkDraft()
+  }, '🔍 AI 查草稿');
   const btnLearn = h('button', {
     class: 'qz-pad-tool learn',
-    title: '把当前题干与草稿页摘要带入「辅助学习」引导追问（不含答案与解析）',
+    title: '把当前题干 + 草稿页 PNG 缩略图带入「辅助学习」引导追问（不含答案与解析）',
     onclick: () => {
       if (!R.uid || typeof hooks.onLearnWithDraft !== 'function') return;
-      hooks.onLearnWithDraft({ uid: R.uid, label: R.label, summary: summary(R.uid) });
+      hooks.onLearnWithDraft({ uid: R.uid, label: R.label, summary: summary(R.uid), imageDataUrl: pageThumb() });
     }
   }, '◈ 带本题与草稿去辅助学习');
 
   const tools = h('div', { class: 'qz-pad-tools' },
     h('div', { class: 'qz-pad-group' }, ...swatches),
     h('div', { class: 'qz-pad-group' }, ...sizeBtns),
+    h('div', { class: 'qz-pad-group', role: 'group', 'aria-label': '绘图形状' }, ...shapeBtns),
     h('div', { class: 'qz-pad-group' }, btnEraser, btnUndo, btnRedo),
+    h('div', { class: 'qz-pad-group qz-pad-zoom', role: 'group', 'aria-label': '画布缩放' }, btnZoomOut, zoomLabel, btnZoomIn),
     h('div', { class: 'qz-pad-group' }, btnPenOnly, selPattern, btnExport),
-    h('div', { class: 'qz-pad-group' }, btnLearn));
+    h('div', { class: 'qz-pad-group' }, btnCheck, btnLearn));
 
   const canvas = h('canvas', { class: 'qz-pad-canvas' });
   const hint = h('div', { class: 'qz-pad-hint' },
@@ -216,6 +239,7 @@ export function mountScratchpad(hooks = {}) {
     h('span', { text: '在此手写演算 · 支持压感与多页翻页' }),
     h('small', { text: '草稿按题号自动保存，切题 / 刷新不丢' }));
   const paper = h('div', { class: 'qz-pad-paper' }, canvas, hint);
+  const aiPanel = h('div', { class: 'qz-pad-ai', hidden: true, 'aria-live': 'polite' });
 
   const btnPrevPg = h('button', { class: 'qz-pad-pg-nav', title: '上一页', onclick: () => gotoPage(R.page - 1) }, '‹');
   const pgLabel = h('span', { class: 'qz-pad-pg-label', text: '1 / 1' });
@@ -230,28 +254,47 @@ export function mountScratchpad(hooks = {}) {
 
   const pill = h('button', { class: 'qz-pad-pill', title: '展开草稿纸', onclick: () => setMin(false) }, '✎ 草稿');
   const root = h('aside', { class: 'qz-pad', 'aria-label': '手写草稿纸' },
-    h('div', { class: 'qz-pad-panel' }, head, tools, paper, pagesBar), pill);
+    h('div', { class: 'qz-pad-panel' }, head, tools, paper, aiPanel, pagesBar), pill);
   document.body.append(root);
 
   /* ---------- 画布引擎 ---------- */
   const ctx = canvas.getContext('2d');
   const base = document.createElement('canvas');   // 已提交笔画的离屏缓存
   const bctx = base.getContext('2d');
-  let cssW = 0, cssH = 0, dpr = 1, scale = 1;
+  let cssW = 0, cssH = 0, dpr = 1, scale = 1, viewScale = 1;
 
   function resize() {
     const rect = paper.getBoundingClientRect();
     if (rect.width < 4 || rect.height < 4) return;
-    cssW = rect.width; cssH = rect.height;
+    cssW = paper.clientWidth; cssH = paper.clientHeight;
+    if (cssW < 4 || cssH < 4) return;
     dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-    scale = cssW / LOGICAL_W;
-    const w = Math.round(cssW * dpr), hh = Math.round(cssH * dpr);
+    viewScale = cssW / LOGICAL_W;
+    scale = viewScale * R.zoom;                    // 显示缩放：逻辑坐标 → 屏幕像素
+    const dispW = cssW * R.zoom, dispH = cssH * R.zoom;
+    canvas.style.width = dispW + 'px';
+    canvas.style.height = dispH + 'px';
+    canvas.style.setProperty('--pad-cell', (28 * R.zoom) + 'px');
+    canvas.style.setProperty('--pad-line', (32 * R.zoom) + 'px');
+    const w = Math.round(dispW * dpr), hh = Math.round(dispH * dpr);
     if (canvas.width !== w || canvas.height !== hh) {
       canvas.width = w; canvas.height = hh;
       base.width = w; base.height = hh;
     }
     rebuildBase();
     render();
+  }
+
+  function setZoom(z) {
+    R.zoom = Math.min(2, Math.max(0.5, z));
+    resize(); syncTools();
+  }
+
+  function stepZoom(dir) {
+    let i = 0, best = Infinity;
+    ZOOM_STEPS.forEach((s, k) => { const d = Math.abs(s - R.zoom); if (d < best) { best = d; i = k; } });
+    const next = ZOOM_STEPS[Math.min(ZOOM_STEPS.length - 1, Math.max(0, i + dir))];
+    setZoom(next);
   }
 
   function setTransform(c) { c.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0); }
@@ -264,9 +307,31 @@ export function mountScratchpad(hooks = {}) {
 
   const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 
+  /* 标准矢量形状笔画：pts = [起点, 终点]，与手绘笔画同库持久化、可撤销重做 */
+  function paintShape(c, st, alpha = 1) {
+    const a = st.pts[0], b = st.pts[1];
+    if (!a || !b) return;
+    c.save();
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    c.strokeStyle = resolveColor(st.c);
+    c.lineWidth = Math.max(.6, st.w);
+    c.globalAlpha = alpha * (st.c === 'hl' ? .48 : 1);
+    c.beginPath();
+    if (st.shape === 'line') {
+      c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]);
+    } else {
+      const x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]);
+      const w = Math.abs(b[0] - a[0]), hh = Math.abs(b[1] - a[1]);
+      if (st.shape === 'rect') c.rect(x, y, w, hh);
+      else c.ellipse(x + w / 2, y + hh / 2, w / 2, hh / 2, 0, 0, Math.PI * 2);
+    }
+    c.stroke(); c.restore();
+  }
+
   function paintStroke(c, st, from = 1, tail = false) {
     const pts = st.pts;
     if (!pts.length) return;
+    if (st.t === 'shape') { paintShape(c, st, 1); return; }
     c.save();
     c.lineCap = 'round'; c.lineJoin = 'round';
     c.globalCompositeOperation = st.t === 'eraser' ? 'destination-out' : 'source-over';
@@ -322,7 +387,11 @@ export function mountScratchpad(hooks = {}) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(base, 0, 0);
-    if (R.stroke) { setTransform(ctx); paintStroke(ctx, R.stroke, 1, true); }
+    if (R.stroke) {
+      setTransform(ctx);
+      if (R.stroke.t === 'shape') paintShape(ctx, R.stroke, .55);   // 拖动中半透明实时预览
+      else paintStroke(ctx, R.stroke, 1, true);
+    }
     syncHint();
   }
 
@@ -350,16 +419,26 @@ export function mountScratchpad(hooks = {}) {
     try { canvas.setPointerCapture(e.pointerId); } catch { /* 旧浏览器忽略 */ }
     const it = item(R.uid, true);
     it.t = Date.now();
-    R.stroke = {
-      t: prefs.eraser ? 'eraser' : prefs.color === 'hl' ? 'hl' : 'pen',
-      c: prefs.color, w: SIZES[prefs.size], pts: [logicalPoint(e)]
-    };
+    const pt = logicalPoint(e);
+    if (!prefs.eraser && prefs.shape !== 'free') {
+      R.stroke = { t: 'shape', shape: prefs.shape, c: prefs.color, w: SIZES[prefs.size], pts: [pt, pt.slice()] };
+    } else {
+      R.stroke = {
+        t: prefs.eraser ? 'eraser' : prefs.color === 'hl' ? 'hl' : 'pen',
+        c: prefs.color, w: SIZES[prefs.size], pts: [pt]
+      };
+    }
     render();
   }
 
   function onMove(e) {
     if (R.pointerId !== e.pointerId || !R.stroke) return;
     e.preventDefault();
+    if (R.stroke.t === 'shape') {
+      R.stroke.pts[1] = logicalPoint(e);
+      render();
+      return;
+    }
     let evs = [e];
     try {
       const list = e.getCoalescedEvents && e.getCoalescedEvents();
@@ -485,11 +564,9 @@ export function mountScratchpad(hooks = {}) {
     }, 2400);
   }
 
-  /* ---------- 导出 PNG ---------- */
-  function exportPng() {
-    if (!R.uid) return;
+  /* ---------- 导出 PNG / 页面快照 ---------- */
+  function renderPageCanvas(ex) {
     const out = document.createElement('canvas');
-    const ex = Math.min(window.devicePixelRatio || 1, 2.5);
     out.width = Math.round(cssW * ex); out.height = Math.round(cssH * ex);
     const c = out.getContext('2d');
     c.fillStyle = paperColor();
@@ -522,8 +599,14 @@ export function mountScratchpad(hooks = {}) {
       c.fillText('y', cx + 8 * ex, 14 * ex);
       c.fillText('O', cx - 14 * ex, cy + 16 * ex);
     }
-    c.setTransform(ex * scale, 0, 0, ex * scale, 0, 0);
+    c.setTransform(ex * viewScale, 0, 0, ex * viewScale, 0, 0);   // 导出与显示缩放无关
     for (const st of pageObj().s) paintStroke(c, st, 1, true);
+    return out;
+  }
+
+  function exportPng() {
+    if (!R.uid || !cssW) return;
+    const out = renderPageCanvas(Math.min(window.devicePixelRatio || 1, 2.5));
     out.toBlob(blob => {
       if (!blob) return;
       const url = URL.createObjectURL(blob);
@@ -531,6 +614,116 @@ export function mountScratchpad(hooks = {}) {
       document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
     }, 'image/png');
+  }
+
+  /** 轻量缩略图（≤480px 宽）：跨模块带入辅助学习展示 */
+  function pageThumb() {
+    try {
+      if (!R.uid || !cssW) return '';
+      return renderPageCanvas(Math.min(1, 480 / cssW)).toDataURL('image/png');
+    } catch { return ''; }
+  }
+
+  /** 视觉批改用整页 PNG（≤1200px 宽，确保 ≤3MB） */
+  function pageImage() {
+    try {
+      if (!R.uid || !cssW) return '';
+      const ex = Math.min(window.devicePixelRatio || 1, 2.5, 1200 / cssW);
+      let url = renderPageCanvas(ex).toDataURL('image/png');
+      if (url.length > 4_000_000) url = renderPageCanvas(Math.min(1, 800 / cssW)).toDataURL('image/png');
+      return url;
+    } catch { return ''; }
+  }
+
+  /* ---------- AI 查草稿（多模态视觉批改） ---------- */
+  let aiBusy = false;
+
+  function aiShow(build) {
+    aiPanel.hidden = false;
+    aiPanel.replaceChildren();
+    build(aiPanel);
+  }
+  function aiClose() { aiPanel.hidden = true; aiPanel.replaceChildren(); }
+  function aiHead(title) {
+    return h('div', { class: 'qz-pad-ai-head' },
+      h('b', { text: title }),
+      h('button', { class: 'qz-pad-ai-close', title: '收起批改结果', 'aria-label': '收起批改结果', onclick: aiClose }, '×'));
+  }
+
+  function checkDraft() {
+    if (!R.uid || aiBusy) return;
+    const llm = typeof hooks.getLlmConfig === 'function' ? hooks.getLlmConfig() : null;
+    if (!llm) {
+      aiShow(panel => {
+        panel.append(aiHead('🔍 AI 查草稿'));
+        panel.append(h('p', { class: 'qz-pad-ai-note', text: '未配置模型：视觉批改需要在工作台「模型配置」中填写支持图片输入的多模态模型（OpenAI 兼容接口）。也可以先体验演示效果。' }));
+        panel.append(h('button', { class: 'qz-pad-tool demo', onclick: showDraftDemo }, '✨ 预览视觉批改演示效果'));
+      });
+      return;
+    }
+    const q = typeof hooks.getQuestionInfo === 'function' ? hooks.getQuestionInfo(R.uid) : null;
+    if (!q || !q.stem) {
+      aiShow(panel => { panel.append(aiHead('🔍 AI 查草稿')); panel.append(h('p', { class: 'qz-pad-ai-note', text: '未找到当前题目信息，无法批改。请先选择一道题。' })); });
+      return;
+    }
+    const imageDataUrl = pageImage();
+    if (!imageDataUrl) {
+      aiShow(panel => { panel.append(aiHead('🔍 AI 查草稿')); panel.append(h('p', { class: 'qz-pad-ai-note', text: '草稿页快照生成失败，请展开草稿纸后重试。' })); });
+      return;
+    }
+    aiBusy = true;
+    btnCheck.disabled = true;
+    aiShow(panel => {
+      panel.append(aiHead('🔍 AI 视觉批改'));
+      panel.append(h('p', { class: 'qz-pad-ai-note', text: '正在识别手写演算步骤并批改…（多模态视觉模型）' }));
+    });
+    fetch('/api/quiz/check-draft', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        llm,
+        question: { stem: q.stem, chapter: q.chapter || '', type: q.type || '' },
+        imageDataUrl,
+        textDraft: q.draft || '',
+      }),
+    })
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        return data;
+      })
+      .then(data => {
+        aiShow(panel => {
+          panel.append(aiHead('🔍 AI 视觉批改结果'));
+          const body = h('div', { class: 'qz-pad-ai-feedback' });
+          body.textContent = String(data.feedback || '（模型未返回内容）');
+          panel.append(body);
+        });
+      })
+      .catch(e => {
+        aiShow(panel => {
+          panel.append(aiHead('🔍 AI 查草稿'));
+          panel.append(h('p', { class: 'qz-pad-ai-note err', text: String(e.message || '批改失败，请重试。') }));
+          if (/不支持图片|视觉/.test(String(e.message))) {
+            panel.append(h('button', { class: 'qz-pad-tool demo', onclick: showDraftDemo }, '✨ 预览视觉批改演示效果'));
+          }
+        });
+      })
+      .finally(() => { aiBusy = false; btnCheck.disabled = !R.uid; });
+  }
+
+  function showDraftDemo() {
+    const thumb = pageThumb();
+    aiShow(panel => {
+      panel.append(aiHead('✨ 视觉批改演示（非真实模型）'));
+      if (thumb) panel.append(h('img', { class: 'qz-pad-ai-thumb', src: thumb, alt: '当前草稿页 PNG 缩略图' }));
+      const card = h('div', { class: 'qz-pad-ai-card' });
+      card.append(h('p', { text: '【步骤诊断】示范：已定位当前草稿页的演算推进——开头设元与列式方向正确，推导在中段出现停顿：该行之后没有继续化简，疑似卡在变形方向的选择上。' }));
+      card.append(h('p', { text: '【易错点】示范：这一类演算最常见的失误是移项 / 展开时的符号处理，以及忽略题目隐含的取值范围条件。建议逐行回查符号与前提。' }));
+      card.append(h('p', { text: '【下一步启发】示范：先不急着算出结果——试着把当前式子与目标形式对比，问自己「还差哪一步变形」？把大问题拆成一个可直接套用定义的小问题。' }));
+      panel.append(card);
+      panel.append(h('p', { class: 'qz-pad-ai-note', text: '以上为针对当前草稿页缩略图的步骤诊断示范卡。配置支持视觉的多模态模型后，点击「🔍 AI 查草稿」可获得真实批改。' }));
+    });
   }
 
   /* ---------- 布局 / 显隐 ---------- */
@@ -605,9 +798,13 @@ export function mountScratchpad(hooks = {}) {
   function syncTools() {
     swatches.forEach(b => b.classList.toggle('on', !prefs.eraser && b.dataset.c === prefs.color));
     sizeBtns.forEach(b => b.classList.toggle('on', !prefs.eraser && b.dataset.s === String(prefs.size)));
+    shapeBtns.forEach(b => b.classList.toggle('on', !prefs.eraser && b.dataset.shape === prefs.shape));
     btnEraser.classList.toggle('on', prefs.eraser);
     btnPenOnly.classList.toggle('on', prefs.penOnly);
     btnPenOnly.setAttribute('aria-pressed', String(prefs.penOnly));
+    zoomLabel.textContent = Math.round(R.zoom * 100) + '%';
+    btnZoomOut.disabled = R.zoom <= 0.5;
+    btnZoomIn.disabled = R.zoom >= 2;
     btnUndo.disabled = !R.undo.length;
     btnRedo.disabled = !R.redo.length;
     const p = pages();
@@ -616,13 +813,15 @@ export function mountScratchpad(hooks = {}) {
     btnNextPg.disabled = R.page >= p.length - 1;
     btnClearPg.disabled = !pageObj().s.length;
     btnLearn.disabled = !R.uid;
+    btnCheck.disabled = !R.uid;
     canvas.style.cursor = prefs.eraser ? 'cell' : 'crosshair';
     qlabel.textContent = R.label || '未选题';
     pill.textContent = '✎ 草稿' + (contentPages(R.uid) ? ` · ${contentPages(R.uid)}页` : '');
   }
 
   function syncPaper() {
-    paper.dataset.pattern = prefs.pattern;
+    canvas.dataset.pattern = prefs.pattern;
+    paper.dataset.pattern = prefs.pattern;   // 坐标轴字母伪元素挂在 paper（canvas 为替换元素）
     selPattern.value = prefs.pattern;
   }
 
@@ -635,6 +834,7 @@ export function mountScratchpad(hooks = {}) {
     }
     if (R.stroke) { R.stroke = null; R.pointerId = null; }
     persistNow();
+    aiClose();
     R.uid = uid; R.label = label || '';
     const it = item(uid);
     if (it) it.t = Date.now();

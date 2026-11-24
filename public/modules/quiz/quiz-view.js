@@ -155,7 +155,14 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   const btnSheet = h('button', { class: 'qz-btn qz-hide-exam', title: '答题卡：总览作答状态，点击跳题', onclick: () => toggleSheet() }, '▦ 答题卡');
   const pad = mountScratchpad({
     onChange: () => { syncPadButtons(); syncCompare(); },
-    onLearnWithDraft: info => learnWithDraft(info)
+    onLearnWithDraft: info => learnWithDraft(info),
+    getLlmConfig: () => hooks.getLlmConfig?.() || null,
+    getQuestionInfo: uid => {
+      const q = store.getQuestion(uid);
+      if (!q) return null;
+      const rec = store.getRecord(uid);
+      return { stem: q.stem, chapter: q.chapter || '', type: KIND_LABEL[q.kind] || q.kind || '', draft: rec?.draft || '' };
+    }
   });
   const btnPad = h('button', { class: 'qz-btn pad qz-hide-exam', title: '手写草稿纸：多页翻页 · 按题号独立记忆（快捷键 D）', onclick: () => togglePad() }, '✎ 草稿纸');
   const restoreInput = h('input', { type: 'file', accept: '.json,application/json', style: 'display:none', onchange: onRestoreFile });
@@ -1016,7 +1023,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
       ? `手写草稿纸共 ${s.pages} 页（${s.contentPages} 页有笔迹，各页笔画数：${s.strokes.join(' / ')}）`
       : '手写草稿纸暂无笔迹');
     if (rec?.draft?.trim()) parts.push(`文字草稿：${rec.draft.trim()}`);
-    askTutor(q, { draftSummary: parts.join('\n') });
+    askTutor(q, { draftSummary: parts.join('\n'), draftImage: info.imageDataUrl || '' });
   }
 
   /* ---------- 错题复盘导出 ---------- */
@@ -1820,6 +1827,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
       explanation: withDraft ? '' : q.explanation,
       source: q.source,
       draftSummary: opts.draftSummary || '',
+      draftImage: opts.draftImage || '',
       prompt: withDraft
         ? '我带来了自己的草稿推演。请基于我的草稿逐步诊断：哪里卡住 / 走偏？用启发追问引导我，不要直接给出最终答案。'
         : '请围绕这道题帮我分析：我的作答哪里有问题？给出关键思路、易错点与一道变式练习。'

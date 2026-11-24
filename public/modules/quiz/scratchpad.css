@@ -252,30 +252,37 @@ body.light .qz-pad {
   background: var(--pad-paper);
   border: 1px solid var(--pad-border-soft);
   border-radius: 12px;
-  overflow: hidden;
+  overflow: auto;                        /* 缩放 >100% 时平移视口 */
   box-shadow: inset 0 1px 6px rgba(0, 0, 0, .12);
 }
-.qz-pad-paper[data-pattern="grid"] {
+/* 底纹画在画布上：随显示缩放与滚动同步 */
+.qz-pad-canvas[data-pattern="grid"] {
+  background-color: var(--pad-paper);
   background-image:
     linear-gradient(var(--pad-grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--pad-grid) 1px, transparent 1px);
-  background-size: 28px 28px;
+  background-size: var(--pad-cell, 28px) var(--pad-cell, 28px);
 }
-.qz-pad-paper[data-pattern="lines"] {
-  background-image: repeating-linear-gradient(transparent 0 31px, var(--pad-grid) 31px 32px);
+.qz-pad-canvas[data-pattern="lines"] {
+  background-color: var(--pad-paper);
+  background-image: repeating-linear-gradient(transparent 0 calc(var(--pad-line, 32px) - 1px), var(--pad-grid) calc(var(--pad-line, 32px) - 1px) var(--pad-line, 32px));
 }
+.qz-pad-canvas[data-pattern="blank"] { background-color: var(--pad-paper); }
 /* 坐标系：细网格 + 居中 x/y 轴（带箭头与轴名，见 ::before/::after） */
-.qz-pad-paper[data-pattern="axes"] {
+.qz-pad-canvas[data-pattern="axes"] {
   --pad-axis: rgba(160, 190, 140, .5);
+  background-color: var(--pad-paper);
   background-image:
     linear-gradient(var(--pad-axis), var(--pad-axis)),
     linear-gradient(var(--pad-axis), var(--pad-axis)),
     linear-gradient(var(--pad-grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--pad-grid) 1px, transparent 1px);
-  background-size: 1.5px 100%, 100% 1.5px, 28px 28px, 28px 28px;
+  background-size: 1.5px 100%, 100% 1.5px, var(--pad-cell, 28px) var(--pad-cell, 28px), var(--pad-cell, 28px) var(--pad-cell, 28px);
   background-position: 50% 0, 0 50%, 0 0, 0 0;
   background-repeat: no-repeat, no-repeat, repeat, repeat;
 }
+body.light .qz-pad-canvas[data-pattern="axes"] { --pad-axis: rgba(96, 112, 70, .55); }
+.qz-pad-paper[data-pattern="axes"] { --pad-axis: rgba(160, 190, 140, .5); }
 body.light .qz-pad-paper[data-pattern="axes"] { --pad-axis: rgba(96, 112, 70, .55); }
 .qz-pad-paper[data-pattern="axes"]::before,
 .qz-pad-paper[data-pattern="axes"]::after {
@@ -286,8 +293,7 @@ body.light .qz-pad-paper[data-pattern="axes"] { --pad-axis: rgba(96, 112, 70, .5
 .qz-pad-paper[data-pattern="axes"]::before { content: 'y'; left: calc(50% + 7px); top: 5px; }
 .qz-pad-paper[data-pattern="axes"]::after { content: 'x'; right: 6px; top: calc(50% + 6px); }
 .qz-pad-canvas {
-  position: absolute; inset: 0;
-  width: 100%; height: 100%;
+  position: absolute; left: 0; top: 0;
   touch-action: none;                   /* 阻止 iPad 书写时页面滚动 */
   -webkit-user-select: none; user-select: none;
   -webkit-touch-callout: none;
@@ -358,4 +364,83 @@ body.light .qz-pad-paper[data-pattern="axes"] { --pad-axis: rgba(96, 112, 70, .5
   .qz-pad-paper { margin: 6px 10px; min-height: 64px; }
   .qz-pad-head { padding: 6px 10px 5px; }
   .qz-pad-pages { padding: 5px 10px 8px; }
+}
+/* ---------- 画布缩放控件 ---------- */
+.qz-pad-zoom { gap: 2px; }
+.qz-pad-zoom-btn {
+  width: 32px; min-height: 34px;
+  border: 1px solid transparent; border-radius: 9px;
+  background: transparent; color: var(--pad-text);
+  font-size: 15px; line-height: 1; cursor: pointer;
+}
+.qz-pad-zoom-btn:hover:not(:disabled) { background: var(--pad-accent-soft); border-color: var(--pad-accent-line); }
+.qz-pad-zoom-btn:disabled { opacity: .38; cursor: default; }
+.qz-pad-zoom-label {
+  min-width: 52px; min-height: 34px; padding: 0 4px;
+  border: 1px solid transparent; border-radius: 9px;
+  background: transparent; color: var(--pad-accent);
+  font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+  cursor: pointer; text-align: center;
+}
+.qz-pad-zoom-label:hover { background: var(--pad-accent-soft); border-color: var(--pad-accent-line); }
+
+/* ---------- AI 查草稿 ---------- */
+.qz-pad-tool.check {
+  color: var(--pad-accent);
+  border-color: var(--pad-accent-line);
+  background: var(--pad-accent-soft);
+  font-weight: 700;
+}
+.qz-pad-tool.check:hover:not(:disabled) { background: color-mix(in srgb, var(--pad-accent) 22%, transparent); border-color: var(--pad-accent); }
+.qz-pad-tool.demo {
+  color: var(--pad-warn);
+  border-color: color-mix(in srgb, var(--pad-warn) 45%, transparent);
+  background: color-mix(in srgb, var(--pad-warn) 10%, transparent);
+  font-weight: 700;
+}
+.qz-pad-ai {
+  margin: 0 12px 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--pad-accent-line);
+  border-radius: 12px;
+  background: var(--pad-accent-soft);
+  max-height: 34%;
+  overflow-y: auto;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.qz-pad-ai[hidden] { display: none; }
+.qz-pad-ai-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.qz-pad-ai-head b { font-size: 13px; color: var(--pad-accent); }
+.qz-pad-ai-close {
+  width: 26px; height: 26px;
+  border: 1px solid var(--pad-border-soft); border-radius: 8px;
+  background: var(--pad-surface-2); color: var(--pad-muted);
+  cursor: pointer; font-size: 13px; line-height: 1;
+}
+.qz-pad-ai-close:hover { color: var(--pad-text); border-color: var(--pad-border); }
+.qz-pad-ai-note { font-size: 12px; line-height: 1.6; color: var(--pad-muted); }
+.qz-pad-ai-note.err { color: var(--pad-bad); }
+.qz-pad-ai-feedback {
+  font-size: 12.5px; line-height: 1.7; color: var(--pad-text);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  background: var(--pad-surface); border: 1px solid var(--pad-border-soft);
+  border-radius: 9px; padding: 8px 10px;
+}
+.qz-pad-ai-thumb {
+  max-width: 200px; max-height: 120px; object-fit: contain;
+  border: 1px solid var(--pad-border); border-radius: 8px; background: #fff;
+}
+.qz-pad-ai-card {
+  display: flex; flex-direction: column; gap: 6px;
+  background: var(--pad-surface); border: 1px solid var(--pad-border-soft);
+  border-radius: 9px; padding: 8px 10px;
+}
+.qz-pad-ai-card p { font-size: 12.5px; line-height: 1.65; color: var(--pad-text); }
+
+@media (pointer: coarse) {
+  .qz-pad-zoom-btn, .qz-pad-zoom-label { min-height: 40px; }
+  .qz-pad-zoom-btn { width: 38px; }
+}
+@media (max-width: 899px) {
+  .qz-pad-ai { margin: 0 10px 6px; max-height: 30%; }
 }

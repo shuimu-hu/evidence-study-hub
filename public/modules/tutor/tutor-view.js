@@ -2,7 +2,7 @@
  * tutor-view.js — 循证辅助学习模块主视图
  * export mountTutorModule(rootEl, hooks) → { openWithContext(payload) }
  */
-import { DEMO_SCRIPTS, getScriptById, matchReply } from './tutor-demos.js';
+import { DEMO_SCRIPTS, FEYNMAN_SCRIPTS, getScriptById, matchReply } from './tutor-demos.js';
 import * as store from './tutor-store.js';
 
 const MOVE_LABELS = {
@@ -21,6 +21,8 @@ export function mountTutorModule(rootEl, hooks = {}) {
   rootEl.classList.add('tutor-root');
   let currentScript = null;
   let llmBusy = false;
+  let streamText = '';
+  let streamCtrl = null;
   let pdfState = null; // { name, pages: [{page, text}], from, to, loading, message, controller }
 
   function render() {
@@ -41,7 +43,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
             <button class="tutor-btn-icon" data-action="toggle-left" title="收起面板">◀</button>
           </div>
           ${buildModeSwitch(st)}
-          ${st.mode === 'demo' ? buildScriptPicker(st) : buildFreeTopicForm(st)}
+          ${st.mode === 'demo' ? buildScriptPicker(st, DEMO_SCRIPTS) : st.mode === 'feynman' ? buildFeynmanLeft(st) : buildFreeTopicForm(st)}
           ${buildSessionList(st)}
           ${sess ? buildGoalsPanel(sess) : ''}
           ${buildStyleSelector(st)}
@@ -63,21 +65,37 @@ export function mountTutorModule(rootEl, hooks = {}) {
     return `<div class="tutor-mode-switch">
       <button class="tutor-mode-btn ${st.mode === 'demo' ? 'active' : ''}" data-mode="demo">免 Key 互动体验</button>
       <button class="tutor-mode-btn ${st.mode === 'free' ? 'active' : ''}" data-mode="free">自由课题 & 我的材料</button>
+      <button class="tutor-mode-btn ${st.mode === 'feynman' ? 'active' : ''}" data-mode="feynman">🧑‍🏫 费曼模式</button>
     </div>`;
   }
 
-  function buildScriptPicker(st) {
+  function buildScriptPicker(st, scripts) {
     return `<div class="tutor-script-picker">
       <h3>选择剧本</h3>
-      ${DEMO_SCRIPTS.map(s => `
+      ${scripts.map(s => `
         <button class="tutor-script-card ${st.activeSessionId && store.getActiveSession()?.scriptId === s.id ? 'active' : ''}" data-script="${s.id}">
           <span class="tutor-script-icon">${s.icon}</span>
           <span class="tutor-script-info">
-            <strong>${s.title}</strong>
-            <small>${s.courseName}</small>
+            <strong>${escHtml(s.title)}</strong>
+            <small>${escHtml(s.courseName)}</small>
           </span>
         </button>`).join('')}
     </div>`;
+  }
+
+  function buildFeynmanLeft(st) {
+    return `
+      <div class="tutor-feynman-intro">
+        <p>🧑‍🏫 <strong>角色互换</strong>：你当老师讲解，AI 扮演爱抠细节的零基础学生，专挑「黑话未解释 / 推导跳步 / 漏边界条件」追问，最后给出 4 维清晰度评分卡。</p>
+      </div>
+      ${buildScriptPicker(st, FEYNMAN_SCRIPTS)}
+      <div class="tutor-free-form">
+        <h3>真实模型 · 任意主题</h3>
+        <input class="tutor-input" data-field="feynman-topic" placeholder="输入你要讲懂的主题，如：熵为什么增加" />
+        ${buildPdfImport()}
+        <button class="tutor-btn-primary" data-action="start-feynman-free">🎤 开始费曼讲解</button>
+        ${!hooks.getLlmConfig?.() ? '<p class="tutor-hint-text">💡 未检测到模型配置：可先体验上方 2 套免 Key 费曼演练剧本（3 轮走到评分卡）</p>' : ''}
+      </div>`;
   }
 
   function buildFreeTopicForm(st) {
@@ -235,6 +253,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
         <span>🪜 阶梯提示</span>
         <span>🛡️ 防泄题护栏</span>
         <span>📎 循证引用</span>
+        <span>🧑‍🏫 费曼角色互换</span>
       </div>
     </div>`;
   }
@@ -243,6 +262,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
     const script = sess.scriptId ? getScriptById(sess.scriptId) : null;
     const stage = script?.stages[sess.currentStageIndex] || null;
     const isDone = script && sess.currentStageIndex >= script.stages.length;
+    const draftImg = safeDraftImage(sess.draftImage);
     return `
       <div class="tutor-chat-header">
         <button class="tutor-btn-icon tutor-back-btn" data-action="toggle-left" title="展开面板">☰</button>
@@ -250,12 +270,19 @@ export function mountTutorModule(rootEl, hooks = {}) {
           <strong>${escHtml(sess.title)}</strong>
           ${sess.courseName ? `<small>${escHtml(sess.courseName)}</small>` : ''}
         </div>
+        ${sess.feynman ? '<span class="tutor-source-badge tutor-feynman-badge">🧑‍🏫 费曼</span>' : ''}
         ${sess.sourceModule ? `<span class="tutor-source-badge">来自: ${escHtml(sess.sourceModule)}</span>` : ''}
       </div>
+      ${draftImg ? `<div class="tutor-draft-preview">
+        <img class="tutor-draft-img" src="${draftImg}" alt="学生草稿快照" />
+        <span class="tutor-draft-caption">📎 草稿快照 · 点击放大</span>
+      </div>` : ''}
       <div class="tutor-messages" id="tutor-messages">
         ${sess.messages.map(m => buildMessage(m)).join('')}
         ${isDone ? buildDoneCard(sess, script) : ''}
-        ${llmBusy ? '<div class="tutor-msg tutor-msg-tutor"><div class="tutor-typing">导师思考中<span class="tutor-dots">...</span></div></div>' : ''}
+        ${llmBusy ? (streamText
+          ? `<div class="tutor-msg tutor-msg-tutor"><div class="tutor-move-badge tutor-move-probe">${sess.feynman ? 'AI 学生' : '导师'}回复中</div><div class="tutor-msg-body tutor-stream-body">${renderRichText(streamText)}<span class="tutor-caret">▍</span></div></div>`
+          : `<div class="tutor-msg tutor-msg-tutor"><div class="tutor-typing">${sess.feynman ? 'AI 学生思考中' : '导师思考中'}<span class="tutor-dots">...</span></div></div>`) : ''}
       </div>
       ${!isDone ? buildQuickActions(sess, st, stage) : buildDoneActions(sess, script)}
       ${!isDone ? buildInputArea(sess, stage) : ''}`;
@@ -268,11 +295,39 @@ export function mountTutorModule(rootEl, hooks = {}) {
     return `<div class="tutor-msg ${isTutor ? `tutor-msg-tutor tutor-msg-${moveKey}` : 'tutor-msg-user'}">
       ${isTutor && badge ? `<div class="tutor-move-badge tutor-move-${moveKey}">${escHtml(badge)}</div>` : ''}
       <div class="tutor-msg-body">${isTutor ? renderRichText(m.text) : escHtml(m.text)}</div>
+      ${m.scorecard ? renderScorecard(m.scorecard, 'save-feynman-card') : ''}
       ${m.citationRefs?.length ? `<div class="tutor-citations">${m.citationRefs.map(r => `<span class="tutor-cite-tag">[${escHtml(r)}]</span>`).join('')}</div>` : ''}
     </div>`;
   }
 
+  function renderScorecard(sc, saveAction) {
+    const dims = Array.isArray(sc.dimensions) ? sc.dimensions.slice(0, 6) : [];
+    return `<div class="tutor-scorecard">
+      <h4>📋 ${escHtml(sc.title || '费曼清晰度评分卡')}</h4>
+      ${dims.map(d => {
+        const n = Math.max(1, Math.min(5, Math.round(Number(d.stars) || 1)));
+        return `<div class="tutor-score-dim">
+          <div class="tutor-score-head">
+            <span class="tutor-score-label">${escHtml(d.label || '')}</span>
+            <span class="tutor-score-stars" aria-label="${n} 星">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</span>
+            <span class="tutor-score-num">${n}/5</span>
+          </div>
+          ${d.advice ? `<p class="tutor-score-advice">${escHtml(d.advice)}</p>` : ''}
+        </div>`;
+      }).join('')}
+      ${sc.summary ? `<p class="tutor-score-summary">${escHtml(sc.summary)}</p>` : ''}
+      ${saveAction ? `<button class="tutor-btn-primary tutor-score-save" data-action="${saveAction}">💾 存入统一复习卡</button>` : ''}
+    </div>`;
+  }
+
   function buildDoneCard(sess, script) {
+    if (script?.feynman && script.scorecard) {
+      return `<div class="tutor-done-card tutor-feynman-done">
+        <div class="tutor-done-icon">🎉</div>
+        <h3>费曼演练完成！AI 学生被你讲懂了</h3>
+        ${renderScorecard(script.scorecard, null)}
+      </div>`;
+    }
     if (!script?.reviewCard) return '';
     const rc = script.reviewCard;
     return `<div class="tutor-done-card">
@@ -347,6 +402,11 @@ export function mountTutorModule(rootEl, hooks = {}) {
 
     const startFreeBtn = rootEl.querySelector('[data-action="start-free"]');
     if (startFreeBtn) startFreeBtn.onclick = () => startFreeTopic();
+    const startFeynmanBtn = rootEl.querySelector('[data-action="start-feynman-free"]');
+    if (startFeynmanBtn) startFeynmanBtn.onclick = () => startFeynmanFree();
+
+    const draftImgEl = rootEl.querySelector('.tutor-draft-img');
+    if (draftImgEl) draftImgEl.onclick = () => openLightbox(draftImgEl.getAttribute('src'));
 
     const pdfFileEl = rootEl.querySelector('[data-field="pdf-file"]');
     if (pdfFileEl) pdfFileEl.onchange = (e) => {
@@ -381,6 +441,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
     rootEl.querySelectorAll('[data-action="rephrase"]').forEach(btn => { btn.onclick = () => requestRephrase(sess); });
     rootEl.querySelectorAll('[data-action="review-card"]').forEach(btn => { btn.onclick = () => generateReviewCard(sess); });
     rootEl.querySelectorAll('[data-action="save-card"]').forEach(btn => { btn.onclick = () => saveReviewCard(sess); });
+    rootEl.querySelectorAll('[data-action="save-feynman-card"]').forEach(btn => { btn.onclick = () => saveFeynmanCard(sess); });
     rootEl.querySelectorAll('[data-action="restart"]').forEach(btn => { btn.onclick = () => restartScript(sess); });
 
     rootEl.querySelectorAll('[data-capsule]').forEach(btn => {
@@ -453,7 +514,8 @@ export function mountTutorModule(rootEl, hooks = {}) {
 
     if (matchedQR && matchedQR.correct) {
       store.completeGoals(sess.id, stage.onCorrect.completeGoals);
-      store.addMessage(sess.id, { role: 'tutor', text: '✅ 正确！' + (stage.onCorrect.nextStage === 'done' ? ' 全部目标达成！' : ''), move: 'confirm', badge: '阶段确认' });
+      const okText = script.feynman ? '✅ 听懂了！老师讲得明白！' : '✅ 正确！';
+      store.addMessage(sess.id, { role: 'tutor', text: okText + (stage.onCorrect.nextStage === 'done' ? (script.feynman ? ' 我能完整复述了！' : ' 全部目标达成！') : ''), move: 'confirm', badge: '阶段确认' });
       if (stage.onCorrect.nextStage === 'done') {
         store.advanceStage(sess.id);
       } else {
@@ -498,16 +560,45 @@ export function mountTutorModule(rootEl, hooks = {}) {
     callLlmTurn(sess, text);
   }
 
+  function startFeynmanFree() {
+    const topicEl = rootEl.querySelector('[data-field="feynman-topic"]');
+    const topic = topicEl?.value?.trim() || '';
+    if (!topic) { topicEl?.focus(); return; }
+    const llmConfig = hooks.getLlmConfig?.();
+    if (!llmConfig) { render(); return; }
+    const selPages = selectedPdfPages();
+    const context = selPages.map(p => p.text).join('\n\n');
+    const material = selPages.length ? `（PDF 课件《${pdfState.name}》第 ${pdfState.from}–${pdfState.to} 页已挂载为参考依据 [P1]…[P${selPages.length}]）` : '';
+    const sess = store.createSession({ title: `费曼讲解：${topic}`, topic, feynman: true, material, context, courseName: '' });
+    store.setGoals(sess.id, [
+      { id: 'fd1', label: '直觉易懂：外行能听懂' },
+      { id: 'fd2', label: '逻辑闭环：推导不跳步' },
+      { id: 'fd3', label: '边界严谨：条件与反例' },
+      { id: 'fd4', label: '举例恰当：可验证例子' },
+    ]);
+    store.addMessage(sess.id, {
+      role: 'tutor',
+      text: `老师好！我是爱抠细节的零基础学生。🙋 今天请您给我讲懂「${topic}」。\n\n请您先用大白话讲讲：它到底在说什么事？我会随时追问听不懂的地方——黑话、跳步、漏掉的条件我都不放过。`,
+      move: 'probe', badge: '零基础追问',
+    });
+    render();
+  }
+
   async function callLlmTurn(sess, userText) {
     const llmConfig = hooks.getLlmConfig?.();
     if (!llmConfig) return;
+    streamCtrl?.abort();
+    const ctrl = new AbortController();
+    streamCtrl = ctrl;
     llmBusy = true;
+    streamText = '';
     render();
     try {
       const st = store.getState();
-      const res = await fetch('/api/tutor/turn', {
+      const res = await fetch('/api/tutor/turn/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: ctrl.signal,
         body: JSON.stringify({
           messages: sess.messages.map(m => ({ role: m.role === 'tutor' ? 'assistant' : 'user', content: m.text })),
           userText,
@@ -520,23 +611,121 @@ export function mountTutorModule(rootEl, hooks = {}) {
           teachingStyle: st.teachingStyle,
           guardNoSpoiler: st.guardNoSpoiler,
           stuckCount: sess.stuckCount,
+          mode: sess.feynman ? 'feynman' : 'tutor',
           llmConfig,
         }),
       });
-      const data = await res.json();
-      store.addMessage(sess.id, {
-        role: 'tutor', text: data.reply,
-        move: data.pedagogicalMove, badge: MOVE_LABELS[data.pedagogicalMove] || '',
-        citationRefs: data.citationRefs || [],
-      });
-      if (data.completedGoalIds?.length) store.completeGoals(sess.id, data.completedGoalIds);
-      if (data.suggestedReplies?.length) {
-        sess._suggestedReplies = data.suggestedReplies;
+      const ctype = res.headers.get('content-type') || '';
+      if (!res.ok || ctype.includes('application/json')) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `HTTP ${res.status}`);
       }
+      const done = await readSse(res.body, evt => {
+        if (evt.event === 'delta') {
+          streamText += evt.data.text || '';
+          paintStream();
+        } else if (evt.event === 'error') {
+          throw new Error(evt.data.error || '流式响应中断');
+        }
+      });
+      if (ctrl.signal.aborted) return;
+      const data = done || {};
+      const feynmanScore = sanitizeScorecard(data.feynmanScore);
+      store.addMessage(sess.id, {
+        role: 'tutor', text: data.reply || streamText || '（模型未返回内容）',
+        move: data.pedagogicalMove || 'probe',
+        badge: sess.feynman ? 'AI 学生' : (MOVE_LABELS[data.pedagogicalMove] || ''),
+        citationRefs: Array.isArray(data.citationRefs) ? data.citationRefs : [],
+        scorecard: feynmanScore,
+      });
+      if (Array.isArray(data.completedGoalIds) && data.completedGoalIds.length) store.completeGoals(sess.id, data.completedGoalIds);
+      if (feynmanScore) store.updateSession(sess.id, { feynmanScore });
+      if (Array.isArray(data.suggestedReplies) && data.suggestedReplies.length) sess._suggestedReplies = data.suggestedReplies;
     } catch (e) {
-      store.addMessage(sess.id, { role: 'tutor', text: '⚠️ 模型请求失败，请检查配置或切换到免 Key 体验模式。', move: 'hint', badge: '提示' });
+      if (ctrl.signal.aborted && streamCtrl !== ctrl) return;
+      const reason = e?.message && e.message !== 'Failed to fetch' ? `（${String(e.message).slice(0, 160)}）` : '';
+      store.addMessage(sess.id, { role: 'tutor', text: `⚠️ 模型请求失败${reason}，请检查配置或切换到免 Key 体验模式。`, move: 'hint', badge: '提示' });
+    } finally {
+      if (streamCtrl === ctrl) {
+        streamCtrl = null;
+        llmBusy = false;
+        streamText = '';
+        render();
+      }
     }
-    llmBusy = false;
+  }
+
+  function paintStream() {
+    const el = rootEl.querySelector('.tutor-stream-body');
+    if (!el) { render(); return; }
+    el.innerHTML = renderRichText(streamText) + '<span class="tutor-caret">▍</span>';
+    scrollChat();
+  }
+
+  async function readSse(stream, onEvent) {
+    const reader = stream.getReader();
+    const dec = new TextDecoder();
+    let buf = '', done = null;
+    for (;;) {
+      const { value, done: fin } = await reader.read();
+      if (fin) break;
+      buf += dec.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf('\n\n')) >= 0) {
+        const block = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        let event = 'message', data = '';
+        for (const line of block.split('\n')) {
+          if (line.startsWith('event:')) event = line.slice(6).trim();
+          else if (line.startsWith('data:')) data += line.slice(5).trim();
+        }
+        if (!data) continue;
+        let parsed;
+        try { parsed = JSON.parse(data); } catch { continue; }
+        if (event === 'done') done = parsed;
+        else onEvent({ event, data: parsed });
+      }
+    }
+    return done;
+  }
+
+  function sanitizeScorecard(sc) {
+    if (!sc || !Array.isArray(sc.dimensions) || !sc.dimensions.length) return null;
+    return {
+      title: String(sc.title || '费曼清晰度评分卡').slice(0, 120),
+      dimensions: sc.dimensions.slice(0, 6).map(d => ({
+        key: String(d.key || '').slice(0, 20),
+        label: String(d.label || '').slice(0, 40),
+        stars: Math.max(1, Math.min(5, Math.round(Number(d.stars) || 1))),
+        advice: String(d.advice || '').slice(0, 400),
+      })),
+      summary: String(sc.summary || '').slice(0, 400),
+    };
+  }
+
+  function saveFeynmanCard(sess) {
+    const sc = sess?.feynmanScore;
+    if (!sc) return;
+    const back = sc.dimensions.map(d => `${d.label} ${'★'.repeat(d.stars)}${'☆'.repeat(5 - d.stars)}：${d.advice}`).join('\n')
+      + (sc.summary ? `\n\n总评：${sc.summary}` : '');
+    const card = {
+      title: sc.title || `费曼讲解：${sess.topic}`,
+      front: `费曼讲解「${sess.topic || sess.title}」：直觉、逻辑、边界、举例四维是否讲清？`,
+      back,
+      tags: ['费曼学习法', sess.topic].filter(Boolean),
+      courseName: sess.courseName || '',
+      sessionId: sess.id,
+      savedAt: Date.now(),
+    };
+    if (hooks.onSaveReviewCard) {
+      hooks.onSaveReviewCard(card);
+      store.addMessage(sess.id, { role: 'tutor', text: '💾 费曼评分卡已保存到统一复习卡库！', move: 'confirm', badge: '阶段确认' });
+    } else {
+      const cards = JSON.parse(localStorage.getItem('tutor-review-cards') || '[]');
+      cards.push(card);
+      localStorage.setItem('tutor-review-cards', JSON.stringify(cards));
+      store.addMessage(sess.id, { role: 'tutor', text: '💾 费曼评分卡已保存到本地！（接入主工作台后将同步到统一复习卡库）', move: 'confirm', badge: '阶段确认' });
+    }
     render();
   }
 
@@ -607,8 +796,8 @@ export function mountTutorModule(rootEl, hooks = {}) {
   }
 
   function openWithContext(payload) {
-    const { sourceModule, title, topic, material, question, hiddenAnswer, courseName, context } = payload;
-    const sess = store.createSession({ sourceModule, title: title || topic || '跨模块引导', topic, material, question, hiddenAnswer, courseName, context });
+    const { sourceModule, title, topic, material, question, hiddenAnswer, courseName, context, draftImage } = payload;
+    const sess = store.createSession({ sourceModule, title: title || topic || '跨模块引导', topic, material, question, hiddenAnswer, courseName, context, draftImage: safeDraftImage(draftImage) || '' });
     store.setGoals(sess.id, [
       { id: 'xg1', label: '定位错误根因' },
       { id: 'xg2', label: '理解正确思路' },
@@ -631,7 +820,9 @@ export function mountTutorModule(rootEl, hooks = {}) {
         window.renderMathInElement(msgEl, {
           delimiters: [
             { left: '$$', right: '$$', display: true },
+            { left: '\\[', right: '\\]', display: true },
             { left: '$', right: '$', display: false },
+            { left: '\\(', right: '\\)', display: false },
           ],
           throwOnError: false,
         });
@@ -661,6 +852,31 @@ export function mountTutorModule(rootEl, hooks = {}) {
 
   function escHtml(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  const PNG_DATA_RE = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
+  function safeDraftImage(s) {
+    return typeof s === 'string' && s.length <= 4_200_000 && PNG_DATA_RE.test(s) ? s : null;
+  }
+
+  function openLightbox(src) {
+    if (!safeDraftImage(src)) return;
+    const ov = document.createElement('div');
+    ov.className = 'tutor-lightbox';
+    ov.setAttribute('role', 'dialog');
+    ov.setAttribute('aria-label', '草稿快照放大');
+    const img = document.createElement('img');
+    img.src = src;
+    img.alt = '草稿快照放大';
+    const tip = document.createElement('span');
+    tip.className = 'tutor-lightbox-tip';
+    tip.textContent = '点击任意处或按 Esc 关闭';
+    ov.append(img, tip);
+    const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    ov.addEventListener('click', close);
+    document.addEventListener('keydown', onKey);
+    rootEl.append(ov);
   }
 
   store.subscribe(() => {});
