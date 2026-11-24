@@ -79,3 +79,14 @@
   .ddl-course { display: none; }
   .ddl-row { gap: 8px; padding: 9px 11px; }
 }
+/* ---- W4 · 本课本地材料 ---- */
+.cs-mat-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px; margin-top: 7px;
+  border: 1px solid var(--border); border-radius: 11px;
+  background: var(--surface-soft);
+}
+.cs-mat-info { min-width: 0; flex: 1; }
+.cs-mat-title { display: block; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.cs-mat-meta { display: block; margin-top: 2px; font-size: 10.5px; color: var(--text-muted); }
+.cs-mat-row .cs-mini-btn { flex-shrink: 0; }

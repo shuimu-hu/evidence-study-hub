@@ -158,7 +158,7 @@ store.subscribe('profiles', syncLlmStatus);
 syncLlmStatus();
 
 // ---- 全站学习档案备份（严格不含 llmProfiles / tavilyKey 等任何密钥） ----
-const BACKUP_KEYS = ['schedule', 'reviewCards', 'chats', 'evidenceQuiz.v1', 'evidenceQuiz.scratchpad.v1', 'vocabModule.v1', 'tutor-module-state', 'hub.verifyRuns.v1', 'deadlines', 'focusLogs'];
+const BACKUP_KEYS = ['schedule', 'reviewCards', 'chats', 'evidenceQuiz.v1', 'evidenceQuiz.scratchpad.v1', 'vocabModule.v1', 'tutor-module-state', 'hub.verifyRuns.v1', 'deadlines', 'focusLogs', 'verifyMaterials'];
 const backupStatus = byId('backupStatus');
 function setBackupStatus(msg, isErr) {
   backupStatus.textContent = msg;

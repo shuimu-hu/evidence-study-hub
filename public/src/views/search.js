@@ -206,7 +206,7 @@ export function initSearch(hub) {
   function updateHeader() {
     if (hub.currentView() !== 'search') return;
     const chat = current();
-    byId('viewTitle').textContent = chat ? chat.title : '一手检索';
+    byId('viewTitle').textContent = mode === 'batch' ? '一手检索 · 批量核查' : chat ? chat.title : '一手检索';
   }
 
   // ---- 最近对话 ----
@@ -300,6 +300,7 @@ export function initSearch(hub) {
     stopRecording();
     baseText = '';
     currentId = null;
+    if (mode === 'batch') { mode = 'direct'; syncMode(); }
     showWelcomeMode();
     input.value = '';
     autoGrow();
@@ -314,6 +315,7 @@ export function initSearch(hub) {
     currentId = id;
     const chat = current();
     if (!chat) return;
+    if (mode === 'batch') { mode = 'direct'; syncMode(); }
     showChatMode();
     renderMessages(chat);
     renderRecent();
@@ -327,12 +329,29 @@ export function initSearch(hub) {
   // ---- 模式切换 ----
   function syncMode() {
     byId('modeDirect').setAttribute('aria-pressed', String(mode === 'direct'));
+    byId('modeBatch').setAttribute('aria-pressed', String(mode === 'batch'));
     byId('modeAi').setAttribute('aria-pressed', String(mode === 'ai'));
+    const isBatch = mode === 'batch';
+    view.classList.toggle('batch-mode', isBatch);
+    byId('batchArea').hidden = !isBatch;
+    if (isBatch) {
+      view.classList.remove('welcome-mode');
+      welcome.hidden = true;
+      messagesEl.hidden = true;
+    } else if (currentId && current()) {
+      showChatMode();
+    } else {
+      showWelcomeMode();
+    }
     byId('composerHint').textContent = mode === 'ai'
       ? 'AI 对话模式：模型自动决定是否调用一手检索工具 · Enter 发送'
-      : '直连模式无需 API Key · Enter 发送，Shift+Enter 换行';
+      : isBatch
+        ? '批量核查无需 API Key · 拆句后逐条直连一手来源，并发 ≤ 2'
+        : '直连模式无需 API Key · Enter 发送，Shift+Enter 换行';
+    updateHeader();
   }
   byId('modeDirect').addEventListener('click', () => { mode = 'direct'; syncMode(); });
+  byId('modeBatch').addEventListener('click', () => { mode = 'batch'; syncMode(); byId('batchInput').focus(); });
   byId('modeAi').addEventListener('click', () => {
     if (!store.llmReady()) {
       byId('composerHint').textContent = 'AI 对话模式需要先配置模型，已为你打开设置；直连模式无需任何配置。';
@@ -349,13 +368,13 @@ export function initSearch(hub) {
   });
   store.subscribe('chats-restored', () => {
     if (currentId && chats.some(c => c.id === currentId)) {
-      showChatMode();
+      if (mode !== 'batch') showChatMode();
       renderMessages(current());
       renderRecent();
       updateHeader();
     } else {
       currentId = null;
-      showWelcomeMode();
+      if (mode !== 'batch') showWelcomeMode();
       renderRecent();
       updateHeader();
     }
@@ -610,6 +629,275 @@ export function initSearch(hub) {
     }
   }
 
+  // ---- 批量核查：拆句预览 → 限并发直连核查 → 汇总表 → Markdown 导出 ----
+  const BATCH_DEMO = [
+    'Transformer 论文《Attention Is All You Need》在 WMT 2014 英德翻译任务上的 BLEU 值为 28.4。',
+    '2024 年中国国内生产总值为 134.9 万亿元，同比增长 5.0%。',
+    '爱因斯坦说过“复利是世界第八大奇迹”。',
+  ].join('\n');
+  const BATCH_MAX = 6;
+  const BATCH_STATUS_LABEL = { idle: '等待中', running: '检索中', done: null, error: '核查失败', stopped: '已停止' };
+  const batch = { items: [], running: false, stopped: false, controllers: new Set() };
+  let batchSeq = 0;
+
+  function splitSentences(text) {
+    return String(text || '')
+      .split(/\n|(?<=[。！？!?；;])/)
+      .map(s => s.trim())
+      .filter(Boolean);
+  }
+
+  function batchPreview() {
+    const sentences = splitSentences(byId('batchInput').value);
+    if (!sentences.length) {
+      byId('batchHint').textContent = '请先粘贴一段文本，或点「✨ 填入 3 句演示综述」。';
+      return;
+    }
+    const kept = sentences.slice(0, BATCH_MAX);
+    byId('batchHint').textContent = sentences.length > BATCH_MAX
+      ? `共拆出 ${sentences.length} 句，单批上限 ${BATCH_MAX} 句，已保留前 ${BATCH_MAX} 句。`
+      : `已拆出 ${kept.length} 句，可勾选启用、微调文本或删除。`;
+    batch.items = kept.map(text => ({ id: 'b' + (++batchSeq), text, enabled: true, status: 'idle', report: null, steps: [], error: '', elapsed: 0, expanded: false }));
+    renderBatchPreview();
+    renderBatchTable();
+    syncBatchControls();
+  }
+
+  function renderBatchPreview() {
+    const wrap = byId('batchPreview');
+    wrap.replaceChildren();
+    batch.items.forEach((item, i) => {
+      const row = el('div', undefined, 'batch-pre-row');
+      const check = el('input');
+      check.type = 'checkbox';
+      check.checked = item.enabled;
+      check.disabled = batch.running;
+      check.setAttribute('aria-label', `启用第 ${i + 1} 句`);
+      check.addEventListener('change', () => { item.enabled = check.checked; syncBatchControls(); });
+      const num = el('span', String(i + 1), 'batch-pre-num');
+      const text = el('input', undefined, 'batch-pre-text');
+      text.type = 'text';
+      text.value = item.text;
+      text.maxLength = 500;
+      text.disabled = batch.running;
+      text.setAttribute('aria-label', `第 ${i + 1} 句文本`);
+      text.addEventListener('input', () => { item.text = text.value; syncBatchControls(); });
+      const del = el('button', '✕', 'batch-pre-del');
+      del.type = 'button';
+      del.title = '删除该句';
+      del.disabled = batch.running;
+      del.setAttribute('aria-label', `删除第 ${i + 1} 句`);
+      del.addEventListener('click', () => {
+        batch.items = batch.items.filter(x => x !== item);
+        byId('batchHint').textContent = batch.items.length
+          ? `已拆出 ${batch.items.length} 句，可勾选启用、微调文本或删除。`
+          : '请先粘贴一段文本，或点「✨ 填入 3 句演示综述」。';
+        renderBatchPreview();
+        renderBatchTable();
+        syncBatchControls();
+      });
+      row.append(check, num, text, del);
+      wrap.appendChild(row);
+    });
+  }
+
+  function batchBadge(item) {
+    if (item.status === 'done') {
+      const v = item.report?.verdict || '未证实';
+      return el('span', v, 'verdict batch-badge ' + (VERDICT_CLASS[v] || 'v-unverified'));
+    }
+    const label = BATCH_STATUS_LABEL[item.status] || item.status;
+    return el('span', label, 'verdict batch-badge ' + (item.status === 'running' ? 'v-partial batch-running' : item.status === 'error' ? 'v-conflict' : 'v-unverified'));
+  }
+
+  function renderBatchTable() {
+    const wrap = byId('batchTable');
+    wrap.replaceChildren();
+    if (!batch.items.length) return;
+    const head = el('div', undefined, 'batch-row batch-row-head');
+    head.append(el('span', '#', 'batch-col-num'), el('span', '待核查声明', 'batch-col-claim'), el('span', '状态 / 判定', 'batch-col-badge'), el('span', '证据', 'batch-col-count'), el('span', '耗时', 'batch-col-time'));
+    wrap.appendChild(head);
+    batch.items.forEach((item, i) => {
+      const row = el('div', undefined, 'batch-row' + (item.expanded ? ' expanded' : ''));
+      row.tabIndex = 0;
+      row.setAttribute('role', 'button');
+      row.setAttribute('aria-expanded', String(item.expanded));
+      row.append(el('span', String(i + 1), 'batch-col-num'), el('span', item.text, 'batch-col-claim'), batchBadge(item));
+      row.lastChild.classList.add('batch-col-badge');
+      row.append(
+        el('span', item.report ? String(item.report.evidence?.length || 0) : '–', 'batch-col-count'),
+        el('span', item.elapsed ? (Math.round(item.elapsed / 100) / 10) + 's' : '–', 'batch-col-time'),
+      );
+      const toggle = () => {
+        item.expanded = !item.expanded;
+        renderBatchTable();
+      };
+      row.addEventListener('click', toggle);
+      row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+      wrap.appendChild(row);
+      if (item.expanded) {
+        const detail = el('div', undefined, 'batch-detail');
+        if (item.report) {
+          if (item.steps.length) detail.appendChild(renderWorkLogStatic(item.steps));
+          renderEvidence(detail, item.report, item.text);
+        } else if (item.status === 'error') {
+          detail.appendChild(el('p', item.error || '核查失败，请重试。', 'batch-detail-note'));
+        } else if (item.status === 'stopped') {
+          detail.appendChild(el('p', '本句已停止，未发起或未完成检索。点「开始批量核查」可重新核查全部启用句。', 'batch-detail-note'));
+        } else {
+          detail.appendChild(el('p', item.status === 'running' ? '正在直连一手来源核查…' : '等待核查。', 'batch-detail-note'));
+        }
+        wrap.appendChild(detail);
+      }
+    });
+  }
+
+  function syncBatchControls() {
+    const enabled = batch.items.filter(i => i.enabled);
+    byId('batchRun').disabled = batch.running || !enabled.length || enabled.every(i => !i.text.trim());
+    byId('batchSplit').disabled = batch.running;
+    byId('batchDemo').disabled = batch.running;
+    byId('batchInput').disabled = batch.running;
+    byId('batchStop').hidden = !batch.running;
+    const finished = batch.items.filter(i => i.status === 'done' || i.status === 'error').length;
+    const stopped = batch.items.filter(i => i.status === 'stopped').length;
+    const total = enabled.length;
+    const hasResult = batch.items.some(i => i.report);
+    byId('batchExport').hidden = !hasResult || batch.running;
+    byId('batchProgress').textContent = batch.running || finished || stopped
+      ? `已完成 ${finished} / ${total}${stopped ? ` · 已停止 ${stopped}` : ''}`
+      : '';
+  }
+
+  async function runBatchItem(item) {
+    if (batch.stopped) { item.status = 'stopped'; return; }
+    item.status = 'running';
+    item.report = null;
+    item.steps = [];
+    item.error = '';
+    const t0 = performance.now();
+    const controller = new AbortController();
+    batch.controllers.add(controller);
+    renderBatchTable();
+    syncBatchControls();
+    try {
+      let report = null;
+      await streamPost('/api/primary-sources/stream', { question: item.text.trim(), tavilyKey: store.getTavilyKey() || undefined }, (ev, data) => {
+        if (ev === 'step') item.steps.push(data);
+        else if (ev === 'report') report = data;
+        else if (ev === 'error') throw new Error(data.error);
+      }, { signal: controller.signal });
+      if (!report) throw new Error('服务未返回检索报告');
+      item.report = report;
+      item.status = 'done';
+    } catch (e) {
+      if (batch.stopped || e?.name === 'AbortError') {
+        item.status = 'stopped';
+      } else {
+        item.status = 'error';
+        item.error = failText(e);
+      }
+    } finally {
+      batch.controllers.delete(controller);
+      item.elapsed = performance.now() - t0;
+      renderBatchTable();
+      syncBatchControls();
+    }
+  }
+
+  async function runBatch() {
+    const items = batch.items.filter(i => i.enabled && i.text.trim());
+    if (batch.running || !items.length) return;
+    batch.running = true;
+    batch.stopped = false;
+    batch.items.forEach(i => { i.status = 'idle'; i.report = null; i.steps = []; i.error = ''; i.elapsed = 0; });
+    renderBatchPreview();
+    renderBatchTable();
+    syncBatchControls();
+    const queue = [...items];
+    const worker = async () => {
+      while (queue.length && !batch.stopped) {
+        await runBatchItem(queue.shift());
+      }
+    };
+    await Promise.all([worker(), worker()]);
+    batch.items.forEach(i => { if (i.status === 'idle') i.status = 'stopped'; });
+    batch.running = false;
+    renderBatchPreview();
+    renderBatchTable();
+    syncBatchControls();
+  }
+
+  function stopBatch() {
+    if (!batch.running) return;
+    batch.stopped = true;
+    for (const c of batch.controllers) c.abort();
+    batch.controllers.clear();
+    syncBatchControls();
+  }
+
+  function exportBatchMarkdown() {
+    const items = batch.items.filter(i => i.report || i.status === 'error' || i.status === 'stopped');
+    if (!items.length) return;
+    const counts = {};
+    for (const i of items) {
+      const v = i.report?.verdict || (i.status === 'stopped' ? '已停止' : '核查失败');
+      counts[v] = (counts[v] || 0) + 1;
+    }
+    const lines = [
+      '# 一手检索 · 批量核查汇总', '',
+      `- **导出时间**：${new Date().toLocaleString('zh-CN')}`,
+      `- **句数**：${items.length}`,
+      `- **判定分布**：${Object.entries(counts).map(([k, n]) => `${k} ${n}`).join(' · ')}`,
+      '', '## 汇总表', '',
+      '| # | 待核查声明 | 判定 | 证据条数 | 耗时 |',
+      '| --- | --- | --- | --- | --- |',
+    ];
+    items.forEach((item, i) => {
+      const v = item.report?.verdict || (item.status === 'stopped' ? '已停止' : '核查失败');
+      const claim = item.text.replace(/\|/g, '\\|').replace(/\n/g, ' ');
+      lines.push(`| ${i + 1} | ${claim} | ${v} | ${item.report?.evidence?.length || 0} | ${item.elapsed ? (Math.round(item.elapsed / 100) / 10) + 's' : '–'} |`);
+    });
+    lines.push('', '## 逐条证据与引文', '');
+    items.forEach((item, i) => {
+      lines.push(`### ${i + 1}. ${item.text}`, '');
+      if (!item.report) {
+        lines.push(item.status === 'stopped' ? '（已停止，未完成核查）' : `（核查失败：${item.error || '未知错误'}）`, '');
+        return;
+      }
+      const r = item.report;
+      lines.push(`**判定**：${r.verdict || '未知'}`, '', `**结论**：${r.conclusion || '（无）'}`, '');
+      (r.evidence || []).forEach((e, j) => {
+        lines.push(`#### 证据 ${j + 1} · ${e.title || e.url || '未知来源'}`, '');
+        if (e.author_or_issuer) lines.push(`- 作者 / 发布方：${e.author_or_issuer}`);
+        if (e.date) lines.push(`- 日期：${e.date}`);
+        if (e.locator) lines.push(`- 位置：${e.locator}`);
+        if (e.quote) lines.push('', `> ${e.quote.replace(/\n/g, '\n> ')}`, '');
+        if (e.url) lines.push(`- 链接：${e.url}`);
+        lines.push('', '```', buildCitations(e)['GB/T 7714'], '```', '');
+      });
+    });
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = el('a');
+    a.href = url;
+    const d = new Date();
+    a.download = `批量核查汇总-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.md`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    searchToast('已导出批量核查汇总 Markdown ✓');
+  }
+
+  byId('batchDemo').addEventListener('click', () => {
+    byId('batchInput').value = BATCH_DEMO;
+    byId('batchHint').textContent = '已填入 3 句演示综述，点「拆句预览」继续。';
+    byId('batchInput').focus();
+  });
+  byId('batchSplit').addEventListener('click', batchPreview);
+  byId('batchRun').addEventListener('click', () => void runBatch());
+  byId('batchStop').addEventListener('click', stopBatch);
+  byId('batchExport').addEventListener('click', exportBatchMarkdown);
+
   // ---- 输入区 ----
   function animateComposerToChat(startRect) {
     if (!startRect || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -630,7 +918,7 @@ export function initSearch(hub) {
 
   function send() {
     const text = input.value.trim();
-    if (!text || busy) return;
+    if (!text || busy || mode === 'batch') return;
     const composerStart = view.classList.contains('welcome-mode') ? composerWrap.getBoundingClientRect() : null;
     stopRecording();
     baseText = '';
@@ -801,6 +1089,7 @@ export function initSearch(hub) {
     newChat,
     openChat,
     prefillQuestion(q) {
+      if (mode === 'batch') { mode = 'direct'; syncMode(); }
       input.value = String(q || '');
       input.dispatchEvent(new Event('input'));
       input.focus();

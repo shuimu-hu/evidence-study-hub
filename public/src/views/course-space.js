@@ -2,6 +2,7 @@
 import { el } from '../dom.js';
 import * as store from '../store.js';
 import { askTutor, drillCourseInQuiz } from './modules.js';
+import { openMaterial } from './verify.js';
 import { startFocus } from '../focus-timer.js';
 
 const DAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
@@ -291,7 +292,27 @@ export function initCourseSpace(hub) {
     linkSec.sec.append(linkActions);
     body.append(linkSec.sec);
 
-    // ---- ④ 本课专注记录 ----
+    // ---- ④ 本课本地材料库 ----
+    const mats = store.getMaterials().filter(m => m.courseId != null && String(m.courseId) === String(course.id));
+    const matSec = section('本课本地材料', `${mats.length} 份`);
+    if (mats.length) {
+      for (const m of mats) {
+        const row = el('div', undefined, 'cs-mat-row');
+        const info = el('div', undefined, 'cs-mat-info');
+        info.append(el('strong', m.title, 'cs-mat-title'));
+        info.append(el('span', `${m.paragraphs.length} 段 · ${new Date(m.savedAt).toLocaleDateString('zh-CN')}`, 'cs-mat-meta'));
+        const open = el('button', '打开核查 →', 'cs-mini-btn');
+        open.type = 'button';
+        open.addEventListener('click', () => { const id = m.id; close(); openMaterial(id); });
+        row.append(info, open);
+        matSec.sec.append(row);
+      }
+    } else {
+      matSec.sec.append(el('p', '还没有绑定到本课的材料。在依据核查里存入材料时选择本课即可。', 'cs-empty'));
+    }
+    body.append(matSec.sec);
+
+    // ---- ⑤ 本课专注记录 ----
     const focusSec = section('本课专注记录', `累计 ${totalFocus} 分钟`);
     const logs = store.getFocusLogs().filter(l => l.courseId != null && String(l.courseId) === String(course.id));
     if (logs.length) {
@@ -312,7 +333,7 @@ export function initCourseSpace(hub) {
     panel.append(body);
   }
 
-  for (const ev of ['deadlines', 'focusLogs', 'reviewCards', 'courses']) {
+  for (const ev of ['deadlines', 'focusLogs', 'reviewCards', 'courses', 'materials']) {
     store.subscribe(ev, () => { if (isOpen()) render(); });
   }
 

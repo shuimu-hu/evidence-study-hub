@@ -89,12 +89,36 @@
             <div class="suggestions" id="suggestions"></div>
           </section>
           <div class="messages" id="messages" hidden></div>
+          <section class="batch-area" id="batchArea" hidden aria-label="整段多句批量核查">
+            <div class="batch-wrap">
+              <div class="batch-head">
+                <div class="batch-head-text">
+                  <span class="batch-eyebrow">BATCH VERIFY · 无需 API KEY</span>
+                  <h2>整段多句 · 批量核查</h2>
+                  <p>粘贴一段综述或汇报稿，按中英文句末标点自动拆句，逐条直连一手来源核查（并发 ≤ 2）。</p>
+                </div>
+                <button id="batchDemo" class="ev-act-btn" type="button">✨ 填入 3 句演示综述</button>
+              </div>
+              <textarea id="batchInput" rows="4" aria-label="待批量核查的整段文本" placeholder="粘贴整段综述，按 。！？!?；; 与换行拆句，单批最多 6 句…"></textarea>
+              <div class="batch-controls">
+                <button id="batchSplit" class="ev-act-btn" type="button">拆句预览</button>
+                <button id="batchRun" class="ev-act-btn primary" type="button" disabled>开始批量核查</button>
+                <button id="batchStop" class="ev-act-btn danger" type="button" hidden>停止剩余</button>
+                <span id="batchProgress" class="batch-progress" role="status"></span>
+                <button id="batchExport" class="ev-act-btn" type="button" hidden>⬇ 导出批量核查汇总（Markdown）</button>
+              </div>
+              <p id="batchHint" class="batch-hint" role="status"></p>
+              <div id="batchPreview" class="batch-preview"></div>
+              <div id="batchTable" class="batch-table"></div>
+            </div>
+          </section>
         </div>
         <footer class="composer-wrap">
           <div class="composer" id="composer">
             <div class="composer-tools">
               <div class="mode-switch" role="group" aria-label="检索模式">
                 <button type="button" id="modeDirect" aria-pressed="true" title="无需配置模型，直接检索原始来源">直连检索</button>
+                <button type="button" id="modeBatch" aria-pressed="false" title="整段多句拆分后逐条直连核查，限并发">批量核查</button>
                 <button type="button" id="modeAi" aria-pressed="false" title="配置模型后，由 AI 对话并自动调用检索工具">AI 对话</button>
               </div>
             </div>
@@ -144,29 +168,54 @@
               <div class="workspace-inputs">
                 <section class="panel padded" aria-labelledby="claim-title">
                   <h2 id="claim-title">汇报句</h2>
-                  <div id="demo-picker">
-                    <label class="field-label" for="example">选择示例</label>
-                    <select id="example"></select>
+                  <div class="mode-switch claim-mode-switch" role="group" aria-label="核查粒度">
+                    <button id="claim-single" type="button" aria-pressed="true">单句精核</button>
+                    <button id="claim-batch" type="button" aria-pressed="false">整篇批量体检</button>
                   </div>
-                  <div id="model-case" hidden>
-                    <button id="run-model-case" class="v-btn secondary" aria-describedby="model-case-note">用案例试跑模型</button>
-                    <p id="model-case-note" class="note">使用虚构研究，向当前配置的模型发送汇报句和第 2 页结果。</p>
+                  <div id="single-claim-box">
+                    <div id="demo-picker">
+                      <label class="field-label" for="example">选择示例</label>
+                      <select id="example"></select>
+                    </div>
+                    <div id="model-case" hidden>
+                      <button id="run-model-case" class="v-btn secondary" aria-describedby="model-case-note">用案例试跑模型</button>
+                      <p id="model-case-note" class="note">使用虚构研究，向当前配置的模型发送汇报句和第 2 页结果。</p>
+                    </div>
+                    <label class="field-label" for="claim">编辑你的论文 / 报告 / 汇报句</label>
+                    <textarea id="claim" rows="2" maxlength="1000"></textarea>
+                    <button id="initial" class="v-btn primary">开始初判</button>
                   </div>
-                  <label class="field-label" for="claim">编辑你的论文 / 报告 / 汇报句</label>
-                  <textarea id="claim" rows="2" maxlength="1000"></textarea>
-                  <button id="initial" class="v-btn primary">开始初判</button>
+                  <div id="draft-box" hidden>
+                    <div id="draft-demo-box">
+                      <p class="note">内置 4 句示范汇报稿（覆盖支持 / 证据不足 / 矛盾 / 补证后通过），无需配置模型即可完整体验整篇体检。</p>
+                      <pre id="draft-demo-text" class="draft-demo-text"></pre>
+                    </div>
+                    <div id="draft-live-box" hidden>
+                      <label class="field-label" for="draft-input">粘贴整段 / 整篇汇报稿（自动拆句，上限 8 句）</label>
+                      <textarea id="draft-input" rows="5" maxlength="4000" placeholder="每句以 。！？!?；; 或换行结尾；原文依据来自下方「原文依据」面板或本地材料库。"></textarea>
+                      <p class="note">每句先按本地 BM25 自动召回 Top-4 最相关段落，再顺序送当前模型核查，可随时停止。</p>
+                    </div>
+                    <button id="draft-run" class="v-btn primary">开始整篇体检</button>
+                    <button id="draft-stop" class="v-btn secondary" hidden>停止剩余</button>
+                    <p id="draft-progress" class="note" role="status"></p>
+                  </div>
                 </section>
                 <section class="panel padded" aria-labelledby="sources-title">
                   <h2 id="sources-title">原文依据</h2>
                   <div id="paste-box" hidden>
+                    <div class="mat-library">
+                      <button id="mat-lib-toggle" class="v-btn secondary" type="button" aria-expanded="false">📚 本地材料库 (0)</button>
+                      <div id="mat-lib-list" hidden></div>
+                    </div>
                     <div class="pdf-input">
-                      <label class="field-label" for="pdf-file">导入带文字层的 PDF</label>
-                      <input id="pdf-file" type="file" accept=".pdf,application/pdf">
+                      <label class="field-label" for="pdf-file">导入 PDF / Markdown / TXT</label>
+                      <input id="pdf-file" type="file" accept=".pdf,.md,.txt,application/pdf,text/markdown,text/plain">
                       <p id="pdf-status" class="note" role="status"></p>
                     </div>
                     <label class="field-label" for="material">粘贴原文，空行分段</label>
                     <textarea id="material" rows="4" placeholder="粘贴包含实验方法或主要结果的原文"></textarea>
                     <button id="load-material" class="v-btn secondary">载入段落</button>
+                    <button id="save-material" class="v-btn secondary" hidden>💾 存入本地材料库</button>
                     <p id="paste-status" class="note" role="status"></p>
                   </div>
                   <p id="source-help" class="note"></p>
@@ -182,6 +231,7 @@
                   <h2 id="feedback-title">初次判断</h2>
                   <p id="round-sources" class="note"></p>
                   <button id="export-report" class="v-btn secondary" hidden>⬇ 导出 Markdown 报告</button>
+                  <button id="draft-export" class="v-btn secondary" hidden>⬇ 导出整篇体检报告（Markdown）</button>
                 </div>
                 <div class="feedback-body">
                   <div id="action-status" class="action-status" role="status" hidden></div>
@@ -294,7 +344,7 @@
       <div class="m-actions"><button class="m-btn reset" id="llmClear">删除该模型</button><button class="m-btn" id="llmCancel">取消</button><button class="m-btn primary" id="llmSave">保存</button></div>
       <div class="backup-block">
         <div class="bk-head"><span>全站学习档案备份</span><span class="bk-safe">不含 API Key</span></div>
-        <p class="bk-hint">一键导出课表、复习卡、检索对话、刷题记录与草稿纸、词卡进度、辅助学习会话、DDL 与专注记录为一个 JSON 文件；换浏览器或换电脑后导入即可完整恢复。模型密钥与 Tavily Key 不会被导出。</p>
+        <p class="bk-hint">一键导出课表、复习卡、检索对话、刷题记录与草稿纸、词卡进度、辅助学习会话、DDL、专注记录与本地材料库为一个 JSON 文件；换浏览器或换电脑后导入即可完整恢复。模型密钥与 Tavily Key 不会被导出。</p>
         <div class="bk-actions">
           <button class="m-btn primary" id="backupExport" type="button">导出学习档案</button>
           <button class="m-btn" id="backupImport" type="button">导入学习档案</button>

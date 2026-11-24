@@ -6,6 +6,7 @@ import { searchLexicon, ensureLexicon, getState as vocabGetState } from '../modu
 import { getSessionList } from '../modules/tutor/tutor-store.js';
 import { EXAMPLES as SEARCH_EXAMPLES } from './views/search.js';
 import { KIND_LABELS } from './views/course-space.js';
+import { openMaterial } from './views/verify.js';
 
 const VIEW_ACTIONS = [
   ['home', '今日总览'], ['search', '一手检索'], ['verify', '依据核查'], ['learn', '辅助学习'],
@@ -159,6 +160,17 @@ export function initCommandPalette(hub) {
       }));
     if (cards.length) groups.push({ label: '统一复习卡', rows: cards });
 
+    // 本地材料库（标题 + 段落内容）
+    const materials = store.getMaterials()
+      .filter(m => match(lower, m.title, ...m.paragraphs.map(p => p.text)))
+      .slice(0, 4)
+      .map(m => ({
+        kind: '本地材料', title: m.title,
+        sub: `${m.paragraphs.length} 段${store.findCourse(m.courseId) ? ' · ' + store.findCourse(m.courseId).name : ''} · 回车载入依据核查`,
+        run: () => openMaterial(m.id),
+      }));
+    if (materials.length) groups.push({ label: '本地材料库', rows: materials });
+
     // 课表课程
     const courses = store.getCourses()
       .filter(c => match(lower, c.name, c.teacher, c.location))
@@ -225,7 +237,7 @@ export function initCommandPalette(hub) {
         list.append(b);
       }
     }
-    if (!q) list.append(el('p', '输入关键词即可检索 5 套题库、13,582 离线词库、复习卡、课程与历史会话。', 'cp-hint'));
+    if (!q) list.append(el('p', '输入关键词即可检索 5 套题库、13,582 离线词库、复习卡、本地材料、课程与历史会话。', 'cp-hint'));
   }
 
   function syncSel() {

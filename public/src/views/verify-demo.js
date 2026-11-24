@@ -63,6 +63,13 @@ export const demoExamples = [
   revision,
 ];
 
+export const demoDraft = [
+  { claim: "该实验两组的测验平均分相差 5 分。", rounds: [["result"]] },
+  { claim: "这种练习让所有大学生的测验成绩提高了 5 分。", rounds: [["result"]] },
+  { claim: "练习组的测验平均分比对照组高 8 分。", rounds: [["result"]] },
+  { claim: "两组采用随机分配。", rounds: [["result"], ["result", "method"]] },
+];
+
 export function analyzeDemo(claim, ids) {
   const example = demoExamples.find(({ claim: draft }) => claim === draft || claim === draft.slice(0, -1));
   if (!example) {

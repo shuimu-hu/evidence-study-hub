@@ -284,6 +284,50 @@ if (!Array.isArray(chats)) chats = [];
 export function getChats() { return chats; }
 export function saveChats() { write('chats', chats); }
 
+// ---- 依据核查 · 本地材料库（持久化论文 / 讲义原文，免重复上传） ----
+export const MATERIAL_MAX_COUNT = 20;
+export const MATERIAL_MAX_BYTES = 120 * 1024;
+let materials = read('verifyMaterials', []);
+if (!Array.isArray(materials)) materials = [];
+export function getMaterials() { return materials; }
+export function getMaterial(id) { return materials.find(m => m.id === id) || null; }
+export function addMaterial({ title, courseId = null, fileType = 'paste', paragraphs }) {
+  if (!Array.isArray(paragraphs) || !paragraphs.length) return { error: '没有可保存的段落，请先载入原文。' };
+  if (materials.length >= MATERIAL_MAX_COUNT) return { error: `本地材料库已满（${MATERIAL_MAX_COUNT} 份），请先删除不再使用的材料。` };
+  const bytes = new TextEncoder().encode(paragraphs.map(p => p.text).join('\n')).length;
+  if (bytes > MATERIAL_MAX_BYTES) return { error: '材料文本超过 120KB 上限，请精简后再存入。' };
+  const entry = {
+    id: 'mat-' + Date.now() + Math.random().toString(36).slice(2, 6),
+    title: String(title || '未命名材料').slice(0, 80),
+    courseId,
+    fileType: ['pdf', 'md', 'txt', 'paste'].includes(fileType) ? fileType : 'paste',
+    paragraphs: paragraphs.map(p => ({ id: String(p.id), page: String(p.page || ''), text: String(p.text) })),
+    savedAt: new Date().toISOString(),
+  };
+  const next = [entry, ...materials];
+  try {
+    write('verifyMaterials', next);
+  } catch {
+    return { error: '浏览器存储空间不足，本份材料未保存。可删除旧材料后重试。' };
+  }
+  materials = next;
+  emit('materials');
+  return { entry };
+}
+export function removeMaterial(id) {
+  materials = materials.filter(m => m.id !== id);
+  write('verifyMaterials', materials);
+  emit('materials');
+}
+export function setMaterialCourse(id, courseId) {
+  const m = materials.find(x => x.id === id);
+  if (!m) return null;
+  m.courseId = courseId;
+  write('verifyMaterials', materials);
+  emit('materials');
+  return m;
+}
+
 // ---- 全站档案恢复：就地更新缓存对象，保证各视图持有的引用不失效 ----
 export function restoreExternalData(data) {
   if (data.schedule && Array.isArray(data.schedule.periods) && Array.isArray(data.schedule.courses)) {
@@ -299,9 +343,11 @@ export function restoreExternalData(data) {
   }
   if (Array.isArray(data.deadlines)) deadlines = data.deadlines;
   if (Array.isArray(data.focusLogs)) focusLogs = data.focusLogs;
+  if (Array.isArray(data.verifyMaterials)) materials = data.verifyMaterials;
   emit('courses');
   emit('reviewCards');
   emit('chats-restored');
   emit('deadlines');
   emit('focusLogs');
+  emit('materials');
 }
