@@ -133,7 +133,8 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     mode: 'practice',      // practice | exam | report
     reviewUids: null,      // 「本卷逐题复盘」题目 uid 序列
     insightsOpen: false,
-    filtersOpen: false
+    filtersOpen: false,
+    archiveYear: ''        // 历届真题年份快速筛选（'' = 全部）
   };
   const hlStorage = typeof localStorage !== 'undefined' ? localStorage : null;
   const hlData = loadHighlights(hlStorage);
@@ -222,6 +223,15 @@ export async function mountQuizModule(rootEl, hooks = {}) {
 
   const banksRow = h('div', { class: 'qz-banks', role: 'tablist' });
 
+  /* ---------- W6.9 · 历届四级真题考期切换条（仅四六级精选家族可见，套卷按需懒加载） ---------- */
+  const ARCHIVE_YEAR_OPTS = [['', '全部'], ['2026', '2026'], ['2025', '2025'], ['2024', '2024'], ['2023', '2023'], ['2022', '2022'], ['2021', '2021'], ['2020', '2020'], ['2019-2015', '2019–2015']];
+  const archiveYearRow = h('div', { class: 'qz-archive-years', role: 'group', 'aria-label': '按年份筛选历届真题' });
+  const archiveSel = h('select', { class: 'qz-select qz-archive-select', 'aria-label': '选择历届四级真题考期', onchange: onArchiveChange });
+  const archiveInfo = h('span', { class: 'qz-archive-info' });
+  const archiveBar = h('div', { class: 'qz-archive', style: 'display:none' },
+    h('span', { class: 'qz-archive-lbl', text: '📅 四级历年真题库（2015–2026 · 76 套）' }),
+    archiveYearRow, archiveSel, archiveInfo);
+
   const meterPos = h('span');
   const meterFill = h('span', { class: 'qz-fill' });
   const meterAcc = h('span');
@@ -283,7 +293,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   const btnNext = h('button', { class: 'qz-btn nav', 'aria-label': '下一题', onclick: () => step(1) }, '›');
   const dock = h('nav', { class: 'qz-dock' },
     btnPrev, dockPos, jumpInput, btnNext,
-    h('span', { class: 'qz-kbd-hint' }, h('span', { class: 'qz-kbd', text: '←' }), ' ', h('span', { class: 'qz-kbd', text: '→' }), ' 切题 · ', h('span', { class: 'qz-kbd', text: 'A–C·E–H' }), ' 选项 · ', h('span', { class: 'qz-kbd', text: 'D' }), ' 草稿纸'));
+    h('span', { class: 'qz-kbd-hint' }, h('span', { class: 'qz-kbd', text: '←' }), ' ', h('span', { class: 'qz-kbd', text: '→' }), ' 切题 · ', h('span', { class: 'qz-kbd', text: 'A–C·E–O' }), ' 选项 · ', h('span', { class: 'qz-kbd', text: 'D' }), ' 草稿纸'));
 
   const sheetGrid = h('div', { class: 'qz-sheet-grid' });
   const sheetLegend = h('div', { class: 'qz-sheet-legend' });
@@ -299,7 +309,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   const toasts = h('div', { class: 'qz-toasts', 'aria-live': 'polite' });
 
   rootEl.textContent = '';
-  rootEl.append(toolbar, examBar, examResumeBar, banksRow, statsBox, insightsPanel, filtersWrap, reviewBar, drillBar, cardWrap, dock, sheetScrim, sheet, toasts, restoreInput);
+  rootEl.append(toolbar, examBar, examResumeBar, banksRow, archiveBar, statsBox, insightsPanel, filtersWrap, reviewBar, drillBar, cardWrap, dock, sheetScrim, sheet, toasts, restoreInput);
 
   /* ---------- 反馈组件 ---------- */
   function toast(msg, type = 'info', ms = 2600) {
@@ -473,13 +483,77 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     renderBankTabs(); renderCard(); renderDock(); renderStats(); syncOrder(); syncModeUI();
   }
 
+  /* ---------- 历届真题：年份筛选 + 考期下拉 + 毫秒懒加载 ---------- */
+  const archiveYearMatch = (e, y) => !y || (y === '2019-2015' ? e.year <= 2019 : String(e.year) === y);
+
+  function renderArchiveYears() {
+    archiveYearRow.textContent = '';
+    for (const [v, label] of ARCHIVE_YEAR_OPTS) {
+      archiveYearRow.append(h('button', {
+        class: 'qz-archive-year' + (S.archiveYear === v ? ' on' : ''),
+        'aria-pressed': S.archiveYear === v ? 'true' : 'false',
+        onclick: () => { S.archiveYear = v; renderArchiveYears(); rebuildArchiveOptions(); }
+      }, label));
+    }
+  }
+
+  function rebuildArchiveOptions() {
+    const idx = store.archiveIndex;
+    const cur = bank()?.archive ? S.bankId : '';
+    const filtered = idx.filter(e => archiveYearMatch(e, S.archiveYear));
+    archiveSel.textContent = '';
+    archiveSel.append(h('option', { value: '', text: '精选原创合集 · 60 题' }));
+    const appendGroup = (label, entries) => {
+      if (!entries.length) return;
+      const g = h('optgroup', { label });
+      for (const e of entries) g.append(h('option', { value: e.id, text: `${e.source}（${e.questionCount} 题）` }));
+      archiveSel.append(g);
+    };
+    if (cur && !filtered.some(e => e.id === cur)) appendGroup('当前考期', idx.filter(e => e.id === cur));
+    for (const y of [...new Set(filtered.map(e => e.year))]) {
+      appendGroup(`${y} 年`, filtered.filter(e => e.year === y));
+    }
+    archiveSel.value = cur;
+  }
+
+  function syncArchiveBar() {
+    const on = S.mode === 'practice' && (S.bankId === 'cet-english' || !!bank()?.archive) && store.archiveIndex.length > 0;
+    archiveBar.style.display = on ? '' : 'none';
+    if (!on) return;
+    renderArchiveYears();
+    rebuildArchiveOptions();
+    const meta = store.archiveIndex.find(e => e.id === S.bankId);
+    archiveInfo.textContent = meta
+      ? `听力 ${meta.listeningCount} · 选词 ${meta.clozeCount} · 匹配 ${meta.matchCount} · 阅读 ${meta.readingCount} · 翻译/写作 ${(meta.hasTranslation ? 1 : 0) + (meta.hasWriting ? 1 : 0)}`
+      : '点选任意考期毫秒懒加载 · 做题记录按卷独立保存';
+  }
+
+  async function onArchiveChange() {
+    const id = archiveSel.value;
+    if (!id) { switchBank('cet-english'); return; }
+    if (S.bankId === id) return;
+    archiveSel.disabled = true;
+    try {
+      const b = await store.loadArchiveSet(id);
+      switchBank(id);
+      toast(`📅 已加载「${b.name}」全卷 ${b.questions.length} 题`, 'ok', 2200);
+    } catch (e) {
+      toast('真题加载失败：' + e.message, 'bad', 3600);
+      rebuildArchiveOptions();
+    } finally {
+      archiveSel.disabled = false;
+    }
+  }
+
   /* ---------- 渲染 ---------- */
   function renderBankTabs() {
     banksRow.textContent = '';
+    const activeId = bank()?.archive ? 'cet-english' : S.bankId;
     for (const b of store.banks) {
+      if (b.archive) continue;   // 历届套卷走考期切换条，顶栏保持 6 个主卷标签
       const tab = h('button', {
-        class: 'qz-bank-tab' + (b.id === S.bankId ? ' active' : ''),
-        role: 'tab', 'aria-selected': b.id === S.bankId ? 'true' : 'false',
+        class: 'qz-bank-tab' + (b.id === activeId ? ' active' : ''),
+        role: 'tab', 'aria-selected': b.id === activeId ? 'true' : 'false',
         title: b.course ? `${b.name} · 绑定课程：${b.course.name}` : b.desc,
         onclick: () => switchBank(b.id)
       }, h('span', { text: b.name }), h('span', { class: 'n', text: String(b.questions.length) }));
@@ -497,6 +571,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
       }
       banksRow.append(tab);
     }
+    syncArchiveBar();
   }
 
   function renderStats() {
@@ -560,6 +635,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     rootEl.classList.toggle('qz-mode-report', S.mode === 'report');
     banksRow.style.display = practice ? '' : 'none';
     statsBox.style.display = practice ? '' : 'none';
+    syncArchiveBar();
     filtersWrap.style.display = practice && S.filtersOpen ? '' : 'none';
     btnInsights.style.display = practice ? '' : 'none';
     syncFilterBadge();
@@ -946,8 +1022,14 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   }
 
   /* ---------- 复习中心 / 命令面板：按 uid 精确定位题目 ---------- */
-  function gotoQuestion(uid) {
-    const q = store.getQuestion(uid);
+  async function gotoQuestion(uid) {
+    let q = store.getQuestion(uid);
+    if (!q) {
+      const bankId = String(uid).split('#')[0];
+      if (store.archiveIndex.some(e => e.id === bankId)) {
+        try { await store.loadArchiveSet(bankId); q = store.getQuestion(uid); } catch { /* 加载失败按未找到处理 */ }
+      }
+    }
     if (!q) { toast('未找到该题目（可能来自已删除的自定义题库）', 'warn'); return false; }
     const ex = exam();
     if (ex && !ex.submitted) { toast('模考进行中，交卷后再跳转题目', 'warn'); return false; }
@@ -1316,7 +1398,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
       card.append(h('div', { class: 'qz-exam-note', text: '🔒 闭卷中：参考答案与分步解析将在交卷后统一解锁。' }));
     } else {
       const picked = ex.answers[q.uid] || [];
-      const opts = h('div', { class: 'qz-options' });
+      const opts = h('div', { class: 'qz-options' + (q.options.length > 4 ? ' qz-options-many' : '') });
       for (const o of q.options) {
         const on = picked.includes(o.key);
         opts.append(h('button', {
@@ -1436,8 +1518,8 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   }
 
   function mountSplit(passage, card, q) {
-    rootEl.classList.add('qz-wide');
     if (S.split && S.split.key === passage.key) {
+      rootEl.classList.add('qz-wide');
       S.split.rightCol.textContent = '';
       S.split.rightCol.append(card);
       S.split.leftCard.dataset.quizUid = q.uid;
@@ -1446,6 +1528,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
       return;
     }
     teardownSplit();
+    rootEl.classList.add('qz-wide');   // 须在 teardownSplit 之后加，否则首次挂载的宽栏类会被清掉
     cardWrap.textContent = '';
     const body = h('div', { class: 'qz-passage-body qz-stem', tabindex: '0', 'aria-label': '阅读原文（选中片段可荧光标黄）' });
     const countChip = h('span', { class: 'qz-chip warn qz-hl-count' });
@@ -1468,7 +1551,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     const qBadge = h('span', { class: 'qz-chip info', text: `正在做 · 第 ${S.idx + 1} 题` });
     const leftCard = h('section', { class: 'qz-card qz-passage-card', 'aria-label': '阅读原文栏', 'data-quiz-uid': q.uid },
       h('div', { class: 'qz-passage-head' },
-        h('div', { class: 'qz-passage-title' }, h('span', { class: 'ico', text: '◈' }), `阅读原文 · ${passage.title}`),
+        h('div', { class: 'qz-passage-title' }, h('span', { class: 'ico', text: '◈' }), `${passage.kind || '阅读原文'} · ${passage.title}`),
         qBadge, countChip, hlBtn, clearBtn, collapseBtn),
       body,
       h('div', { class: 'qz-passage-tip', text: '选中原文片段 → 点「荧光标黄」持久保存；点击已标黄文本可取消。划词查词浮层里也能一键标黄。' }));
@@ -1636,7 +1719,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   function renderObjective(card, q, rec, passage) {
     const answered = !!rec && (rec.status === 'correct' || rec.status === 'wrong');
     const choice = answered ? (rec.choice || []) : S.pending;
-    const opts = h('div', { class: 'qz-options' });
+    const opts = h('div', { class: 'qz-options' + (q.options.length > 4 ? ' qz-options-many' : '') });
     for (const o of q.options) {
       const picked = choice.includes(o.key);
       const isAns = q.answer.includes(o.key);
@@ -2345,7 +2428,7 @@ D. 区间上限就是实际差值
     if (S.mode === 'exam') {
       if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); flagCurrent(); return; }
       const qe = current();
-      if (qe && qe.kind !== 'subjective' && /^[a-ce-hA-CE-H]$/.test(e.key)) {
+      if (qe && qe.kind !== 'subjective' && /^[a-ce-oA-CE-O]$/.test(e.key)) {
         const key = e.key.toUpperCase();
         if (!qe.options.some(o => o.key === key)) return;
         e.preventDefault();
@@ -2360,7 +2443,7 @@ D. 区间上限就是实际差值
     if (!q) return;
     const rec = store.getRecord(q.uid);
     const answered = !!rec && (rec.status === 'correct' || rec.status === 'wrong');
-    if (q.kind !== 'subjective' && !answered && /^[a-ce-hA-CE-H]$/.test(e.key)) {
+    if (q.kind !== 'subjective' && !answered && /^[a-ce-oA-CE-O]$/.test(e.key)) {
       const key = e.key.toUpperCase();
       const opt = q.options.find(o => o.key === key);
       if (!opt) return;

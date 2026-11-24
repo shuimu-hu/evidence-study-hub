@@ -207,7 +207,7 @@ const UNIVERSAL_CONNECTORS = [
   'in my view', 'from my perspective', 'what truly matters', 'only by', 'only when', 'provided that'
 ];
 
-const LEVEL_TARGET = { 'CET-4': [120, 180], 'CET-6': [150, 200], '考研小作文': [80, 120], '考研大作文': [160, 200] };
+const LEVEL_TARGET = { 'CET-4': [120, 180], 'CET-6': [150, 200], 'CET-4 真题': [120, 180], '考研小作文': [80, 120], '考研大作文': [160, 200] };
 
 const UNIT_SIZE = 20;
 
@@ -309,6 +309,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
     search: '', statusFilter: 'all', page: 0, pageSize: 50, filtered: [],
     // writing
     essayId: ESSAYS[0].id, cloze: false, allRevealed: false,
+    essayFilter: 'all', essayYear: '', essaySearch: '',
     // 顺序 / 乱序 / Unit（持久化于 vocabModule.v1.ui）
     order: store.getUi().order === 'shuffle' ? 'shuffle' : 'seq',
     seed: store.getUi().seed || 1,
@@ -392,6 +393,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
     for (const [tid, p] of Object.entries(panels)) p.style.display = tid === id ? '' : 'none';
     if (id === 'cards') refreshDashboard();
     if (id === 'lookup') renderLookupTab();
+    if (id === 'writing') ensureArchiveEssays();
     if (id === 'deep') {
       if (!deepHandle) deepHandle = mountDeepLearning(panels.deep, hooks);
       else deepHandle.switchTab('sentence');
@@ -1126,12 +1128,39 @@ export function mountVocabModule(rootEl, hooks = {}) {
 
   /* ================= Tab 2 作文背诵 ================= */
 
-  const essaySelect = el('select', 'vc-select wide');
-  for (const es of ESSAYS) {
-    const o = el('option', null, `[${es.level}] ${es.topic} · ${es.title}`);
-    o.value = es.id;
-    essaySelect.appendChild(o);
+  /* W6.9 · 历届四级真题作文库：进入作文 Tab 时异步懒加载，失败优雅降级为内置 10 篇 */
+  let archiveEssays = [];
+  let essaysLoadStarted = false;
+  function ensureArchiveEssays() {
+    if (essaysLoadStarted) return;
+    essaysLoadStarted = true;
+    fetch(new URL('assets/cet4-essays.json', import.meta.url).href)
+      .then((res) => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+      .then((list) => {
+        if (view.destroyed || !Array.isArray(list)) return;
+        archiveEssays = list
+          .filter((e) => e && e.id && Array.isArray(e.paragraphs) && e.paragraphs.length)
+          .map((e) => ({ ...e, topic: e.source || e.topic || '历届真题', structure: [], sentences: [], highlights: Array.isArray(e.highlights) ? e.highlights : [] }));
+        rebuildEssayFilterBar();
+        rebuildEssayOptions();
+      })
+      .catch(() => { /* 离线 / 缺失时仅保留内置高分范文 */ });
   }
+
+  const allEssays = () => [...ESSAYS, ...archiveEssays];
+
+  function filteredEssays() {
+    let list = view.essayFilter === 'builtin' ? ESSAYS.slice()
+      : view.essayFilter === 'archive' ? archiveEssays.slice()
+      : allEssays();
+    if (view.essayYear) list = list.filter((e) => String(e.year) === view.essayYear);
+    const kw = view.essaySearch.trim().toLowerCase();
+    if (kw) list = list.filter((e) => `${e.title} ${e.topic || ''} ${e.prompt || ''} ${e.paragraphs.join(' ')}`.toLowerCase().includes(kw));
+    return list;
+  }
+
+  const essayFilterBar = el('div', 'vc-essayfilter');
+  const essaySelect = el('select', 'vc-select wide');
   essaySelect.addEventListener('change', () => {
     view.essayId = essaySelect.value;
     view.cloze = false;
@@ -1139,23 +1168,84 @@ export function mountVocabModule(rootEl, hooks = {}) {
     renderWritingTab();
   });
 
+  function rebuildEssayOptions() {
+    const list = filteredEssays();
+    essaySelect.textContent = '';
+    for (const es of list) {
+      const o = el('option', null, `[${es.level}] ${es.topic || es.source} · ${es.title}`);
+      o.value = es.id;
+      essaySelect.appendChild(o);
+    }
+    if (!list.some((e) => e.id === view.essayId)) view.essayId = list[0]?.id || ESSAYS[0].id;
+    essaySelect.value = view.essayId;
+  }
+
+  function rebuildEssayFilterBar() {
+    essayFilterBar.textContent = '';
+    const defs = [['all', '全部'], ['builtin', '内置高分范文'], ['archive', `历届四级真题作文（${archiveEssays.length} 篇）`]];
+    for (const [v, label] of defs) {
+      const b = btn('vc-mode small' + (view.essayFilter === v ? ' active' : ''), label, () => {
+        view.essayFilter = v;
+        rebuildEssayFilterBar();
+        rebuildEssayOptions();
+        renderWritingTab();
+      });
+      essayFilterBar.appendChild(b);
+    }
+    const yearSel = el('select', 'vc-select');
+    yearSel.title = '按真题年份筛选';
+    const years = [...new Set(archiveEssays.map((e) => e.year).filter(Boolean))].sort((a, b) => b - a);
+    const y0 = el('option', null, '全部年份'); y0.value = ''; yearSel.appendChild(y0);
+    for (const y of years) { const o = el('option', null, `${y} 年`); o.value = String(y); yearSel.appendChild(o); }
+    yearSel.value = years.some((y) => String(y) === view.essayYear) ? view.essayYear : '';
+    view.essayYear = yearSel.value;
+    yearSel.addEventListener('change', () => {
+      view.essayYear = yearSel.value;
+      rebuildEssayOptions();
+      renderWritingTab();
+    });
+    essayFilterBar.appendChild(yearSel);
+    const search = el('input', 'vc-input');
+    search.type = 'search';
+    search.placeholder = '搜索作文题目 / 范文关键词…';
+    search.value = view.essaySearch;
+    let debounce = null;
+    search.addEventListener('input', () => {
+      clearTimeout(debounce);
+      debounce = setTimeout(() => {
+        view.essaySearch = search.value;
+        rebuildEssayOptions();
+        renderWritingTab();
+        const again = essayFilterBar.querySelector('input[type="search"]');
+        if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+      }, 200);
+    });
+    search.addEventListener('keydown', (e) => e.stopPropagation());
+    essayFilterBar.appendChild(search);
+  }
+
   const writingLeft = el('div', 'vc-writing-left');
   const writingRight = el('div', 'vc-writing-right');
   const writingGrid = el('div', 'vc-writing-grid');
   writingGrid.appendChild(writingLeft);
   writingGrid.appendChild(writingRight);
+  panels.writing.appendChild(essayFilterBar);
   panels.writing.appendChild(essaySelect);
   panels.writing.appendChild(writingGrid);
 
   let essayLookupUninstall = null;
 
   function currentEssay() {
-    return ESSAYS.find((e) => e.id === view.essayId) || ESSAYS[0];
+    return allEssays().find((e) => e.id === view.essayId) || ESSAYS[0];
   }
 
   function renderEssayText(container, essay) {
     container.textContent = '';
     const alts = essay.highlights.slice().sort((a, b) => b.length - a.length).map(escapeReg).join('|');
+    if (!alts) {
+      for (const para of essay.paragraphs) container.appendChild(el('p', 'vc-para', para));
+      return;
+    }
     const re = new RegExp(`(${alts})`, 'gi');
     for (const para of essay.paragraphs) {
       const p = el('p', 'vc-para');
@@ -1190,13 +1280,22 @@ export function mountVocabModule(rootEl, hooks = {}) {
     const meta = el('div', 'vc-essaymeta');
     meta.appendChild(el('span', 'vc-badge level', essay.level));
     meta.appendChild(el('span', 'vc-chip', essay.topic));
-    const [min, max] = LEVEL_TARGET[essay.level];
+    const [min, max] = LEVEL_TARGET[essay.level] || LEVEL_TARGET['CET-4'];
     meta.appendChild(el('span', 'vc-chip', `考纲建议 ${min}–${max} 词`));
     writingLeft.appendChild(meta);
 
-    const structure = el('ol', 'vc-structure');
-    for (const s of essay.structure) structure.appendChild(el('li', null, s));
-    writingLeft.appendChild(structure);
+    if (essay.prompt) {
+      const dir = el('div', 'vc-essayprompt');
+      dir.appendChild(el('div', 'vc-subtitle', '📋 真题审题要求（Directions）'));
+      dir.appendChild(el('p', 'vc-para', essay.prompt));
+      writingLeft.appendChild(dir);
+    }
+
+    if (essay.structure?.length) {
+      const structure = el('ol', 'vc-structure');
+      for (const s of essay.structure) structure.appendChild(el('li', null, s));
+      writingLeft.appendChild(structure);
+    }
 
     const toolRow = el('div', 'vc-essaytools');
     const clozeBtn = btn('vc-btn small', view.cloze ? '退出挖空模式' : '🕳️ 一键挖空背诵', () => {
@@ -1231,17 +1330,19 @@ export function mountVocabModule(rootEl, hooks = {}) {
     });
     writingLeft.appendChild(el('div', 'vc-tip', '💡 在范文中划选任意英文单词即可秒查词库并加入生词本。'));
 
-    writingLeft.appendChild(el('div', 'vc-subtitle', '黄金句型（可存入统一复习卡）'));
-    for (const s of essay.sentences) {
-      const row = el('div', 'vc-sentence');
-      const texts = el('div', 'vc-sentence-text');
-      texts.appendChild(el('div', 'vc-sentence-en', s.en));
-      texts.appendChild(el('div', 'vc-sentence-zh', s.zh));
-      row.appendChild(texts);
-      row.appendChild(btn('vc-btn tiny', '存复习卡', () => {
-        emitReviewCard({ front: s.zh, back: s.en, source: 'vocab-writing', tags: [essay.level, essay.topic] });
-      }));
-      writingLeft.appendChild(row);
+    if (essay.sentences?.length) {
+      writingLeft.appendChild(el('div', 'vc-subtitle', '黄金句型（可存入统一复习卡）'));
+      for (const s of essay.sentences) {
+        const row = el('div', 'vc-sentence');
+        const texts = el('div', 'vc-sentence-text');
+        texts.appendChild(el('div', 'vc-sentence-en', s.en));
+        texts.appendChild(el('div', 'vc-sentence-zh', s.zh));
+        row.appendChild(texts);
+        row.appendChild(btn('vc-btn tiny', '存复习卡', () => {
+          emitReviewCard({ front: s.zh, back: s.en, source: 'vocab-writing', tags: [essay.level, essay.topic] });
+        }));
+        writingLeft.appendChild(row);
+      }
     }
 
     /* ----- 仿写练笔 + 实时体检 ----- */
@@ -1507,6 +1608,8 @@ export function mountVocabModule(rootEl, hooks = {}) {
   /* ---------------- 初始化 ---------------- */
 
   rebuildBookOptions();
+  rebuildEssayFilterBar();
+  rebuildEssayOptions();
   renderWritingTab();
   switchTab('cards');
   reloadBook();

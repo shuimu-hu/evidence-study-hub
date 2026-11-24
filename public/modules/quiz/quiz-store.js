@@ -12,7 +12,7 @@ export const KIND_LABEL = { single: '单选题', multi: '多选题', judge: '判
 export const CAUSE_TAGS = ['概念混淆', '思路卡壳', '计算失误', '审题漏条件', '词汇障碍'];
 export const MASTER_TARGET = 2;
 
-const LETTERS = 'ABCDEFGH';
+const LETTERS = 'ABCDEFGHIJKLMNOPQ';   // A–O 选词填空 15 词；信息匹配段落最多到 Q
 
 /* ---------- 归一化 ---------- */
 
@@ -60,7 +60,7 @@ function normAnswer(answer, kind, options) {
     return [];
   }
   const raw = Array.isArray(answer) ? answer.join('') : String(answer ?? '');
-  const keys = [...new Set((raw.toUpperCase().match(/[A-H]/g) || []))];
+  const keys = [...new Set((raw.toUpperCase().match(/[A-Q]/g) || []))];
   const valid = new Set(options.map(o => o.key));
   return keys.filter(k => valid.has(k)).sort();
 }
@@ -222,6 +222,7 @@ export function createQuizStore(opts = {}) {
   };
 
   let banks = [];
+  let archiveIndex = [];      // 历届四级真题考期索引（cet4-archive/index.json，懒加载套卷不预载）
   let saveTimer = null;
 
   function emit(type, detail = {}) {
@@ -289,6 +290,10 @@ export function createQuizStore(opts = {}) {
     const kyMath2 = normalizeBank(kyMath2Raw, 'kaoyan-math2', '考研数学（二）真题库');
     const kyEnglish = normalizeBank(kyEnglishRaw, 'kaoyan-english', '考研英语（一）真题库');
     const cetEnglish = normalizeBank(cetEnglishRaw, 'cet-english', '四六级英语精选套卷');
+    try {
+      const idx = await fetchJson(assetsBase + 'cet4-archive/index.json');
+      if (Array.isArray(idx)) archiveIndex = idx.filter(e => e && e.id && e.source);
+    } catch { archiveIndex = []; /* 真题索引缺失时仅保留精选合集，不阻断刷题 */ }
     banks = [
       { id: 'cmc-math', name: '全国大学生数学竞赛真题库', desc: `${math.questions.length} 道真题 · 2009–2025 · 含 LaTeX 公式与官方出处`, builtin: true, questions: math.questions },
       { id: 'research-methods', name: research.name, desc: researchRaw.description || `${research.questions.length} 道客观题 · 自动判分演示`, builtin: true, questions: research.questions },
@@ -298,9 +303,29 @@ export function createQuizStore(opts = {}) {
       { id: 'cet-english', name: cetEnglish.name, desc: `${cetEnglish.questions.length} 题 · 原创 CET-4 / CET-6 阅读 + 词汇与段落翻译 · 划词收词回跳`, builtin: true, questions: cetEnglish.questions },
       ...state.customBanks.map(b => ({ id: b.id, name: b.name, desc: `${b.questions.length} 题 · 自定义导入`, builtin: false, questions: b.questions, createdAt: b.createdAt, course: b.course || null }))
     ];
+    /* 上次选中的历届套卷 / 续考套卷：按需懒加载该卷（其余 75 套不加载） */
+    const needed = new Set([state.prefs.bankId, state.exam?.bankId].filter(id => archiveIndex.some(e => e.id === id)));
+    for (const id of needed) await loadArchiveSet(id).catch(() => {});
     if (!banks.some(b => b.id === state.prefs.bankId)) state.prefs.bankId = banks[0].id;
     emit('ready');
     return api;
+  }
+
+  /** 懒加载单套历届真题（约 40–130KB），成功后注册为内置题库；重复调用直接命中内存 */
+  async function loadArchiveSet(id) {
+    const loaded = banks.find(b => b.id === id);
+    if (loaded) return loaded;
+    const meta = archiveIndex.find(e => e.id === id);
+    if (!meta) throw new Error('未知考期：' + id);
+    const raw = await fetchJson(assetsBase + 'cet4-archive/' + encodeURIComponent(id) + '.json');
+    const norm = normalizeBank(raw, id, meta.source);
+    const bank = {
+      id, name: norm.name,
+      desc: `${norm.questions.length} 题 · ${meta.source} · 全卷懒加载`,
+      builtin: true, archive: true, questions: norm.questions
+    };
+    banks.push(bank);
+    return bank;
   }
 
   const getBank = id => banks.find(b => b.id === id) || null;
@@ -465,7 +490,13 @@ export function createQuizStore(opts = {}) {
       ? { answers: {}, flags: {}, idx: 0, submitted: false, ...obj.exam } : null;
     if (obj.prefs && typeof obj.prefs === 'object') state.prefs = { ...state.prefs, ...obj.prefs, filters: { ...state.prefs.filters, ...(obj.prefs.filters || {}) }, last: { ...(obj.prefs.last || {}) } };
     banks = banks.filter(b => b.builtin).concat(state.customBanks.map(b => ({ id: b.id, name: b.name, desc: `${b.questions.length} 题 · 自定义导入`, builtin: false, questions: b.questions, createdAt: b.createdAt, course: b.course || null })));
-    if (!banks.some(b => b.id === state.prefs.bankId)) state.prefs.bankId = banks[0].id;
+    if (!banks.some(b => b.id === state.prefs.bankId)) {
+      if (archiveIndex.some(e => e.id === state.prefs.bankId)) {
+        loadArchiveSet(state.prefs.bankId).then(() => emit('banks')).catch(() => {});
+      } else {
+        state.prefs.bankId = banks[0].id;
+      }
+    }
     persist(); emit('banks'); emit('record');
     return true;
   }
@@ -610,6 +641,8 @@ export function createQuizStore(opts = {}) {
       persist();
     },
     toggleFavorite, stats, importBank, deleteBank, exportData, importData, savePrefs, selectQuestions,
+    get archiveIndex() { return archiveIndex.slice(); },
+    loadArchiveSet,
     getExam: () => state.exam, startExam, patchExam, examAnswer, examToggleFlag, submitExam, clearExam, importExamMistakes,
     normalizeBank, parseTextBank
   };

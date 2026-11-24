@@ -244,7 +244,9 @@ export function mountScratchpad(hooks = {}) {
       if (!R.uid || typeof hooks.onLearnWithDraft !== 'function') return;
       hooks.onLearnWithDraft({ uid: R.uid, label: R.label, summary: summary(R.uid), imageDataUrl: pageImage() || pageThumb() });
     }
-  }, '◈ 带本题与草稿去辅助学习');
+  },
+    h('span', { class: 'lbl-full', text: '◈ 带本题与草稿去辅助学习' }),
+    h('span', { class: 'lbl-short', text: '◈ 带去辅助学习' }));
 
   const btnPrevPg = h('button', { class: 'qz-pad-pg-nav', title: '上一页', onclick: () => gotoPage(R.page - 1) }, '‹');
   const pgLabel = h('span', { class: 'qz-pad-pg-label', text: '1 / 1' });
@@ -261,16 +263,35 @@ export function mountScratchpad(hooks = {}) {
   const btnLaser = h('button', { class: 'qz-pad-tool dock-main', 'data-tool': 'laser', title: '激光笔：演示用临时光轨，松手后自动渐隐，不留笔迹', onclick: () => selectTool('laser') }, '⚡ 激光');
   const btnPaper = h('button', { class: 'qz-pad-tool dock-main', 'data-tool': 'paper', title: '纸张底纹 / PNG 导出 / 删除页', onclick: () => selectTool('paper') }, '▦ 纸张');
   const dockSep = () => h('span', { class: 'qz-pad-dock-sep', 'aria-hidden': 'true' });
-  const dock = h('div', { class: 'qz-pad-dock', role: 'toolbar', 'aria-label': '白板工具胶囊坞' },
+  /* 双排分组：窄面板（侧栏 / 浮层 / 手机）时上排绘图工具、下排翻页 / 纸张 / AI / 带去辅助学习，
+     两组各自居中换行，「AI 查草稿」与「带去辅助学习」永远完整可见可点，绝不裁切 */
+  const dockRowTools = h('div', { class: 'qz-pad-dock-row', 'data-row': 'tools' },
     btnPen, btnShapes, btnEraser, btnPan, btnLaser,
     dockSep(),
-    btnUndo, btnRedo,
-    dockSep(),
+    btnUndo, btnRedo);
+  const dockRowActions = h('div', { class: 'qz-pad-dock-row', 'data-row': 'actions' },
     btnPrevPg, pgLabel, btnNextPg, btnAddPg,
     dockSep(),
     btnPaper,
     dockSep(),
     btnCheck, btnLearn);
+  const dock = h('div', { class: 'qz-pad-dock', role: 'toolbar', 'aria-label': '白板工具胶囊坞' },
+    dockRowTools, dockRowActions);
+
+  /* 极窄屏横向滚动兜底：垂直滚轮转 scrollLeft + 边缘渐隐提示 */
+  function syncDockFade() {
+    const overflow = dock.scrollWidth > dock.clientWidth + 1;
+    dock.classList.toggle('fade-l', overflow && dock.scrollLeft > 2);
+    dock.classList.toggle('fade-r', overflow && dock.scrollLeft < dock.scrollWidth - dock.clientWidth - 2);
+    popover.style.bottom = (dock.offsetHeight + 22) + 'px';   // 双排胶囊坞时轻浮面板同步上移
+  }
+  dock.addEventListener('wheel', e => {
+    if (dock.scrollWidth <= dock.clientWidth + 1) return;
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    e.preventDefault();
+    dock.scrollLeft += e.deltaY;
+  }, { passive: false });
+  dock.addEventListener('scroll', syncDockFade, { passive: true });
 
   /* 轻浮面板：点击工具向上弹出，落笔 / 点外部自动收起（内容常驻 DOM，仅切换显隐） */
   const penPop = h('div', { class: 'qz-pad-pop-group', 'data-pop': 'pen' },
@@ -356,7 +377,7 @@ export function mountScratchpad(hooks = {}) {
   const base = document.createElement('canvas');   // 已提交笔画的离屏缓存
   const bctx = base.getContext('2d');
   const lctx = laserCv.getContext('2d');
-  let cssW = 0, cssH = 0, dpr = 1, scale = 1, viewScale = 1;
+  let cssW = 0, cssH = 0, dpr = 1, scale = 1, viewScale = 1, surfW = 0, surfH = 0;
 
   function resize() {
     const rect = paper.getBoundingClientRect();
@@ -366,16 +387,20 @@ export function mountScratchpad(hooks = {}) {
     dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     viewScale = cssW / LOGICAL_W;
     scale = viewScale * R.zoom;                    // 显示缩放：逻辑坐标 → 屏幕像素
-    const dispW = cssW * R.zoom, dispH = cssH * R.zoom;
-    canvas.style.width = dispW + 'px';
-    canvas.style.height = dispH + 'px';
-    laserCv.style.width = dispW + 'px';
-    laserCv.style.height = dispH + 'px';
-    bg.style.width = dispW + 'px';
-    bg.style.height = dispH + 'px';
+    // 缩小（50% / 75%）时纸面不收缩：网格 / 横线 / 坐标系铺满整个可见画布，
+    // 右侧与下方多出的区域同样可落笔演算（逻辑书写面积随缩小倍数扩大）
+    const surfaceW = Math.max(cssW, Math.round(cssW * R.zoom));
+    const surfaceH = Math.max(cssH, Math.round(cssH * R.zoom));
+    surfW = surfaceW; surfH = surfaceH;
+    canvas.style.width = surfaceW + 'px';
+    canvas.style.height = surfaceH + 'px';
+    laserCv.style.width = surfaceW + 'px';
+    laserCv.style.height = surfaceH + 'px';
+    bg.style.width = surfaceW + 'px';
+    bg.style.height = surfaceH + 'px';
     bg.style.setProperty('--pad-cell', (28 * R.zoom) + 'px');
     bg.style.setProperty('--pad-line', (32 * R.zoom) + 'px');
-    const w = Math.round(dispW * dpr), hh = Math.round(dispH * dpr);
+    const w = Math.round(surfaceW * dpr), hh = Math.round(surfaceH * dpr);
     if (canvas.width !== w || canvas.height !== hh) {
       canvas.width = w; canvas.height = hh;
       base.width = w; base.height = hh;
@@ -384,6 +409,7 @@ export function mountScratchpad(hooks = {}) {
     rebuildBase();
     render();
     renderLaser();
+    syncDockFade();
   }
 
   function setZoom(z) {
@@ -862,21 +888,23 @@ export function mountScratchpad(hooks = {}) {
 
   /* ---------- 导出 PNG / 页面快照 ---------- */
   function renderPageCanvas(ex) {
+    const W = surfW || cssW, H = surfH || cssH;
     const out = document.createElement('canvas');
-    out.width = Math.round(cssW * ex); out.height = Math.round(cssH * ex);
+    out.width = Math.round(W * ex); out.height = Math.round(H * ex);
     const c = out.getContext('2d');
     c.fillStyle = paperColor();
     c.fillRect(0, 0, out.width, out.height);
     c.strokeStyle = patternColor(); c.lineWidth = Math.max(1, ex);
+    const cell = 28 * R.zoom * ex, line = 32 * R.zoom * ex;
     c.beginPath();
     if (prefs.pattern === 'grid') {
-      for (let x = 28 * ex; x < out.width; x += 28 * ex) { c.moveTo(x, 0); c.lineTo(x, out.height); }
-      for (let y = 28 * ex; y < out.height; y += 28 * ex) { c.moveTo(0, y); c.lineTo(out.width, y); }
+      for (let x = cell; x < out.width; x += cell) { c.moveTo(x, 0); c.lineTo(x, out.height); }
+      for (let y = cell; y < out.height; y += cell) { c.moveTo(0, y); c.lineTo(out.width, y); }
     } else if (prefs.pattern === 'lines') {
-      for (let y = 32 * ex; y < out.height; y += 32 * ex) { c.moveTo(0, y); c.lineTo(out.width, y); }
+      for (let y = line; y < out.height; y += line) { c.moveTo(0, y); c.lineTo(out.width, y); }
     } else if (prefs.pattern === 'axes') {
-      for (let x = 28 * ex; x < out.width; x += 28 * ex) { c.moveTo(x, 0); c.lineTo(x, out.height); }
-      for (let y = 28 * ex; y < out.height; y += 28 * ex) { c.moveTo(0, y); c.lineTo(out.width, y); }
+      for (let x = cell; x < out.width; x += cell) { c.moveTo(x, 0); c.lineTo(x, out.height); }
+      for (let y = cell; y < out.height; y += cell) { c.moveTo(0, y); c.lineTo(out.width, y); }
     }
     c.stroke();
     if (prefs.pattern === 'axes') {
@@ -895,7 +923,7 @@ export function mountScratchpad(hooks = {}) {
       c.fillText('y', cx + 8 * ex, 14 * ex);
       c.fillText('O', cx - 14 * ex, cy + 16 * ex);
     }
-    c.setTransform(ex * viewScale, 0, 0, ex * viewScale, 0, 0);   // 导出与显示缩放无关
+    c.setTransform(ex * scale, 0, 0, ex * scale, 0, 0);   // 与当前显示缩放一致，覆盖全部书写区域
     for (const st of pageObj().s) paintStroke(c, st, 1, true);
     return out;
   }
@@ -916,7 +944,7 @@ export function mountScratchpad(hooks = {}) {
   function pageThumb() {
     try {
       if (!R.uid || !cssW) return '';
-      return renderPageCanvas(Math.min(1, 480 / cssW)).toDataURL('image/png');
+      return renderPageCanvas(Math.min(1, 480 / (surfW || cssW))).toDataURL('image/png');
     } catch { return ''; }
   }
 
@@ -924,9 +952,9 @@ export function mountScratchpad(hooks = {}) {
   function pageImage() {
     try {
       if (!R.uid || !cssW) return '';
-      const ex = Math.min(window.devicePixelRatio || 1, 2.5, 1200 / cssW);
+      const ex = Math.min(window.devicePixelRatio || 1, 2.5, 1200 / (surfW || cssW));
       let url = renderPageCanvas(ex).toDataURL('image/png');
-      if (url.length > 4_000_000) url = renderPageCanvas(Math.min(1, 800 / cssW)).toDataURL('image/png');
+      if (url.length > 4_000_000) url = renderPageCanvas(Math.min(1, 800 / (surfW || cssW))).toDataURL('image/png');
       return url;
     } catch { return ''; }
   }
@@ -1220,8 +1248,7 @@ export function mountScratchpad(hooks = {}) {
   }
 
   function syncPaper() {
-    bg.dataset.pattern = prefs.pattern;
-    paper.dataset.pattern = prefs.pattern;   // 坐标轴字母伪元素挂在 paper（canvas 为替换元素）
+    bg.dataset.pattern = prefs.pattern;   // 坐标轴字母伪元素挂在 bg，与轴线同层同步缩放
     selPattern.value = prefs.pattern;
     render();   // 主动重绘，确保底纹切换立即可见
   }

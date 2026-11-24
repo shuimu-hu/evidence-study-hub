@@ -311,7 +311,8 @@ body.qz-pad-resizing .qz-pad-canvas { pointer-events: none; }
 .qz-pad-bg[data-pattern="lines"] {
   background-image: repeating-linear-gradient(transparent 0 calc(var(--pad-line, 32px) - 1px), var(--pad-grid) calc(var(--pad-line, 32px) - 1px) var(--pad-line, 32px));
 }
-/* 坐标系：细网格 + 居中 x/y 轴（带箭头与轴名，见 paper 的 ::before/::after） */
+/* 坐标系：细网格 + 居中 x/y 轴（带箭头）；轴名 x/y 伪元素挂在 bg 上，
+   与轴线同层同尺寸，任意缩放 / 漫游下都贴在真正的坐标轴线上 */
 .qz-pad-bg[data-pattern="axes"] {
   --pad-axis: rgba(160, 190, 140, .5);
   background-image:
@@ -324,16 +325,14 @@ body.qz-pad-resizing .qz-pad-canvas { pointer-events: none; }
   background-repeat: no-repeat, no-repeat, repeat, repeat;
 }
 body.light .qz-pad-bg[data-pattern="axes"] { --pad-axis: rgba(96, 112, 70, .55); }
-.qz-pad-paper[data-pattern="axes"] { --pad-axis: rgba(160, 190, 140, .5); }
-body.light .qz-pad-paper[data-pattern="axes"] { --pad-axis: rgba(96, 112, 70, .55); }
-.qz-pad-paper[data-pattern="axes"]::before,
-.qz-pad-paper[data-pattern="axes"]::after {
+.qz-pad-bg[data-pattern="axes"]::before,
+.qz-pad-bg[data-pattern="axes"]::after {
   position: absolute; z-index: 1; pointer-events: none;
   font: 700 12px/1 ui-monospace, Consolas, monospace;
   color: var(--pad-axis);
 }
-.qz-pad-paper[data-pattern="axes"]::before { content: 'y'; left: calc(50% + 7px); top: 5px; }
-.qz-pad-paper[data-pattern="axes"]::after { content: 'x'; right: 6px; top: calc(50% + 6px); }
+.qz-pad-bg[data-pattern="axes"]::before { content: 'y'; left: calc(50% + 7px); top: 5px; }
+.qz-pad-bg[data-pattern="axes"]::after { content: 'x'; right: 6px; top: calc(50% + 6px); }
 .qz-pad-canvas {
   position: absolute; left: 0; top: 0;
   background: transparent !important;   /* 底纹一律由 .qz-pad-bg 背景层承接 */
@@ -359,11 +358,13 @@ body.light .qz-pad-paper[data-pattern="axes"] { --pad-axis: rgba(96, 112, 70, .5
 .qz-pad-hint span { font-size: 13px; }
 .qz-pad-hint small { font-size: 11.5px; opacity: .75; }
 
-/* ---------- 底部悬浮毛玻璃胶囊坞 ---------- */
+/* ---------- 底部悬浮毛玻璃胶囊坞（窄面板自动双排，AI / 带去辅助学习永不裁切） ---------- */
 .qz-pad-dock {
   position: absolute; z-index: 5;
   left: 50%; bottom: 16px; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 3px;
+  display: flex; align-items: center; justify-content: center;
+  flex-wrap: wrap; row-gap: 4px; gap: 3px;
+  width: max-content;               /* 绝对定位 left:50% 的 shrink-to-fit 只有半宽，显式 max-content 才能让 max-width 生效换行 */
   max-width: calc(100% - 20px);
   padding: 5px 8px;
   background: color-mix(in srgb, var(--pad-surface) 76%, transparent);
@@ -373,12 +374,30 @@ body.light .qz-pad-paper[data-pattern="axes"] { --pad-axis: rgba(96, 112, 70, .5
   border-radius: 999px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, .32);
   white-space: nowrap;
-  overflow-x: auto; overflow-y: hidden;   /* 窄屏单行横向平滑滚动，不遮挡画布 */
+  overflow-x: auto; overflow-y: hidden;   /* 极窄屏兜底：横向平滑滚动 + 边缘渐隐 */
   scrollbar-width: none;
   scroll-behavior: smooth;
 }
 .qz-pad-dock::-webkit-scrollbar { display: none; }
 .qz-pad-dock > * { flex: 0 0 auto; }
+/* 双排分组：上排绘图工具，下排翻页 / 纸张 / AI 查草稿 / 带去辅助学习；组内也可换行居中 */
+.qz-pad-dock-row {
+  display: flex; align-items: center; justify-content: center;
+  flex-wrap: wrap; row-gap: 4px; gap: 3px;
+  flex: 0 1 auto; min-width: 0;
+}
+.qz-pad-dock-row > * { flex: 0 0 auto; }
+/* 横向滚动兜底时的边缘渐隐提示 */
+.qz-pad-dock.fade-l { mask-image: linear-gradient(90deg, transparent 0, #000 18px); -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px); }
+.qz-pad-dock.fade-r { mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent 100%); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent 100%); }
+.qz-pad-dock.fade-l.fade-r { mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%); -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%); }
+/* 面板宽度不足 780px（侧栏 / 浮层 / 窄窗）时「带去辅助学习」用短标签，保证双排紧凑不溢出 */
+.qz-pad-panel { container-type: inline-size; container-name: padpanel; }
+.qz-pad-tool .lbl-short { display: none; }
+@container padpanel (max-width: 780px) {
+  .qz-pad-tool.learn .lbl-full { display: none; }
+  .qz-pad-tool.learn .lbl-short { display: inline; }
+}
 .qz-pad-dock .qz-pad-tool { padding: 4px 9px; min-height: 30px; font-size: 12px; border-radius: 999px; }
 .qz-pad-dock-sep { width: 1px; height: 20px; background: var(--pad-border); margin: 0 3px; }
 .qz-pad-dock .qz-pad-pg-nav {
@@ -401,6 +420,7 @@ body.light .qz-pad-paper[data-pattern="axes"] { --pad-axis: rgba(96, 112, 70, .5
   position: absolute; z-index: 6;
   left: 50%; bottom: 66px; transform: translateX(-50%);
   display: flex; align-items: center; justify-content: center;
+  width: max-content;
   max-width: calc(100% - 20px);
   padding: 8px 10px;
   background: color-mix(in srgb, var(--pad-surface) 86%, transparent);

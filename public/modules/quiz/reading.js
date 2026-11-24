@@ -6,18 +6,19 @@
 
 export const HL_STORAGE_KEY = 'evidenceQuiz.highlights.v1';
 
-/** 识别阅读理解题：拆出原文段落（按空行分段）与小题题干；非阅读题返回 null */
+/** 识别长文题（仔细阅读 / 选词填空 / 长篇信息匹配）：拆出原文段落与小题题干；非长文题返回 null */
 export function parsePassage(q) {
   const stem = String(q?.stem || '');
-  const headM = stem.match(/^\s*【阅读原文([^】]*)】/);
+  const headM = stem.match(/^\s*【(阅读原文|选词填空原文|长篇阅读原文)([^】]*)】/);
   const qi = stem.indexOf('【题目】');
   if (!headM || qi < 0) return null;
-  const title = headM[1].replace(/^\s*·\s*/, '').trim() || '阅读原文';
+  const kind = headM[1];
+  const title = headM[2].replace(/^\s*·\s*/, '').trim() || kind;
   const body = stem.slice(stem.indexOf(headM[0]) + headM[0].length, qi).trim();
   const paragraphs = body.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
   if (!paragraphs.length) return null;
   const question = stem.slice(qi + 4).trim();
-  return { key: `${q.bankId}::${title}`, title, paragraphs, question };
+  return { key: `${q.bankId}::${title}`, kind, title, paragraphs, question };
 }
 
 export function loadHighlights(storage) {
