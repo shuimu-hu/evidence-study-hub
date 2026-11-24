@@ -20,8 +20,9 @@ try {
 const app = express();
 app.disable('x-powered-by');
 const jsonParser = express.json({ limit: '2mb' });
-// check-draft 携带 ≤3MB PNG（Base64 后约 4MB），由路由级 5mb 解析器单独处理
-app.use((req, res, next) => req.path === '/api/quiz/check-draft' ? next() : jsonParser(req, res, next));
+// check-draft 与带草稿图的 tutor/turn 携带 ≤3MB PNG（Base64 后约 4MB），由路由级 5mb 解析器单独处理
+const MULTIMODAL_PATHS = new Set(['/api/quiz/check-draft', '/api/tutor/turn', '/api/tutor/turn/stream']);
+app.use((req, res, next) => MULTIMODAL_PATHS.has(req.path) ? next() : jsonParser(req, res, next));
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'evidence-study-hub', version: '0.2.0' }));
 

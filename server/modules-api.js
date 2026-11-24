@@ -521,23 +521,45 @@ function parseTurnContent(raw) {
   return normalizeTurn(cleaned);
 }
 
+const PNG_DRAFT_RE = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
+function validDraftPng(raw) {
+  if (typeof raw !== 'string' || !PNG_DRAFT_RE.test(raw)) return null;
+  const b64 = raw.slice('data:image/png;base64,'.length);
+  const bytes = Math.floor(b64.length * 0.75) - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0);
+  return bytes > 0 && bytes <= 3 * 1024 * 1024 ? raw : null;
+}
+
+function buildTutorMessages(systemPrompt, history, userText, draftImg) {
+  const sys = draftImg
+    ? systemPrompt + '\n\n【手写草稿图像已附带】用户随本轮对话附带了当前手写草稿纸 PNG 图像。请直接仔细辨认图像中的每一行公式与推导步骤，基于你实际看到的手写内容肯定写对的部分并精准追问出错/卡住的具体步骤（严禁声称自己看不到图片，也不要直接泄露最终答案）。'
+    : systemPrompt;
+  const userContent = draftImg
+    ? [
+        { type: 'text', text: String(userText || '请查看我附带的手写草稿纸图片，分析我的推导步骤并引导我思考。') },
+        { type: 'image_url', image_url: { url: draftImg } },
+      ]
+    : String(userText || '');
+  return [
+    { role: 'system', content: sys },
+    ...(history || []).slice(-12),
+    { role: 'user', content: userContent },
+  ];
+}
+
 async function tutorTurn(body) {
   const { llmConfig, messages, userText } = body;
   if (!llmConfig?.apiKey || !llmConfig?.baseUrl) {
-    return { reply: '未配置模型，请使用免 Key 互动体验模式。', pedagogicalMove: 'hint', completedGoalIds: [], suggestedReplies: [], hintAvailable: '', citationRefs: [] };
+    return { reply: '未配置模型，请在设置中填写 OpenAI 兼容接口。', pedagogicalMove: 'hint', completedGoalIds: [], suggestedReplies: [], hintAvailable: '', citationRefs: [] };
   }
 
+  const draftImg = validDraftPng(body.draftImage);
   const systemPrompt = body.mode === 'feynman' ? buildFeynmanPrompt(body) : buildSystemPrompt(body);
-  const apiMessages = [
-    { role: 'system', content: systemPrompt },
-    ...(messages || []).slice(-12),
-    { role: 'user', content: userText },
-  ];
+  let apiMessages = buildTutorMessages(systemPrompt, messages, userText, draftImg);
 
   const baseUrl = llmConfig.baseUrl.replace(/\/$/, '');
   const url = `${baseUrl}/chat/completions`;
 
-  const res = await fetch(url, {
+  let res = await fetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -551,6 +573,22 @@ async function tutorTurn(body) {
     }),
   });
 
+  let visionFallback = false;
+  if (!res.ok && draftImg && res.status === 400) {
+    const errText = await res.text().catch(() => '');
+    if (/image|vision|multimodal|content|unsupported|array/i.test(errText)) {
+      visionFallback = true;
+      apiMessages = buildTutorMessages(systemPrompt, messages, userText, null);
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${llmConfig.apiKey}` },
+        body: JSON.stringify({ model: llmConfig.model || 'gpt-4o-mini', messages: apiMessages, temperature: 0.7, max_tokens: 1500 }),
+      });
+    } else {
+      throw new Error(`LLM API ${res.status}: ${errText.slice(0, 200)}`);
+    }
+  }
+
   if (!res.ok) {
     const errText = await res.text();
     throw new Error(`LLM API ${res.status}: ${errText.slice(0, 200)}`);
@@ -559,6 +597,9 @@ async function tutorTurn(body) {
   const data = await res.json();
   const raw = data.choices?.[0]?.message?.content || '';
   const turn = parseTurnContent(raw);
+  if (visionFallback) {
+    turn.reply = '（提示：当前模型不支持直接看图，已自动降级为纯文字引导；可在「设置 → 按任务分流 → 识图模型」配置多模态模型以直读手写草稿）\n\n' + turn.reply;
+  }
   turn.usage = turnUsage(data.usage, apiMessages, raw);
   return turn;
 }
@@ -569,15 +610,14 @@ async function tutorTurnStream(req, res) {
   const body = req.body || {};
   const { llmConfig, messages, userText } = body;
   if (!llmConfig?.apiKey || !llmConfig?.baseUrl) {
-    return res.status(503).json({ error: '未配置模型：请在工作台「模型配置」中填写 OpenAI 兼容接口，或使用免 Key 互动体验 / 费曼演练剧本。' });
+    return res.status(503).json({ error: '未配置模型：请在工作台「模型与工具设置」中填写 OpenAI 兼容接口。' });
   }
   const feynman = body.mode === 'feynman';
   const systemPrompt = feynman ? buildFeynmanPrompt(body, true) : buildSystemPrompt(body, true);
-  const apiMessages = [
-    { role: 'system', content: systemPrompt },
-    ...(messages || []).slice(-12),
-    { role: 'user', content: String(userText || '') },
-  ];
+  const draftImg = validDraftPng(body.draftImage);
+  let withImage = Boolean(draftImg);
+  let visionFallback = false;
+  let apiMessages = buildTutorMessages(systemPrompt, messages, userText, withImage ? draftImg : null);
   const baseUrl = llmConfig.baseUrl.replace(/\/+$/, '');
   const url = /\/chat\/completions$/.test(baseUrl) ? baseUrl : baseUrl + '/chat/completions';
 
@@ -614,6 +654,12 @@ async function tutorTurnStream(req, res) {
         withUsage = false;
         continue;
       }
+      if (withImage && upstream.status === 400 && /image|vision|multimodal|content|unsupported|array/i.test(errText)) {
+        withImage = false;
+        visionFallback = true;
+        apiMessages = buildTutorMessages(systemPrompt, messages, userText, null);
+        continue;
+      }
       let msg = `上游模型服务返回 HTTP ${upstream.status}`;
       try { msg = JSON.parse(errText)?.error?.message || msg; } catch { /* 保留默认 */ }
       return res.status(502).json({ error: msg });
@@ -626,6 +672,10 @@ async function tutorTurnStream(req, res) {
       'X-Accel-Buffering': 'no',
     });
     res.flushHeaders?.();
+    const fallbackNote = visionFallback
+      ? '（提示：当前模型不支持直接看图，已自动降级为纯文字引导；可在「设置 → 按任务分流 → 识图模型」中指定多模态模型以直读手写草稿）\n\n'
+      : '';
+    if (fallbackNote) send('delta', { text: fallbackNote });
 
     const ctype = upstream.headers.get('content-type') || '';
     if (!/text\/event-stream/i.test(ctype)) {
@@ -633,6 +683,7 @@ async function tutorTurnStream(req, res) {
       const data = await upstream.json().catch(() => ({}));
       const raw = data?.choices?.[0]?.message?.content || '';
       const parsed = parseTurnContent(raw);
+      if (fallbackNote) parsed.reply = fallbackNote + (parsed.reply || '');
       parsed.usage = turnUsage(data?.usage, apiMessages, raw);
       if (parsed.reply) send('delta', { text: parsed.reply });
       send('done', parsed);
@@ -679,6 +730,7 @@ async function tutorTurnStream(req, res) {
     }
     const parsed = parseTurnContent(full);
     if (!parsed.reply) parsed.reply = full.trim();
+    if (fallbackNote) parsed.reply = fallbackNote + (parsed.reply || '');
     parsed.usage = turnUsage(upUsage, apiMessages, full);
     send('done', parsed);
     res.end();
@@ -734,14 +786,14 @@ export function mountModulesApi(app) {
   app.post('/api/quiz/check-draft', express.json({ limit: '5mb' }), quizCheckDraft);
   app.post('/api/vocab/assist', vocabAssist);
   app.post('/api/writing/evaluate', writingEvaluate);
-  app.post('/api/tutor/turn', async (req, res) => {
+  app.post('/api/tutor/turn', express.json({ limit: '5mb' }), async (req, res) => {
     try {
       res.json(await tutorTurn(req.body || {}));
     } catch (e) {
       res.status(500).json({ error: e.message });
     }
   });
-  app.post('/api/tutor/turn/stream', tutorTurnStream);
+  app.post('/api/tutor/turn/stream', express.json({ limit: '5mb' }), tutorTurnStream);
   app.post('/api/tutor/summarize', async (req, res) => {
     try {
       res.json(await tutorSummarize(req.body || {}));

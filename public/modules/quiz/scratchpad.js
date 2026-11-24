@@ -231,7 +231,7 @@ export function mountScratchpad(hooks = {}) {
     title: '把当前题干 + 草稿页 PNG 缩略图带入「辅助学习」引导追问（不含答案与解析）',
     onclick: () => {
       if (!R.uid || typeof hooks.onLearnWithDraft !== 'function') return;
-      hooks.onLearnWithDraft({ uid: R.uid, label: R.label, summary: summary(R.uid), imageDataUrl: pageThumb() });
+      hooks.onLearnWithDraft({ uid: R.uid, label: R.label, summary: summary(R.uid), imageDataUrl: pageImage() || pageThumb() });
     }
   }, '◈ 带本题与草稿去辅助学习');
 

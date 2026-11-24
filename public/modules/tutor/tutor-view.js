@@ -87,13 +87,12 @@ export function mountTutorModule(rootEl, hooks = {}) {
             <button class="tutor-btn-icon" data-action="toggle-left" title="收起面板">◀</button>
           </div>
           ${buildModeSwitch(st)}
-          ${st.mode === 'feynman' ? buildFeynmanLeft(st) : st.mode === 'demo' ? buildDemoCollapse(st, true) : buildFreeTopicForm(st)}
+          ${st.mode === 'feynman' ? buildFeynmanLeft(st) : buildFreeTopicForm(st)}
           ${buildSessionList(st)}
           ${sess ? buildGoalsPanel(sess) : ''}
           ${buildStyleSelector(st)}
           ${buildGuardToggle(st)}
           ${sess ? buildContextPanel(sess) : ''}
-          ${st.mode !== 'demo' ? buildDemoCollapse(st, false) : ''}
           <div class="tutor-credits">
             <small>教学策略参考 <a href="https://github.com/Li-Evan/BloomTutor" target="_blank" rel="noopener">BloomTutor</a> (MIT) ·
             <a href="https://github.com/jsalsman/EduChat" target="_blank" rel="noopener">EduChat</a> (MIT) ·
@@ -107,10 +106,10 @@ export function mountTutorModule(rootEl, hooks = {}) {
   }
 
   function buildModeSwitch(st) {
+    const isFeynman = st.mode === 'feynman';
     return `<div class="tutor-mode-switch">
-      <button class="tutor-mode-btn ${st.mode === 'free' ? 'active' : ''}" data-mode="free">自由研学</button>
-      <button class="tutor-mode-btn ${st.mode === 'feynman' ? 'active' : ''}" data-mode="feynman">费曼演练</button>
-      <button class="tutor-mode-btn tutor-mode-demo ${st.mode === 'demo' ? 'active' : ''}" data-mode="demo">演示案例</button>
+      <button class="tutor-mode-btn ${!isFeynman ? 'active' : ''}" data-mode="free">自由研学</button>
+      <button class="tutor-mode-btn ${isFeynman ? 'active' : ''}" data-mode="feynman">费曼演练</button>
     </div>`;
   }
 
@@ -649,7 +648,8 @@ export function mountTutorModule(rootEl, hooks = {}) {
   }
 
   async function callLlmTurn(sess, userText) {
-    const llmConfig = hooks.getLlmConfig?.();
+    const draftImg = safeDraftImage(sess.draftImage);
+    const llmConfig = (draftImg ? hooks.getLlmConfig?.('vision') : null) || hooks.getLlmConfig?.();
     if (!llmConfig) return;
     if (streamCtrl) stopStream('已打断');   // 中途插话：半截回复留档后立即发起新一轮
     const ctrl = new AbortController();
@@ -671,6 +671,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
           material: sess.material,
           hiddenAnswer: sess.hiddenAnswer,
           context: sess.context,
+          draftImage: draftImg || undefined,
           goals: sess.goals,
           completedGoalIds: sess.completedGoalIds,
           teachingStyle: st.teachingStyle,
@@ -864,20 +865,28 @@ export function mountTutorModule(rootEl, hooks = {}) {
 
   function openWithContext(payload) {
     const { sourceModule, title, topic, material, question, hiddenAnswer, courseName, context, draftImage } = payload;
-    const sess = store.createSession({ sourceModule, title: title || topic || '跨模块引导', topic, material, question, hiddenAnswer, courseName, context, draftImage: safeDraftImage(draftImage) || '' });
+    const cleanDraft = safeDraftImage(draftImage) || '';
+    const sess = store.createSession({ sourceModule, title: title || topic || '跨模块引导', topic, material, question, hiddenAnswer, courseName, context, draftImage: cleanDraft });
     store.setGoals(sess.id, [
       { id: 'xg1', label: '定位错误根因' },
       { id: 'xg2', label: '理解正确思路' },
       { id: 'xg3', label: '独立复述解法' },
     ]);
-    const llmConfig = hooks.getLlmConfig?.();
-    const openingText = question
-      ? `我收到了来自「${sourceModule || '其他模块'}」的一道题目。让我来引导你思考：\n\n${question}\n\n先别急着看答案——告诉我你的第一步思路是什么？`
-      : `来自「${sourceModule || '其他模块'}」的学习任务：${topic || title}。你对这个内容目前有什么困惑？`;
+    const llmConfig = (cleanDraft ? hooks.getLlmConfig?.('vision') : null) || hooks.getLlmConfig?.();
+    const openingText = cleanDraft
+      ? `我收到了本题和你的手写草稿。${question ? `\n\n${question}\n\n` : '\n\n'}${llmConfig ? '正在识读你的草稿步骤，稍后直接针对你的推导过程追问…' : '请在右上角设置中配置支持识图的多模态模型，即可直读手写步骤。'}`
+      : question
+        ? `我收到了来自「${sourceModule || '其他模块'}」的一道题目。让我来引导你思考：\n\n${question}\n\n先别急着看答案——告诉我你的第一步思路是什么？`
+        : `来自「${sourceModule || '其他模块'}」的学习任务：${topic || title}。你对这个内容目前有什么困惑？`;
     store.addMessage(sess.id, { role: 'tutor', text: openingText, move: 'diagnose', badge: '诊断定位' });
     store.setMode('free');
     render();
-    if (llmConfig && (material || question)) callLlmTurn(sess, openingText);
+    if (llmConfig && (cleanDraft || material || question)) {
+      const kickoff = cleanDraft
+        ? '请直接查看我附带的手写草稿纸图片，结合题干逐行辨认我目前已写的推导步骤：先肯定写对的部分，再精准追问我出错或卡住的那一步（不要直接给最终答案）。'
+        : '请结合题干与参考材料，直接给我一个简短的苏格拉底式诊断追问（不要直接给最终答案）。';
+      callLlmTurn(sess, kickoff);
+    }
   }
 
   function renderMath() {
