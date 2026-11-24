@@ -536,8 +536,14 @@ export function mountTutorModule(rootEl, hooks = {}) {
     const sendBtn = rootEl.querySelector('[data-action="send"]');
     const inputEl = rootEl.querySelector('[data-field="user-input"]');
     if (sendBtn && inputEl) {
-      sendBtn.onclick = () => { if (inputEl.value.trim()) { handleFreeInput(sess, inputEl.value.trim()); inputEl.value = ''; } };
-      inputEl.onkeydown = (e) => { if (e.key === 'Enter' && inputEl.value.trim()) { handleFreeInput(sess, inputEl.value.trim()); inputEl.value = ''; } };
+      const submit = () => {
+        const text = inputEl.value.trim();
+        if (!text) return;
+        inputEl.value = '';   // 必须在 handleFreeInput(render) 之前清空，避免保留草稿逻辑把已发文本还原
+        handleFreeInput(sess, text);
+      };
+      sendBtn.onclick = submit;
+      inputEl.onkeydown = (e) => { if (e.key === 'Enter') submit(); };
     }
     const pauseBtn = rootEl.querySelector('[data-action="pause-stream"]');
     if (pauseBtn) pauseBtn.onclick = () => togglePauseStream();

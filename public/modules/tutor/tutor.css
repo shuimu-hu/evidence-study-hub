@@ -397,7 +397,7 @@ body.light .tutor-root .tutor-msg-tutor.tutor-msg-confirm .tutor-msg-body { back
   background: var(--surface);
 }
 .tutor-root .tutor-draft-img {
-  max-width: 148px; max-height: 84px; border-radius: var(--radius-sm);
+  max-width: 240px; max-height: 96px; border-radius: var(--radius-sm);
   border: 1px solid var(--border); cursor: zoom-in; background: #fff;
   object-fit: contain; transition: border-color .15s;
 }
