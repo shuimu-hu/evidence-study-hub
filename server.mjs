@@ -22,8 +22,8 @@ app.disable('x-powered-by');
 // 反向代理（Nginx / Caddy 等）后正确识别客户端协议与来源
 app.set('trust proxy', 1);
 const jsonParser = express.json({ limit: '2mb' });
-// check-draft 与带草稿图的 tutor/turn 携带 ≤3MB PNG（Base64 后约 4MB），由路由级 5mb 解析器单独处理
-const MULTIMODAL_PATHS = new Set(['/api/quiz/check-draft', '/api/tutor/turn', '/api/tutor/turn/stream']);
+// check-draft / 带草稿图的 tutor/turn / 课表截图识别携带大 Base64 图片，由路由级大解析器单独处理
+const MULTIMODAL_PATHS = new Set(['/api/quiz/check-draft', '/api/tutor/turn', '/api/tutor/turn/stream', '/api/schedule/parse-image']);
 app.use((req, res, next) => MULTIMODAL_PATHS.has(req.path) ? next() : jsonParser(req, res, next));
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'evidence-study-hub', version: '1.0.0' }));

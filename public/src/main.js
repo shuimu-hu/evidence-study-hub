@@ -75,7 +75,7 @@ export function closeSidebarOnMobile() {
 }
 
 // ---- 弹窗通用 ----
-const overlays = ['courseOverlay', 'settingsOverlay', 'llmOverlay'].map(byId);
+const overlays = ['courseOverlay', 'settingsOverlay', 'llmOverlay', 'ttImportOverlay'].map(byId);
 export function closeModals() {
   overlays.forEach(o => o.classList.remove('open'));
   byId('modelPop').hidden = true;

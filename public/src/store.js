@@ -130,6 +130,10 @@ if (!schedule || !Array.isArray(schedule.periods) || !Array.isArray(schedule.cou
   schedule = { periods: DEFAULT_PERIODS.map(p => ({ ...p })), courses: [] };
 }
 if (!Number.isInteger(schedule.currentWeek) || schedule.currentWeek < 1 || schedule.currentWeek > 20) schedule.currentWeek = 1;
+// 周次锚点：记录「某时刻 = 第几周」，让「回到本周」随真实时间推进
+if (!schedule.weekAnchor || !Number.isInteger(schedule.weekAnchor.week) || !Number.isFinite(schedule.weekAnchor.at)) {
+  schedule.weekAnchor = { week: schedule.currentWeek, at: Date.now() };
+}
 export function getSchedule() { return schedule; }
 export function getCourses() { return schedule.courses; }
 export function findCourse(id) { return schedule.courses.find(c => String(c.id) === String(id)) || null; }
@@ -139,15 +143,36 @@ export function saveSchedule() {
 }
 export function setCurrentWeek(n) {
   schedule.currentWeek = Math.max(1, Math.min(20, Math.round(Number(n)) || 1));
+  schedule.weekAnchor = { week: schedule.currentWeek, at: Date.now() };
   saveSchedule();
 }
-// 旧数据无 weekMode / startWeek / endWeek 时按「每周 · 1–16 周」处理
+export function realCurrentWeek() {
+  const a = schedule.weekAnchor;
+  const elapsed = Math.floor(Math.max(0, Date.now() - a.at) / (7 * 86400000));
+  return Math.max(1, Math.min(20, a.week + elapsed));
+}
+// weeks 数组优先（WakeUp 式任意周次）；无 weeks 时兼容旧 weekMode + startWeek/endWeek
 export function courseInWeek(course, week = schedule.currentWeek) {
+  if (Array.isArray(course.weeks) && course.weeks.length) return course.weeks.includes(week);
   const start = course.startWeek || 1, end = course.endWeek || 16;
   if (week < start || week > end) return false;
   if (course.weekMode === 'odd') return week % 2 === 1;
   if (course.weekMode === 'even') return week % 2 === 0;
   return true;
+}
+// 旧规则展开为 1–20 周数组，供编辑弹窗点阵回显
+export function courseWeeks(course) {
+  if (Array.isArray(course.weeks) && course.weeks.length) {
+    return [...new Set(course.weeks.filter(w => Number.isInteger(w) && w >= 1 && w <= 20))].sort((a, b) => a - b);
+  }
+  const start = Math.max(1, course.startWeek || 1), end = Math.min(20, course.endWeek || 16);
+  const out = [];
+  for (let w = start; w <= end; w++) {
+    if (course.weekMode === 'odd' && w % 2 !== 1) continue;
+    if (course.weekMode === 'even' && w % 2 !== 0) continue;
+    out.push(w);
+  }
+  return out;
 }
 
 // 大学生示例课表（可编辑、可一键清空）
@@ -366,6 +391,10 @@ export function restoreExternalData(data) {
     schedule.courses = data.schedule.courses;
     schedule.currentWeek = Number.isInteger(data.schedule.currentWeek)
       ? Math.max(1, Math.min(20, data.schedule.currentWeek)) : 1;
+    const anchor = data.schedule.weekAnchor;
+    schedule.weekAnchor = anchor && Number.isInteger(anchor.week) && Number.isFinite(anchor.at)
+      ? { week: Math.max(1, Math.min(20, anchor.week)), at: anchor.at }
+      : { week: schedule.currentWeek, at: Date.now() };
   }
   if (Array.isArray(data.reviewCards)) reviewCards = data.reviewCards;
   if (Array.isArray(data.chats)) {

@@ -27,6 +27,16 @@ function fold(line) {
   return out.join('\r\n');
 }
 
+/** 由 weeks 数组推导可用 RRULE 表达的规则；任意自定义周返回 null（逐周导出）。 */
+function weeksRule(ws) {
+  const min = ws[0], max = ws[ws.length - 1];
+  const span = max - min + 1;
+  if (ws.length === span) return { mode: 'all', sw: min, ew: max };
+  if (ws.every(w => w % 2 === 1) && ws.length === Math.ceil(span / 2)) return { mode: 'odd', sw: min, ew: max };
+  if (ws.every(w => w % 2 === 0) && ws.length === Math.ceil(span / 2)) return { mode: 'even', sw: min, ew: max };
+  return null;
+}
+
 /** 由课表生成完整 .ics 文本。周次锚点：本周一 − (currentWeek−1)×7 天。 */
 export function buildIcs(schedule) {
   const week = schedule.currentWeek || 1;
@@ -40,36 +50,64 @@ export function buildIcs(schedule) {
   ];
   let exported = 0;
   for (const c of schedule.courses) {
+    const ws = Array.isArray(c.weeks) && c.weeks.length
+      ? [...new Set(c.weeks.filter(w => Number.isInteger(w) && w >= 1 && w <= 20))].sort((a, b) => a - b)
+      : null;
+    const pStart = schedule.periods[c.start - 1], pEnd = schedule.periods[c.end - 1];
+    if (!pStart || !pEnd) continue;
+    const groupId = String(c.groupId || c.id);
+    const descBase = [c.teacher && `教师：${c.teacher}`].filter(Boolean);
+    const emitEvent = (uid, ds, rrule, mode, sw, ew) => {
+      lines.push(
+        'BEGIN:VEVENT',
+        `UID:${uid}@evidence-study-hub`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART:${ds}T${pStart.start.replace(':', '')}00`,
+        `DTEND:${ds}T${pEnd.end.replace(':', '')}00`,
+      );
+      if (rrule) lines.push(`RRULE:${rrule}`);
+      lines.push(`SUMMARY:${escText(c.name)}`);
+      if (c.location) lines.push(`LOCATION:${escText(c.location)}`);
+      const modeLabel = mode === 'odd' ? '（仅单周）' : mode === 'even' ? '（仅双周）' : '';
+      const desc = [...descBase, `周次：第 ${sw}–${ew} 周${modeLabel}`].join('\n');
+      lines.push(`DESCRIPTION:${escText(desc)}`);
+      lines.push(`X-ESH-WEEKMODE:${mode}`, `X-ESH-STARTWEEK:${sw}`, `X-ESH-ENDWEEK:${ew}`);
+      if (ws) lines.push(`X-ESH-WEEKS:${ws.join(',')}`);
+      lines.push(`X-ESH-GROUPID:${escText(groupId)}`);
+      if (c.teacher) lines.push(`X-ESH-TEACHER:${escText(c.teacher)}`);
+      if (c.color) lines.push(`X-ESH-COLOR:${escText(c.color)}`);
+      lines.push('END:VEVENT');
+    };
+    if (ws) {
+      const rule = weeksRule(ws);
+      if (rule) {
+        const interval = rule.mode === 'all' ? 1 : 2;
+        const count = Math.floor((rule.ew - rule.sw) / interval) + 1;
+        const d = new Date(monday);
+        d.setDate(d.getDate() + (c.day - 1) + (rule.sw - 1) * 7);
+        emitEvent(c.id, dateStr(d), `FREQ=WEEKLY;INTERVAL=${interval};COUNT=${count}`, rule.mode, rule.sw, rule.ew);
+      } else {
+        // 任意自定义周：逐周单独 VEVENT，外部日历也精确；导入按 GROUPID 聚合还原
+        for (const w of ws) {
+          const d = new Date(monday);
+          d.setDate(d.getDate() + (c.day - 1) + (w - 1) * 7);
+          emitEvent(`${c.id}-w${w}`, dateStr(d), null, 'all', w, w);
+        }
+      }
+      exported += 1;
+      continue;
+    }
     const mode = c.weekMode === 'odd' || c.weekMode === 'even' ? c.weekMode : 'all';
     let sw = Math.max(1, c.startWeek || 1);
     const ew = Math.max(sw, c.endWeek || 16);
     if (mode === 'odd' && sw % 2 === 0) sw += 1;
     if (mode === 'even' && sw % 2 === 1) sw += 1;
     if (sw > ew) continue;
-    const pStart = schedule.periods[c.start - 1], pEnd = schedule.periods[c.end - 1];
-    if (!pStart || !pEnd) continue;
     const interval = mode === 'all' ? 1 : 2;
     const count = Math.floor((ew - sw) / interval) + 1;
     const d = new Date(monday);
     d.setDate(d.getDate() + (c.day - 1) + (sw - 1) * 7);
-    const ds = dateStr(d);
-    lines.push(
-      'BEGIN:VEVENT',
-      `UID:${c.id}@evidence-study-hub`,
-      `DTSTAMP:${stamp}`,
-      `DTSTART:${ds}T${pStart.start.replace(':', '')}00`,
-      `DTEND:${ds}T${pEnd.end.replace(':', '')}00`,
-      `RRULE:FREQ=WEEKLY;INTERVAL=${interval};COUNT=${count}`,
-      `SUMMARY:${escText(c.name)}`,
-    );
-    if (c.location) lines.push(`LOCATION:${escText(c.location)}`);
-    const modeLabel = mode === 'odd' ? '（仅单周）' : mode === 'even' ? '（仅双周）' : '';
-    const desc = [c.teacher && `教师：${c.teacher}`, `周次：第 ${c.startWeek || 1}–${c.endWeek || 16} 周${modeLabel}`].filter(Boolean).join('\n');
-    lines.push(`DESCRIPTION:${escText(desc)}`);
-    lines.push(`X-ESH-WEEKMODE:${mode}`, `X-ESH-STARTWEEK:${c.startWeek || 1}`, `X-ESH-ENDWEEK:${c.endWeek || 16}`);
-    if (c.teacher) lines.push(`X-ESH-TEACHER:${escText(c.teacher)}`);
-    if (c.color) lines.push(`X-ESH-COLOR:${escText(c.color)}`);
-    lines.push('END:VEVENT');
+    emitEvent(c.id, dateStr(d), `FREQ=WEEKLY;INTERVAL=${interval};COUNT=${count}`, mode, sw, ew);
     exported += 1;
   }
   lines.push('END:VCALENDAR');
@@ -111,6 +149,8 @@ export function parseIcs(text) {
     weekMode: ['odd', 'even'].includes(e['X-ESH-WEEKMODE']) ? e['X-ESH-WEEKMODE'] : 'all',
     startWeek: Math.max(1, Math.min(20, +e['X-ESH-STARTWEEK'] || 1)),
     endWeek: Math.max(1, Math.min(20, +e['X-ESH-ENDWEEK'] || 16)),
+    weeks: String(e['X-ESH-WEEKS'] || '').split(',').map(Number).filter(w => Number.isInteger(w) && w >= 1 && w <= 20),
+    groupId: (e['X-ESH-GROUPID'] || '').trim(),
     teacher: (e['X-ESH-TEACHER'] || '').trim(),
     color: (e['X-ESH-COLOR'] || '').trim(),
   })).filter(e => e.summary && e.start);

@@ -21,14 +21,19 @@ for (const v of views) {
   await new Promise(r => setTimeout(r, 900));
 }
 
-// 课表：示例课表 + 课程联动
+// 课表：空白态直显 7 天网格（无示例挡板）+ 添加课程 + 课程联动
 await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.includes('本周课表')).click());
 await new Promise(r => setTimeout(r, 400));
-const sampleBtnVisible = await page.evaluate(() => !document.getElementById('ttEmpty').hidden);
-if (sampleBtnVisible) {
-  await page.evaluate(() => document.getElementById('ttSampleBtn').click());
-  await new Promise(r => setTimeout(r, 400));
-}
+const emptyGridDirect = await page.evaluate(() => document.querySelectorAll('#ttGrid .tt-col').length === 7 && !document.getElementById('ttEmpty') && !document.getElementById('ttSampleBtn'));
+await page.evaluate(async () => {
+  const store = await import('/src/store.js');
+  const s = store.getSchedule();
+  s.courses.push({ id: 'reg-1', name: '高等数学', teacher: '王建国', location: '一教 201', day: 1, start: 1, end: 2, color: '#5b8ff9', weekMode: 'all', startWeek: 1, endWeek: 16 });
+  store.saveSchedule();
+});
+await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.includes('今日总览')).click());
+await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.includes('本周课表')).click());
+await new Promise(r => setTimeout(r, 400));
 const courseCount = await page.evaluate(() => document.querySelectorAll('.tt-course').length);
 await page.evaluate(() => document.querySelector('.tt-course').click());
 await new Promise(r => setTimeout(r, 400));
@@ -122,7 +127,7 @@ const mobileHome = await page.evaluate(() => ({
 }));
 
 console.log(JSON.stringify({
-  homeDefault, homeCounts, noKeyBadges, sampleBtnVisible, courseCount, linkageVisible, courseJumpOk,
+  homeDefault, homeCounts, noKeyBadges, emptyGridDirect, courseCount, linkageVisible, courseJumpOk,
   quizTop, filtersExpand, reviewCards: cards, learnActive, tutorCtx, padOpen, padClosed,
   homeStatsLive, vocabJumpOk, backupSafe, importOk, mobileHome,
   bad, errors: [...new Set(errors)],

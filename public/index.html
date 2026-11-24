@@ -152,99 +152,92 @@
         </footer>
       </section>
 
-      <!-- 模块 2：依据核查 -->
+      <!-- 模块 2：依据核查（左原文证据库 · 右核查审阅台） -->
       <section class="view view-verify" id="view-verify" hidden aria-label="依据核查">
-        <div class="verify-scroll">
-          <div class="verify-inner">
-            <div class="verify-head">
-              <p class="verify-sub" id="mode-description">导入 PDF / Markdown / TXT 或粘贴论文原文，选取本轮依据，核查汇报句。</p>
-              <div class="verify-head-actions">
-                <div class="mode-switch" role="group" aria-label="材料模式">
-                  <button id="mode-demo" aria-pressed="false">示例演练</button>
-                  <button id="mode-live" aria-pressed="true">我的材料</button>
-                </div>
-                <button id="open-cards" class="tt-btn" hidden>复习卡 <span id="card-count">0</span></button>
+        <div class="verify-head">
+          <p class="verify-sub" id="mode-description">左栏拖入或粘贴原文，右栏填入汇报句，逐句判定并溯源原段。</p>
+          <div class="verify-head-actions">
+            <button id="verify-left-toggle" class="tt-btn" type="button" aria-expanded="true" title="折叠 / 展开左侧原文证据库">⟨ 折叠原文栏</button>
+            <button id="open-cards" class="tt-btn" hidden>复习卡 <span id="card-count">0</span></button>
+          </div>
+        </div>
+        <div class="verify-columns" id="verifyColumns">
+          <aside class="verify-left" id="verifyLeft" aria-label="原文证据库">
+            <div class="vleft-toolbar">
+              <div class="v-drop" id="verifyDrop" tabindex="0" role="button" aria-label="拖入或点击上传原文文件">
+                <strong>⬆ 拖入或点击上传原文</strong>
+                <span>.pdf / .docx / .pptx / .md / .txt</span>
               </div>
-            </div>
-            <div class="workspace">
-              <div class="workspace-inputs">
-                <section class="panel padded" aria-labelledby="claim-title">
-                  <h2 id="claim-title">汇报句</h2>
-                  <div class="mode-switch claim-mode-switch" role="group" aria-label="核查粒度">
-                    <button id="claim-single" type="button" aria-pressed="true">单句精核</button>
-                    <button id="claim-batch" type="button" aria-pressed="false">整篇批量体检</button>
-                  </div>
-                  <div id="single-claim-box">
-                    <div id="demo-picker">
-                      <label class="field-label" for="example">选择示例</label>
-                      <select id="example"></select>
-                    </div>
-                    <div id="model-case" hidden>
-                      <button id="run-model-case" class="v-btn secondary" aria-describedby="model-case-note">用案例试跑模型</button>
-                      <p id="model-case-note" class="note">使用虚构研究，向当前配置的模型发送汇报句和第 2 页结果。</p>
-                    </div>
-                    <label class="field-label" for="claim">编辑你的论文 / 报告 / 汇报句</label>
-                    <textarea id="claim" rows="2" maxlength="1000"></textarea>
-                    <button id="initial" class="v-btn primary">开始初判</button>
-                  </div>
-                  <div id="draft-box" hidden>
-                    <div id="draft-demo-box">
-                      <p class="note">内置 4 句示范汇报稿（覆盖支持 / 证据不足 / 矛盾 / 补证后通过），无需配置模型即可完整体验整篇体检。</p>
-                      <pre id="draft-demo-text" class="draft-demo-text"></pre>
-                    </div>
-                    <div id="draft-live-box" hidden>
-                      <label class="field-label" for="draft-input">粘贴整段 / 整篇汇报稿（自动拆句，上限 8 句）</label>
-                      <textarea id="draft-input" rows="5" maxlength="4000" placeholder="每句以 。！？!?；; 或换行结尾；原文依据来自下方「原文依据」面板或本地材料库。"></textarea>
-                      <p class="note">每句先按本地 BM25 自动召回 Top-4 最相关段落，再顺序送当前模型核查，可随时停止。</p>
-                    </div>
-                    <button id="draft-run" class="v-btn primary">开始整篇体检</button>
-                    <button id="draft-stop" class="v-btn secondary" hidden>停止剩余</button>
-                    <p id="draft-progress" class="note" role="status"></p>
-                  </div>
-                </section>
-                <section class="panel padded" aria-labelledby="sources-title">
-                  <h2 id="sources-title">原文依据</h2>
-                  <div id="paste-box" hidden>
-                    <div class="mat-library">
-                      <button id="mat-lib-toggle" class="v-btn secondary" type="button" aria-expanded="false">📚 本地材料库 (0)</button>
-                      <div id="mat-lib-list" hidden></div>
-                    </div>
-                    <div class="pdf-input">
-                      <label class="field-label" for="pdf-file">导入 PDF / Word / PPT / Markdown / TXT</label>
-                      <input id="pdf-file" type="file" accept=".pdf,.docx,.pptx,.md,.txt,application/pdf,text/markdown,text/plain">
-                      <p id="pdf-status" class="note" role="status"></p>
-                    </div>
-                    <label class="field-label" for="material">粘贴原文，空行分段</label>
-                    <textarea id="material" rows="4" placeholder="粘贴包含实验方法或主要结果的原文"></textarea>
-                    <button id="load-material" class="v-btn secondary">载入段落</button>
-                    <button id="save-material" class="v-btn secondary" hidden>💾 存入本地材料库</button>
-                    <p id="paste-status" class="note" role="status"></p>
-                  </div>
-                  <p id="source-help" class="note"></p>
-                  <button id="smart-recall" class="v-btn secondary" hidden>🎯 按汇报句智能召回相关段落</button>
-                  <p id="recall-status" class="note" role="status"></p>
-                  <button id="submit" class="v-btn primary" hidden>提交证据</button>
-                  <fieldset id="source-list" aria-label="选择原文段落"></fieldset>
-                </section>
+              <input id="pdf-file" type="file" accept=".pdf,.docx,.pptx,.md,.txt,application/pdf,text/markdown,text/plain" hidden>
+              <div class="vleft-btns">
+                <button id="mat-lib-toggle" class="v-btn secondary" type="button" aria-expanded="false">📚 本地材料库 (0)</button>
+                <button id="paste-toggle" class="v-btn secondary" type="button" aria-expanded="false">粘贴原文</button>
               </div>
-              <section class="panel feedback" aria-labelledby="feedback-title">
-                <div class="feedback-header">
-                  <div id="feedback-mode" class="mode-label">示例演练 · 预设反馈</div>
-                  <h2 id="feedback-title">初次判断</h2>
-                  <p id="round-sources" class="note"></p>
-                  <button id="export-report" class="v-btn secondary" hidden>⬇ 导出 Markdown 报告</button>
-                  <button id="draft-export" class="v-btn secondary" hidden>⬇ 导出整篇体检报告（Markdown）</button>
-                </div>
-                <div class="feedback-body">
-                  <div id="action-status" class="action-status" role="status" hidden></div>
-                  <div id="analysis" aria-live="polite"></div>
-                  <div id="round-actions" hidden>
-                    <button id="save-card" class="v-btn secondary">保存复习卡</button>
-                    <p id="card-status" role="status" class="note"></p>
-                  </div>
-                </div>
-              </section>
+              <div id="mat-lib-list" hidden></div>
+              <div id="paste-box" hidden>
+                <label class="field-label" for="material">粘贴原文，空行分段</label>
+                <textarea id="material" rows="4" placeholder="粘贴包含实验方法或主要结果的原文"></textarea>
+                <button id="load-material" class="v-btn secondary">载入段落</button>
+                <p id="paste-status" class="note" role="status"></p>
+              </div>
+              <p id="pdf-status" class="note" role="status"></p>
             </div>
+            <div class="vleft-list">
+              <div class="vleft-list-head">
+                <h2 id="sources-title">原文依据段落</h2>
+                <div class="vleft-list-actions">
+                  <button id="select-all" class="v-mini-btn" type="button">全选</button>
+                  <button id="clear-selection" class="v-mini-btn" type="button">清空</button>
+                  <button id="save-material" class="v-mini-btn" type="button" hidden>💾 存入材料库</button>
+                </div>
+              </div>
+              <p id="source-help" class="note"></p>
+              <button id="smart-recall" class="v-btn secondary" hidden>🎯 按汇报句智能召回相关段落</button>
+              <p id="recall-status" class="note" role="status"></p>
+              <button id="submit" class="v-btn primary" hidden>提交证据</button>
+              <fieldset id="source-list" aria-label="选择原文段落"></fieldset>
+            </div>
+          </aside>
+          <div class="verify-right" id="verifyRight" aria-label="核查输入与审阅看板">
+            <section class="panel padded verify-input" aria-labelledby="claim-title">
+              <div class="verify-input-head">
+                <h2 id="claim-title">待核查内容</h2>
+                <div class="mode-switch claim-mode-switch" role="group" aria-label="核查粒度">
+                  <button id="claim-single" type="button" aria-pressed="true">单句精核</button>
+                  <button id="claim-batch" type="button" aria-pressed="false">整篇批量体检</button>
+                </div>
+              </div>
+              <div id="single-claim-box">
+                <label class="field-label" for="claim">编辑你的论文 / 报告 / 汇报句</label>
+                <textarea id="claim" rows="2" maxlength="1000" placeholder="如：本方法让准确率提升了 12%。"></textarea>
+                <button id="initial" class="v-btn primary">开始核查</button>
+              </div>
+              <div id="draft-box" hidden>
+                <label class="field-label" for="draft-input">粘贴整段 / 整篇汇报稿（自动拆句，上限 8 句）</label>
+                <textarea id="draft-input" rows="4" maxlength="4000" placeholder="每句以 。！？!?；; 或换行结尾；原文依据来自左栏「原文证据库」或本地材料库。"></textarea>
+                <p class="note">每句先按本地 BM25 自动召回 Top-4 最相关段落，再顺序送当前模型核查，可随时停止。</p>
+                <button id="draft-run" class="v-btn primary">开始整篇体检</button>
+                <button id="draft-stop" class="v-btn secondary" hidden>停止剩余</button>
+                <p id="draft-progress" class="note" role="status"></p>
+              </div>
+            </section>
+            <section class="panel feedback verify-review" aria-labelledby="feedback-title">
+              <div class="feedback-header">
+                <div id="feedback-mode" class="mode-label">模型分析</div>
+                <h2 id="feedback-title">核查审阅台</h2>
+                <p id="round-sources" class="note"></p>
+                <button id="export-report" class="v-btn secondary" hidden>⬇ 导出 Markdown 报告</button>
+                <button id="draft-export" class="v-btn secondary" hidden>⬇ 导出整篇体检报告（Markdown）</button>
+              </div>
+              <div class="feedback-body">
+                <div id="action-status" class="action-status" role="status" hidden></div>
+                <div id="analysis" aria-live="polite"></div>
+                <div id="round-actions" hidden>
+                  <button id="save-card" class="v-btn secondary">保存复习卡</button>
+                  <p id="card-status" role="status" class="note"></p>
+                </div>
+              </div>
+            </section>
           </div>
         </div>
       </section>
@@ -254,27 +247,29 @@
         <div class="module-fill" id="learnSlot"></div>
       </section>
 
-      <!-- 模块 4：本周课表 -->
+      <!-- 模块 4：本周课表（Notion Calendar / Cron 级周课表） -->
       <section class="view view-schedule" id="view-schedule" hidden aria-label="本周课表">
         <div class="tt-header">
           <div class="tt-header-left">
-            <span class="tt-summary" id="ttSummary"></span>
             <div class="tt-weeknav" id="ttWeekNav" aria-label="学期周次切换">
               <button class="tt-week-btn" id="ttWeekPrev" type="button" aria-label="上一周">‹</button>
               <span class="tt-week-label" id="ttWeekLabel">第 1 周 · 单周</span>
               <button class="tt-week-btn" id="ttWeekNext" type="button" aria-label="下一周">›</button>
+              <button class="tt-week-today" id="ttWeekToday" type="button">回到本周</button>
             </div>
+            <span class="tt-now-status" id="ttNowStatus" role="status"></span>
+            <span class="tt-summary" id="ttSummary"></span>
             <span class="tt-ics-status" id="ttIcsStatus" role="status"></span>
+            <span class="tt-date" id="ttDate"></span>
           </div>
-          <div class="tt-heading"><span class="tt-eyebrow">WEEKLY TIMETABLE</span><h2 class="tt-title">本周课表</h2><p class="tt-subtitle" id="ttDate"></p></div>
-          <div class="tt-header-actions"><button class="tt-btn" id="ttIcsExport">导出 .ics</button><button class="tt-btn" id="ttIcsImport">导入 .ics</button><input type="file" id="ttIcsFile" accept=".ics,text/calendar" hidden><button class="tt-btn" id="ttClearBtn" style="display:none">清空课表</button><button class="tt-btn" id="ttSettingsBtn">作息时间</button><button class="tt-btn primary" id="ttAddBtn">添加课程</button></div>
-        </div>
-        <div class="tt-empty" id="ttEmpty" hidden>
-          <div class="tt-empty-card">
-            <span class="tt-empty-spark" aria-hidden="true">✦</span>
-            <h3>课表还是空的</h3>
-            <p>先载入一份大学生示例课表（高数 · 英语 · 线代 · 科研方法），再改成你自己的课程；也可以直接点格子添加。</p>
-            <button class="tt-btn primary tt-empty-btn" id="ttSampleBtn">✨ 一键填入示例课表</button>
+          <div class="tt-header-actions">
+            <button class="tt-btn" id="ttImageImportBtn" type="button">📷 截图识课表</button>
+            <button class="tt-btn" id="ttIcsImport" type="button">导入 .ics / 文本</button>
+            <input type="file" id="ttIcsFile" accept=".ics,text/calendar" hidden>
+            <button class="tt-btn" id="ttIcsExport" type="button">导出 .ics</button>
+            <button class="tt-btn" id="ttClearBtn" style="display:none" type="button">清空课表</button>
+            <button class="tt-btn" id="ttSettingsBtn" type="button">作息时间</button>
+            <button class="tt-btn primary" id="ttAddBtn" type="button">＋ 添加课程</button>
           </div>
         </div>
         <div class="tt-scroll"><div class="tt-grid" id="ttGrid"></div></div>
@@ -306,17 +301,17 @@
     <button class="mtab-btn" data-view="schedule" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5V5.5M16 2.5V5.5M8 13h3M8 17h5"/></svg><span>课表</span></button>
   </div>
 
-  <!-- 课程编辑 -->
+  <!-- 课程编辑（WakeUp 式：一门课一次填完多时间段 + 独立单双周 + 1–20 周点阵） -->
   <div class="modal-overlay" id="courseOverlay" role="dialog" aria-modal="true" aria-labelledby="courseModalTitle">
-    <div class="modal">
+    <div class="modal modal-wide">
       <h3 id="courseModalTitle">添加课程</h3>
-      <div class="f-row"><label for="fName">课程名称 *</label><input id="fName" maxlength="40"></div>
-      <div class="f-2col"><div class="f-row"><label for="fTeacher">教师</label><input id="fTeacher" maxlength="20"></div><div class="f-row"><label for="fLocation">教室</label><input id="fLocation" maxlength="20"></div></div>
-      <div class="f-row"><label for="fDay">星期</label><select id="fDay"></select></div>
-      <div class="f-2col"><div class="f-row"><label for="fStart">开始节次</label><select id="fStart"></select></div><div class="f-row"><label for="fEnd">结束节次</label><select id="fEnd"></select></div></div>
-      <div class="f-row"><label for="fWeekMode">周次规则</label><select id="fWeekMode"><option value="all">每周</option><option value="odd">仅单周</option><option value="even">仅双周</option></select></div>
-      <div class="f-2col"><div class="f-row"><label for="fStartWeek">起始周（1–20）</label><input id="fStartWeek" type="number" min="1" max="20" value="1"></div><div class="f-row"><label for="fEndWeek">结束周（1–20）</label><input id="fEndWeek" type="number" min="1" max="20" value="16"></div></div>
-      <div class="f-row"><label>颜色</label><div class="swatches" id="fColors"></div></div>
+      <div class="f-row"><label for="fName">课程名称 *</label><input id="fName" maxlength="40" placeholder="如：高等数学"></div>
+      <div class="f-row"><label>颜色（同一门课全部时间段同色联动）</label><div class="swatches" id="fColors"></div></div>
+      <div class="f-slots-head">
+        <span>上课时间段</span>
+        <button class="m-btn f-add-slot" id="fAddSlot" type="button">＋ 添加上课时间段（支持单双周 / 不同星期一次填完）</button>
+      </div>
+      <div id="fSlots"></div>
       <div class="course-linkage" id="fLinkage" hidden>
         <button class="m-btn primary cs-entry-btn" id="fSpaceBtn" type="button">进入课程空间 →</button>
         <div class="cl-head"><span>课程学习联动</span><span class="cl-count" id="fLinkCount">本课复习卡 0 张</span></div>
@@ -327,6 +322,44 @@
         </div>
       </div>
       <div class="m-actions"><button class="m-btn danger" id="fDelete" style="display:none">删除</button><button class="m-btn" id="fCancel">取消</button><button class="m-btn primary" id="fSave">保存课程</button></div>
+    </div>
+  </div>
+
+  <!-- 课表统一导入（AI 截图识课表 / 免 Key 教务文本 / .ics） -->
+  <div class="modal-overlay" id="ttImportOverlay" role="dialog" aria-modal="true" aria-labelledby="ttImportTitle">
+    <div class="modal modal-wide">
+      <h3 id="ttImportTitle">导入课表</h3>
+      <div class="mode-switch tt-import-tabs" role="group" aria-label="导入方式">
+        <button id="ttImpTabImg" type="button" aria-pressed="true">📷 截图识课表</button>
+        <button id="ttImpTabText" type="button" aria-pressed="false">📋 粘贴教务文本 / 表格</button>
+      </div>
+      <div id="ttImpImgPanel">
+        <div class="tt-img-drop" id="ttImgDrop" tabindex="0" role="button" aria-label="选择或拖入课表截图">
+          <strong>⬆ 选择 / 拖入课表截图</strong>
+          <span>PNG / JPEG / WebP · ≤ 4MB · 打开本窗口后也可直接 Ctrl+V 粘贴剪贴板截图</span>
+        </div>
+        <input type="file" id="ttImgFile" accept="image/png,image/jpeg,image/webp" hidden>
+        <img id="ttImgPreview" alt="课表截图预览" hidden>
+        <div class="tt-import-actions">
+          <button class="m-btn primary" id="ttImgParse" type="button">AI 识别课表</button>
+          <button class="m-btn" id="ttImgToText" type="button" hidden>改用免 Key 文本导入 →</button>
+        </div>
+        <p class="bk-status" id="ttImgStatus" role="status"></p>
+      </div>
+      <div id="ttImpTextPanel" hidden>
+        <label class="field-label" for="ttTextImport">逐行粘贴课表文本（| 或 Tab 分隔，免 Key 本地毫秒解析）</label>
+        <textarea id="ttTextImport" rows="6" placeholder="高等数学 | 周一 1-2节 | 1-16周 | 单周 | 教1-201 | 张教授&#10;大学英语 | 周三 3-4节 | 1-16周 | 每周 | 外语楼305 | 李慧"></textarea>
+        <div class="tt-import-actions">
+          <button class="m-btn primary" id="ttTextParse" type="button">解析文本</button>
+          <button class="m-btn" id="ttIcsFileBtn" type="button">选择 .ics 文件…</button>
+        </div>
+        <p class="bk-status" id="ttTextStatus" role="status"></p>
+      </div>
+      <div id="ttImpPreviewWrap" hidden>
+        <h4 class="tt-imp-title">预览校对 · 可勾选 / 改名 / 改教室 / 改单双周，⚠ 为时间冲突警示</h4>
+        <div class="tt-imp-table-wrap"><table class="tt-imp-table" id="ttImpTable"></table></div>
+      </div>
+      <div class="m-actions"><button class="m-btn" id="ttImpClose" type="button">关闭</button><button class="m-btn primary" id="ttImpConfirm" type="button" hidden>确认批量导入课表</button></div>
     </div>
   </div>
 
@@ -344,7 +377,7 @@
   <div class="modal-overlay" id="llmOverlay" role="dialog" aria-modal="true" aria-labelledby="llmTitle">
     <div class="modal">
       <h3 id="llmTitle">模型与工具设置</h3>
-      <p class="llm-hint"><span class="llm-status" id="llmStatus">未配置模型</span><br>「一手检索」直连模式与「依据核查」示例演练无需任何配置。配置兼容 OpenAI 接口的模型后：一手检索可切换 AI 对话并自动调用检索工具；依据核查「我的材料」将使用当前激活配置（服务端 .env 可作兜底）；辅助学习、循证刷题与英语词卡的 AI 引导 / 出题 / 批改同样复用当前激活配置，未配置时自动降级为免 Key 体验。思考等级按 reasoning_effort / thinking 参数下发，接口不支持时自动按默认重试。密钥仅保存在本机浏览器，只发送到你填写的接口地址；Tavily key 仅用于搜索增强。</p>
+      <p class="llm-hint"><span class="llm-status" id="llmStatus">未配置模型</span><br>「一手检索」直连模式无需任何配置。配置兼容 OpenAI 接口的模型后：一手检索可切换 AI 对话并自动调用检索工具；依据核查将使用当前激活配置（服务端 .env 可作兜底）；辅助学习、循证刷题与英语词卡的 AI 引导 / 出题 / 批改同样复用当前激活配置，未配置时自动降级为免 Key 体验；课表「截图识课表」使用识图模型。思考等级按 reasoning_effort / thinking 参数下发，接口不支持时自动按默认重试。密钥仅保存在本机浏览器，只发送到你填写的接口地址；Tavily key 仅用于搜索增强。</p>
       <div class="f-row"><label for="llmProfile">已存模型配置</label><div class="llm-profile-row"><select id="llmProfile"></select><button class="m-btn" id="llmNew" type="button">新增</button></div></div>
       <div class="f-row"><label for="llmName">配置名称</label><input id="llmName" placeholder="如：DeepSeek 官方（留空则用模型名）" maxlength="40"></div>
       <div class="f-row"><label for="llmBase">接口地址（Base URL）</label><input id="llmBase" placeholder="https://api.openai.com/v1" maxlength="200"></div>

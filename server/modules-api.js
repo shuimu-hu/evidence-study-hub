@@ -3,6 +3,7 @@
  *   POST /api/quiz/generate、/api/quiz/hint、/api/quiz/check-draft （quiz-module）
  *   POST /api/vocab/assist、/api/writing/evaluate （vocab-module）
  *   POST /api/tutor/turn、/api/tutor/turn/stream、/api/tutor/summarize （tutor-module）
+ *   POST /api/schedule/parse-image （课表 AI 截图识别，vision 分流模型）
  * 密钥纪律：API Key 仅透传转发给上游模型，不落盘、不写日志。
  *
  * 写作评分提示词设计参考 MIT 许可的 CET6-Full-Process-Learning
@@ -802,12 +803,121 @@ async function tutorSummarize(body) {
   }
 }
 
+/* ================= schedule：/api/schedule/parse-image（AI 截图识课表） ================= */
+
+const TT_IMG_PREFIX_RE = /^data:image\/(png|jpeg|webp);base64,/;
+const MAX_TT_IMG_BYTES = 4 * 1024 * 1024; // 解码后 ≤ 4MB
+
+const PARSE_TIMETABLE_SYS = `你是高校课表截图识别引擎。用户会给你一张课程表截图（可能是教务系统表格、WakeUp 课表或手写课表）。请识别其中全部课程时间段。
+严格只输出一个 JSON 数组（不要 markdown 代码块、不要解释文字），每个元素格式：
+{"name":"课程名称","teacher":"教师（无则空字符串）","location":"教室（无则空字符串）","day":1到7的整数（周一=1，周日=7）,"start":开始节次整数,"end":结束节次整数,"weekMode":"all|odd|even","startWeek":起始周整数,"endWeek":结束周整数,"weeks":可选，任意自定义周次时给出1-20的整数数组}
+要求：
+- 同一门课的不同时间段（不同星期 / 不同节次 / 单双周分开）拆成多个元素；
+- 节次按图中表格行序推断（第 1 节起）；图中若标注具体时间，按常见 45 分钟一节折算节次；
+- 单周 / 双周 / 1-8 周等周次信息务必保留；无法判断周次时 weekMode 用 all、startWeek 1、endWeek 16；
+- 只输出 JSON 数组，识别不到课程时输出 []。`;
+
+function sanitizeTimetableCourse(item) {
+  if (!item || typeof item !== 'object') return null;
+  const name = typeof item.name === 'string' ? item.name.trim().slice(0, 40) : '';
+  if (!name) return null;
+  const day = Math.round(Number(item.day));
+  const start = Math.round(Number(item.start));
+  const end = Math.round(Number(item.end));
+  if (!Number.isInteger(day) || day < 1 || day > 7) return null;
+  if (!Number.isInteger(start) || start < 1 || start > 16) return null;
+  if (!Number.isInteger(end) || end < start || end > 16) return null;
+  const weeks = Array.isArray(item.weeks)
+    ? [...new Set(item.weeks.map(Number).filter(w => Number.isInteger(w) && w >= 1 && w <= 20))].sort((a, b) => a - b)
+    : [];
+  const startWeek = Math.max(1, Math.min(20, Math.round(Number(item.startWeek)) || 1));
+  const endWeek = Math.max(startWeek, Math.min(20, Math.round(Number(item.endWeek)) || 16));
+  return {
+    name,
+    teacher: typeof item.teacher === 'string' ? item.teacher.trim().slice(0, 20) : '',
+    location: typeof item.location === 'string' ? item.location.trim().slice(0, 20) : '',
+    day, start, end,
+    weekMode: ['odd', 'even'].includes(item.weekMode) ? item.weekMode : 'all',
+    startWeek, endWeek,
+    ...(weeks.length ? { weeks } : {}),
+  };
+}
+
+async function scheduleParseImage(req, res) {
+  if (!tutorOriginGuard(req, res)) return;
+  const { llm, imageDataUrl } = req.body || {};
+  if (!await llmUrlGuard(res, llm?.baseUrl)) return;
+  if (!quizValidLlm(llm)) {
+    return res.status(503).json({ error: '未配置识图模型：请在「模型与工具设置 → 按任务分流 → 识图模型」填写支持视觉的多模态模型（OpenAI 兼容接口），或改用免 Key 文本导入。' });
+  }
+  if (typeof imageDataUrl !== 'string' || !TT_IMG_PREFIX_RE.test(imageDataUrl)) {
+    return res.status(400).json({ error: '课表截图格式非法：仅允许 data:image/(png|jpeg|webp);base64, 前缀的图片。' });
+  }
+  const b64 = imageDataUrl.slice(imageDataUrl.indexOf(',') + 1);
+  if (!b64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) {
+    return res.status(400).json({ error: '课表截图 Base64 内容非法。' });
+  }
+  const pad = b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0;
+  const bytes = Math.floor(b64.length * 3 / 4) - pad;
+  if (bytes > MAX_TT_IMG_BYTES) {
+    return res.status(400).json({ error: '课表截图超过 4MB 大小限制，请压缩后重试。' });
+  }
+  const base = llm.baseUrl.replace(/\/+$/, '');
+  const url = /\/chat\/completions$/.test(base) ? base : base + '/chat/completions';
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 110000);
+  try {
+    const upstream = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${llm.apiKey}` },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        model: llm.model,
+        temperature: 0.1,
+        max_tokens: 3800,
+        messages: [
+          { role: 'system', content: PARSE_TIMETABLE_SYS },
+          { role: 'user', content: [
+            { type: 'text', text: '请识别这张课表截图中的全部课程时间段，严格输出 JSON 数组。' },
+            { type: 'image_url', image_url: { url: imageDataUrl } },
+          ] },
+        ],
+      }),
+    });
+    if (!upstream.ok) {
+      const errText = await upstream.text().catch(() => '');
+      if (upstream.status <= 422 && /image|vision|visual|multimodal|multi-modal|media|content|unsupported|invalid/i.test(errText)) {
+        return res.status(400).json({ error: '当前配置的识图模型不支持图片输入，请在「按任务分流 → 识图模型」切换多模态模型，或改用免 Key 文本导入。' });
+      }
+      let msg = `上游模型服务返回 HTTP ${upstream.status}`;
+      try { msg = JSON.parse(errText)?.error?.message || msg; } catch { /* 保留默认 */ }
+      return res.status(502).json({ error: msg });
+    }
+    const data = await upstream.json().catch(() => ({}));
+    const content = data?.choices?.[0]?.message?.content;
+    if (typeof content !== 'string' || !content.trim()) {
+      return res.status(502).json({ error: '识图模型未返回有效内容，请重试。' });
+    }
+    let arr;
+    try { arr = extractJsonArray(content); } catch { return res.status(502).json({ error: '识图模型输出不是合法 JSON 数组，请重试或改用文本导入。' }); }
+    if (!Array.isArray(arr)) return res.status(502).json({ error: '识图模型输出格式异常，请重试。' });
+    const courses = arr.map(sanitizeTimetableCourse).filter(Boolean).slice(0, 60);
+    res.json({ courses });
+  } catch (e) {
+    res.status(502).json({ error: quizFriendlyError(e) });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /* ================= 挂载 ================= */
 
 export function mountModulesApi(app) {
   app.post('/api/quiz/generate', quizGenerate);
   app.post('/api/quiz/hint', quizHint);
   app.post('/api/quiz/check-draft', express.json({ limit: '5mb' }), quizCheckDraft);
+  // 4MB 图片 Base64 后约 5.33MB，路由级解析上限放宽到 6mb（handler 内仍严格校验解码后 ≤ 4MB）
+  app.post('/api/schedule/parse-image', express.json({ limit: '6mb' }), scheduleParseImage);
   app.post('/api/vocab/assist', vocabAssist);
   app.post('/api/writing/evaluate', writingEvaluate);
   app.post('/api/tutor/turn', express.json({ limit: '5mb' }), async (req, res) => {
