@@ -4,7 +4,7 @@ import { streamPost } from '../api.js';
 import * as store from '../store.js';
 import { sendToVerify } from './verify.js';
 
-const EXAMPLES = [
+export const EXAMPLES = [
   {
     title: '论文 BLEU 值核查',
     desc: '打开《Attention Is All You Need》原文，核对 WMT14 英德翻译的 BLEU 数值',
@@ -799,5 +799,11 @@ export function initSearch(hub) {
     onLeave() { stopRecording(); closeModelPop(); },
     onContextMenu,
     newChat,
+    openChat,
+    prefillQuestion(q) {
+      input.value = String(q || '');
+      input.dispatchEvent(new Event('input'));
+      input.focus();
+    },
   };
 }

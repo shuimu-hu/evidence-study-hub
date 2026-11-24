@@ -5,7 +5,7 @@ import { openReviewCardsDialog, gotoQuizMistakes } from './modules.js';
 
 const DAY_NAMES = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
 const LAST_VIEW_KEY = 'hub.lastView.v1';
-const VIEW_LABELS = { search: '一手检索', verify: '依据核查', learn: '辅助学习', practice: '循证刷题', vocab: '英语词卡', schedule: '本周课表' };
+const VIEW_LABELS = { search: '一手检索', verify: '依据核查', learn: '辅助学习', practice: '循证刷题', vocab: '英语词卡', review: '复习中心', schedule: '本周课表' };
 
 const WORKSPACES = [
   { view: 'search', title: '一手检索', desc: '有疑问先找原始出处：论文原文、官方数据、引语考证，免配置直接用。', hue: 'blue', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M8.5 11h5M11 8.5v5"/></svg>' },

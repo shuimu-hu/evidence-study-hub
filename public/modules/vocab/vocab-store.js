@@ -192,6 +192,31 @@ export function lookupWord(rawText) {
   return null;
 }
 
+/** 命令面板：毫秒级离线词库检索（词面精确 > 前缀 > 包含 > 释义包含），需词库就绪 */
+export async function searchLexicon(query, limit = 8) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return [];
+  await ensureLexicon();
+  const hits = new Map();
+  for (const id of ['cet4', 'cet6', 'kaoyan']) {
+    for (const e of bookCache.get(id) || []) {
+      const w = e.word.toLowerCase();
+      let score = 0;
+      if (w === q) score = 100;
+      else if (w.startsWith(q)) score = 80;
+      else if (w.includes(q)) score = 50;
+      else if (e.trans.some((t) => t.meaning.toLowerCase().includes(q))) score = 30;
+      if (!score) continue;
+      const prev = hits.get(w);
+      if (prev) { prev.books.push(id); prev.score = Math.max(prev.score, score); }
+      else hits.set(w, { word: e.word, trans: e.trans, books: [id], score });
+    }
+  }
+  return [...hits.values()]
+    .sort((a, b) => b.score - a.score || a.word.length - b.word.length)
+    .slice(0, limit);
+}
+
 /* ---------------- 生词本 ---------------- */
 
 export function addExternalWord(entry) {

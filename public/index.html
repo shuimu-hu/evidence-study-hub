@@ -12,6 +12,8 @@
 <link rel="stylesheet" href="/styles/verify.css">
 <link rel="stylesheet" href="/styles/schedule.css">
 <link rel="stylesheet" href="/styles/modules.css">
+<link rel="stylesheet" href="/styles/review.css">
+<link rel="stylesheet" href="/styles/palette.css">
 <link rel="stylesheet" href="/modules/vocab/vocab.css">
 <link rel="stylesheet" href="/modules/tutor/tutor.css">
 <link rel="stylesheet" href="/assets/katex/katex.min.css">
@@ -38,6 +40,7 @@
       <button class="nav-item" data-view="learn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5c-3.5-.5-6.5 0-8.5 1.5Z"/><path d="M12 6.5v13"/></svg><span>辅助学习</span></button>
       <button class="nav-item" data-view="practice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11.5 11.2 14 15.5 9.5"/><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8 3.5V2M16 3.5V2"/></svg><span>循证刷题</span></button>
       <button class="nav-item" data-view="vocab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/><path d="m9.5 12 2.5-6 2.5 6M10.3 10h3.4"/></svg><span>英语词卡</span></button>
+      <button class="nav-item" data-view="review"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 4.5-9 4.5-9-4.5Z"/><path d="m3 12.5 9 4.5 9-4.5"/><path d="m3 17 9 4.5 9-4.5"/></svg><span>复习中心</span></button>
       <button class="nav-item" data-view="schedule"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5V5.5M16 2.5V5.5M8 13h3M8 17h5"/></svg><span>本周课表</span></button>
     </nav>
 
@@ -60,6 +63,7 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <button class="palette-trigger" id="paletteBtn" title="全局快捷搜索（Ctrl+K）" aria-label="全局快捷搜索"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="palette-trigger-label">搜索…</span><kbd id="paletteKbd">Ctrl K</kbd></button>
         <button class="cards-shortcut" id="cardsBtn" title="打开统一复习卡（全部模块）" aria-label="打开统一复习卡"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="15" height="14" rx="2.5"/><path d="M6 3.5h13.5A1.5 1.5 0 0 1 21 5v12"/><path d="M7 11h7M7 15h4"/></svg><span class="cards-label">复习卡</span><span class="cards-count" id="topCardCount">0</span></button>
         <button class="icon-btn" id="llmBtn" title="模型与工具设置" aria-label="模型与工具设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
         <button class="icon-btn theme-toggle" id="themeBtn" title="切换深浅色主题" aria-label="切换深浅色主题"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg></button>
@@ -223,6 +227,11 @@
       <section class="view view-vocab" id="view-vocab" hidden aria-label="英语词卡">
         <div class="module-scroll"><div class="vocab-wrap" id="vocabSlot"></div></div>
       </section>
+
+      <!-- 模块 7：复习中心（统一知识记忆层） -->
+      <section class="view view-review" id="view-review" hidden aria-label="复习中心">
+        <div class="module-scroll"><div class="review-wrap" id="reviewSlot"></div></div>
+      </section>
     </div>
   </main>
 
@@ -291,6 +300,9 @@
     </div>
     <p class="note">六个模块共用这一份复习卡：依据核查的争点卡，以及刷题 / 词卡 / 作文 / 辅助学习存入的问答卡，均保存在本机浏览器。</p>
     <div id="card-list"></div>
+    <div class="cards-dialog-foot">
+      <button class="v-btn primary" id="cardsFullBtn" type="button">进入全屏复习中心 →</button>
+    </div>
   </dialog>
 
   <div class="ctx-menu" id="ctxMenu" role="menu" aria-label="快捷操作"></div>

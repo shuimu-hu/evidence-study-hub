@@ -6,6 +6,8 @@ import { initVerify } from './views/verify.js';
 import { initSchedule } from './views/schedule.js';
 import { initHome, rememberView } from './views/home.js';
 import { initModules, openReviewCardsDialog, reloadAfterRestore } from './views/modules.js';
+import { initReview } from './views/review.js';
+import { initCommandPalette } from './command-palette.js';
 
 // 拖拽选择时 click 会落在按下/松开的共同祖先上，仅凭 click 目标判断「点外面」会误关面板
 let mouseDownTarget = null;
@@ -29,7 +31,7 @@ if (mobileQuery.matches) document.body.classList.add('sidebar-collapsed');
 mobileQuery.addEventListener('change', e => document.body.classList.toggle('sidebar-collapsed', e.matches));
 
 // ---- 视图路由 ----
-const VIEW_TITLES = { home: '今日总览', search: '一手检索', verify: '依据核查', learn: '辅助学习', practice: '循证刷题', vocab: '英语词卡', schedule: '本周课表' };
+const VIEW_TITLES = { home: '今日总览', search: '一手检索', verify: '依据核查', learn: '辅助学习', practice: '循证刷题', vocab: '英语词卡', review: '复习中心', schedule: '本周课表' };
 const views = {};
 let activeView = null;
 
@@ -154,7 +156,7 @@ store.subscribe('profiles', syncLlmStatus);
 syncLlmStatus();
 
 // ---- 全站学习档案备份（严格不含 llmProfiles / tavilyKey 等任何密钥） ----
-const BACKUP_KEYS = ['schedule', 'reviewCards', 'chats', 'evidenceQuiz.v1', 'evidenceQuiz.scratchpad.v1', 'vocabModule.v1', 'tutor-module-state'];
+const BACKUP_KEYS = ['schedule', 'reviewCards', 'chats', 'evidenceQuiz.v1', 'evidenceQuiz.scratchpad.v1', 'vocabModule.v1', 'tutor-module-state', 'hub.verifyRuns.v1'];
 const backupStatus = byId('backupStatus');
 function setBackupStatus(msg, isErr) {
   backupStatus.textContent = msg;
@@ -253,6 +255,11 @@ const moduleViews = initModules(hub);
 views.learn = moduleViews.learn;
 views.practice = moduleViews.practice;
 views.vocab = moduleViews.vocab;
+views.review = initReview(hub);
+hub.openReviewCenter = (tab, cardId) => { showView('review'); views.review.focus(tab, cardId); };
+hub.openSearchChat = (id) => views.search.openChat(id);
+hub.prefillSearchQuestion = (q) => { showView('search'); views.search.prefillQuestion(q); };
+initCommandPalette(hub);
 byId('cardsBtn').addEventListener('click', () => openReviewCardsDialog());
 showView('home');
 

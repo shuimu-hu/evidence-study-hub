@@ -151,6 +151,53 @@ export function removeReviewCard(id) {
   emit('reviewCards');
 }
 
+// ---- 复习卡 SM-2 间隔重复（可选 srs 字段，旧卡片无 srs 视为新卡，向后兼容） ----
+const DAY_MS = 86400000;
+
+/** SM-2 评定：quality 1=忘了 / 3=模糊 / 5=记牢。返回更新后的 srs。 */
+export function gradeReviewCard(id, quality) {
+  const card = reviewCards.find(c => c.id === id);
+  if (!card) return null;
+  const q = Number(quality);
+  const prev = card.srs || { interval: 0, ease: 2.5, reps: 0 };
+  let { interval, ease, reps } = prev;
+  if (q < 3) {
+    reps = 0;
+    interval = 1;
+  } else {
+    reps += 1;
+    if (reps === 1) interval = 1;
+    else if (reps === 2) interval = 6;
+    else interval = Math.max(1, Math.round(interval * ease));
+    ease = Math.max(1.3, ease + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02)));
+    if (q === 3) interval = Math.max(1, Math.round(interval * 0.6));
+  }
+  let status = 'learning';
+  if (reps >= 2) status = 'review';
+  if (reps >= 4 && interval >= 21 && q >= 3) status = 'mastered';
+  card.srs = {
+    interval,
+    ease: Math.round(ease * 100) / 100,
+    reps,
+    nextReviewAt: Date.now() + interval * DAY_MS,
+    status,
+    lastQ: q,
+    lastAt: Date.now(),
+  };
+  write('reviewCards', reviewCards);
+  emit('reviewCards');
+  return card.srs;
+}
+
+export function updateReviewCard(id, patch) {
+  const card = reviewCards.find(c => c.id === id);
+  if (!card) return null;
+  Object.assign(card, patch, { id });
+  write('reviewCards', reviewCards);
+  emit('reviewCards');
+  return card;
+}
+
 // ---- 检索对话 ----
 let chats = read('chats', []);
 if (!Array.isArray(chats)) chats = [];

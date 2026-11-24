@@ -5,7 +5,7 @@ import { mountTutorModule } from '../../modules/tutor/tutor-view.js';
 import { mountVocabModule } from '../../modules/vocab/vocab-view.js';
 import { installWordLookup } from '../../modules/vocab/word-lookup.js';
 import { reloadState as reloadVocabState } from '../../modules/vocab/vocab-store.js';
-import { reloadState as reloadTutorState } from '../../modules/tutor/tutor-store.js';
+import { reloadState as reloadTutorState, setActiveSession as setTutorSession } from '../../modules/tutor/tutor-store.js';
 
 let hubRef = null;
 let tutorHandle = null;
@@ -99,6 +99,9 @@ function ensurePractice() {
         onSaveReviewCard(card) {
           store.addReviewCard({
             module: 'quiz',
+            uid: card.id,
+            chapter: card.chapter,
+            bank: card.bank,
             title: [card.bank, card.type || card.kind].filter(Boolean).join(' · '),
             front: card.stem,
             back: `参考答案：${card.answer}\n\n解析：${card.explanation || '（无）'}${card.myAnswer ? `\n\n我的作答：${card.myAnswer}` : ''}${card.causes?.length ? `\n\n错因：${card.causes.join('、')}` : ''}${card.reviewNote ? `\n复盘笔记：${card.reviewNote}` : ''}`,
@@ -234,6 +237,35 @@ export async function drillCourseInQuiz(courseName) {
   quizApi?.drillCourse(courseName);
 }
 
+// ---- 复习中心 / 命令面板 → 各模块精确定位 ----
+export function getQuizApi() { return quizApi; }
+export function ensureQuizMounted() { return ensurePractice(); }
+
+export async function gotoQuizQuestion(uid) {
+  hubRef.showView('practice');
+  await ensurePractice();
+  return quizApi?.gotoQuestion(uid);
+}
+
+export async function gotoQuizChapter(bankId, chapter) {
+  hubRef.showView('practice');
+  await ensurePractice();
+  quizApi?.drillChapter(chapter, bankId);
+}
+
+export async function gotoVocabWord(word) {
+  hubRef.showView('vocab');
+  ensureVocab();
+  return vocabHandle?.gotoWord(word);
+}
+
+export function gotoTutorSession(id) {
+  hubRef.showView('learn');
+  ensureLearn();
+  setTutorSession(id);
+  tutorHandle?.refresh();
+}
+
 // ---- 全站档案导入后：刷新所有模块的内存态 ----
 export async function reloadAfterRestore() {
   if (quizApi) {
@@ -275,6 +307,11 @@ export function initModules(hub) {
     if (byId('cards-dialog').open) renderCardList();
   });
   syncTopCardCount();
+
+  byId('cardsFullBtn').addEventListener('click', () => {
+    byId('cards-dialog').close();
+    hubRef.openReviewCenter?.();
+  });
 
   return {
     learn: { onShow: ensureLearn },

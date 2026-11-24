@@ -760,6 +760,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
     extraRow.appendChild(btn('vc-btn tiny', '存复习卡', () => {
       emitReviewCard({
         front: entry.word,
+        word: entry.word,
         back: entry.trans.map((t) => `${t.pos ? t.pos + '. ' : ''}${t.meaning}`).join('；'),
         source: 'vocab-card',
         tags: [view.bookId],
@@ -1518,6 +1519,29 @@ export function mountVocabModule(rootEl, hooks = {}) {
       view.bookId = id;
       rebuildBookOptions();
       await reloadBook();
+    },
+    /** 复习中心 / 命令面板：跳到指定单词的词卡（生词本优先，其次词书） */
+    async gotoWord(word) {
+      const key = String(word || '').trim().toLowerCase();
+      if (!key) return false;
+      let entry = store.getState().notebook.find((e) => e.word.toLowerCase() === key) || null;
+      let bookId = entry ? 'notebook' : null;
+      if (!entry) {
+        try { await store.ensureLexicon(); } catch { /* 词库加载失败时按未找到处理 */ }
+        const hit = store.lookupWord(word);
+        if (hit) { entry = hit.entry; bookId = hit.books[0] || 'cet4'; }
+      }
+      if (!entry) { toast(`词库中未找到「${word}」`, 'warn'); return false; }
+      view.bookId = bookId;
+      view.mode = 'card';
+      view.queue = [];
+      switchTab('cards');
+      await reloadBook();
+      const inBook = view.entries.find((e) => e.word.toLowerCase() === key);
+      view.queue = [inBook || entry];
+      view.qIndex = 0;
+      renderMode();
+      return true;
     },
   };
 }

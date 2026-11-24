@@ -838,7 +838,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     syncModeUI(); renderCard(); renderDock(); renderStats();
   }
 
-  function drillChapter(name) {
+  function drillChapter(name, bankId) {
     const ex = exam();
     if (ex) {
       if (S.bankId !== ex.bankId) {
@@ -847,6 +847,11 @@ export async function mountQuizModule(rootEl, hooks = {}) {
         renderBankTabs();
       }
       store.clearExam();
+    }
+    if (bankId && bankId !== S.bankId && store.getBank(bankId)) {
+      S.bankId = bankId;
+      store.savePrefs({ bankId });
+      renderBankTabs();
     }
     S.mode = 'practice';
     S.reviewUids = null;
@@ -927,6 +932,30 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     syncModeUI(); renderCard(); renderDock(); renderStats();
     scrollCardTop();
     toast(`已定位到「${target.name}」${chapter ? ' · ' + chapter : ''}，共 ${S.list.length} 题`, 'ok');
+  }
+
+  /* ---------- 复习中心 / 命令面板：按 uid 精确定位题目 ---------- */
+  function gotoQuestion(uid) {
+    const q = store.getQuestion(uid);
+    if (!q) { toast('未找到该题目（可能来自已删除的自定义题库）', 'warn'); return false; }
+    const ex = exam();
+    if (ex && !ex.submitted) { toast('模考进行中，交卷后再跳转题目', 'warn'); return false; }
+    if (ex) store.clearExam();
+    S.mode = 'practice';
+    S.reviewUids = null;
+    if (S.bankId !== q.bankId) { S.bankId = q.bankId; store.savePrefs({ bankId: q.bankId }); renderBankTabs(); }
+    S.filters = { paper: '', chapter: '', type: '', status: 'all', search: '', cause: '' };
+    store.savePrefs({ filters: S.filters });
+    rebuildFilterOptions();
+    computeList(null);
+    const i = S.list.findIndex(x => x.uid === uid);
+    S.idx = i >= 0 ? i : 0;
+    S.pending = [];
+    store.savePrefs({ last: { [S.bankId]: currentUid() } });
+    syncModeUI(); renderCard(); renderDock(); renderStats();
+    scrollCardTop();
+    toast(`⌖ 已定位到「${bank()?.name || q.bankId}」第 ${S.idx + 1} / ${S.list.length} 题`, 'ok');
+    return true;
   }
 
   /* ---------- 学情与薄弱章节面板 ---------- */
@@ -2142,6 +2171,8 @@ D. 高尔基体
     store,
     drillMistakes,
     drillCourse,
+    drillChapter,
+    gotoQuestion,
     refresh() { computeList(currentUid()); renderBankTabs(); renderStats(); renderCard(); renderDock(); syncModeUI(); },
     destroy() {
       unsub();

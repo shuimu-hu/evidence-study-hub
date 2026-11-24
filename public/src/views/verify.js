@@ -435,6 +435,11 @@ export function initVerify(hub) {
       const response = ensureMatches(raw, paragraphs, previous);
       state.round = { response, ids, addedIds, before: previous.length ? previous : null, claim };
       state.selected = new Set();
+      try {
+        const key = 'hub.verifyRuns.v1';
+        const prevRuns = JSON.parse(localStorage.getItem(key) || '{}');
+        localStorage.setItem(key, JSON.stringify({ count: (prevRuns.count || 0) + 1, lastAt: Date.now() }));
+      } catch { /* 存储不可用时不阻断核查 */ }
     } catch (error) {
       if (pending !== action) return;
       failure = { kind, message: error.message || '分析失败，请重试。' };
