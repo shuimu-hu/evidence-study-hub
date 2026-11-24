@@ -132,7 +132,8 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     split: null,           // { key, passage, shell, leftCard, body, rightCol, countChip, hlBtn, clearBtn, collapseBtn, qBadge }
     mode: 'practice',      // practice | exam | report
     reviewUids: null,      // 「本卷逐题复盘」题目 uid 序列
-    insightsOpen: false
+    insightsOpen: false,
+    filtersOpen: false
   };
   const hlStorage = typeof localStorage !== 'undefined' ? localStorage : null;
   const hlData = loadHighlights(hlStorage);
@@ -147,33 +148,35 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   const bank = () => store.getBank(S.bankId);
 
   /* ---------- 骨架 ---------- */
-  const btnAi = h('button', { class: 'qz-btn', title: '从粘贴的讲义 / 复习卡生成练习题（需模型配置）', onclick: openGenerateModal }, '✦ AI 出题');
-  const btnImport = h('button', { class: 'qz-btn', onclick: openImportModal }, '⇧ 导入题库');
+  const btnAi = h('button', { class: 'qz-btn qz-hide-exam', title: '从粘贴的讲义 / 复习卡生成练习题（需模型配置）', onclick: openGenerateModal }, '✦ AI 出题');
+  const btnImport = h('button', { class: 'qz-btn qz-hide-exam', title: '导入自定义题库（JSON / 文本格式）', onclick: openImportModal }, '⇧ 导入');
   const btnExport = h('button', { class: 'qz-btn', title: '导出做题进度、错题本、收藏夹与自定义题库', onclick: exportData }, '⇩ 导出数据');
   const btnRestore = h('button', { class: 'qz-btn', title: '从导出的 JSON 恢复数据', onclick: () => restoreInput.click() }, '⇪ 导入数据');
-  const btnSheet = h('button', { class: 'qz-btn', onclick: () => toggleSheet() }, '▦ 答题卡');
+  const btnSheet = h('button', { class: 'qz-btn qz-hide-exam', title: '答题卡：总览作答状态，点击跳题', onclick: () => toggleSheet() }, '▦ 答题卡');
   const pad = mountScratchpad({
     onChange: () => { syncPadButtons(); syncCompare(); },
     onLearnWithDraft: info => learnWithDraft(info)
   });
-  const btnPad = h('button', { class: 'qz-btn pad', title: '手写草稿纸：多页翻页 · 按题号独立记忆（快捷键 D）', onclick: () => togglePad() }, '✎ 草稿纸');
+  const btnPad = h('button', { class: 'qz-btn pad qz-hide-exam', title: '手写草稿纸：多页翻页 · 按题号独立记忆（快捷键 D）', onclick: () => togglePad() }, '✎ 草稿纸');
   const restoreInput = h('input', { type: 'file', accept: '.json,application/json', style: 'display:none', onchange: onRestoreFile });
-
-  const head = h('header', { class: 'qz-head' },
-    h('div', { class: 'qz-brand' },
-      h('div', { class: 'qz-logo', text: '✦' }),
-      h('div', {},
-        h('h2', { class: 'qz-title' }, '循证刷题 ', h('em', { text: 'Evidence Quiz' })),
-        h('div', { class: 'qz-sub', text: '真题题库 · 自动判分 · 错题本 · 出处可溯 · 复习卡联动' })),
-      h('div', { class: 'qz-head-actions' }, btnAi, btnImport, btnExport, btnRestore, btnPad, btnSheet)),
-    h('div', { class: 'qz-hairline' }));
 
   const btnModePractice = h('button', { class: 'qz-mode-btn', onclick: () => setMode('practice') }, '📖 日常练习');
   const btnModeExam = h('button', { class: 'qz-mode-btn', onclick: () => setMode('exam') }, '⏱ 限时模考');
-  const btnInsights = h('button', { class: 'qz-btn insights', title: '按章节查看当前题库掌握度，薄弱章节一键专项攻克', onclick: () => toggleInsights() }, '📊 学情与薄弱章节');
-  const modeRow = h('div', { class: 'qz-moderow' },
+  const btnInsights = h('button', { class: 'qz-btn insights qz-hide-exam', title: '按章节查看当前题库掌握度，薄弱章节一键专项攻克', onclick: () => toggleInsights() }, '📊 学情');
+  const filterBadge = h('span', { class: 'qz-filter-badge', style: 'display:none' });
+  const btnFilter = h('button', { class: 'qz-btn qz-filter-toggle qz-hide-exam', title: '展开 / 收起筛选：套卷 · 章节 · 题型 · 状态 · 搜索', onclick: () => toggleFilters() },
+    '⌕ 筛选', h('span', { class: 'qz-filter-caret', text: '⌄' }), filterBadge);
+  const moreMenu = h('div', { class: 'qz-more-menu', style: 'display:none' }, btnExport, btnRestore);
+  const moreWrap = h('div', { class: 'qz-more qz-hide-exam' },
+    h('button', { class: 'qz-btn', title: '数据导出 / 导入', 'aria-haspopup': 'true', onclick: () => { moreMenu.style.display = moreMenu.style.display === 'none' ? '' : 'none'; } }, '⋯'),
+    moreMenu);
+  const onMoreOutside = e => { if (!moreWrap.contains(e.target)) moreMenu.style.display = 'none'; };
+  document.addEventListener('mousedown', onMoreOutside);
+  const toolbar = h('div', { class: 'qz-toolbar' },
     h('div', { class: 'qz-modeseg', role: 'group', 'aria-label': '刷题模式' }, btnModePractice, btnModeExam),
-    h('span', { class: 'qz-mode-sp' }), btnInsights);
+    btnFilter,
+    h('span', { class: 'qz-mode-sp' }),
+    btnPad, btnSheet, btnInsights, btnImport, btnAi, moreWrap);
 
   const examTitle = h('span', { class: 't' });
   const examClock = h('span', { class: 'qz-exam-clock', role: 'timer', 'aria-label': '剩余时间' });
@@ -236,7 +239,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     searchTimer = setTimeout(() => {
       S.filters.search = searchInput.value.trim();
       store.savePrefs({ filters: S.filters });
-      computeList(currentUid()); renderCard(); renderDock();
+      computeList(currentUid()); renderCard(); renderDock(); syncFilterBadge();
     }, 220);
   });
   const orderSeq = h('button', { onclick: () => setOrder('seq') }, '顺序');
@@ -245,11 +248,12 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   const filtersRow = h('div', { class: 'qz-filters' },
     selPaper, selChapter, selType, selStatus, searchInput,
     h('div', { class: 'qz-order' }, orderSeq, orderRandom), btnReshuffle);
+  const filtersWrap = h('div', { class: 'qz-filters-wrap', style: 'display:none' }, filtersRow);
 
   const causeSel = h('select', { class: 'qz-select', 'aria-label': '按错因标签二次筛选', onchange: () => {
     S.filters.cause = causeSel.value;
     store.savePrefs({ filters: S.filters });
-    computeList(null); renderCard(); renderDock(); renderStats();
+    computeList(null); renderCard(); renderDock(); renderStats(); syncFilterBadge();
   } },
     h('option', { value: '', text: '全部错因' }),
     ...CAUSE_TAGS.map(t => h('option', { value: t, text: t })),
@@ -285,7 +289,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   const toasts = h('div', { class: 'qz-toasts', 'aria-live': 'polite' });
 
   rootEl.textContent = '';
-  rootEl.append(head, modeRow, examBar, examResumeBar, banksRow, statsBox, insightsPanel, filtersRow, reviewBar, drillBar, cardWrap, dock, sheetScrim, sheet, toasts, restoreInput);
+  rootEl.append(toolbar, examBar, examResumeBar, banksRow, statsBox, insightsPanel, filtersWrap, reviewBar, drillBar, cardWrap, dock, sheetScrim, sheet, toasts, restoreInput);
 
   /* ---------- 反馈组件 ---------- */
   function toast(msg, type = 'info', ms = 2600) {
@@ -381,6 +385,25 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     selStatus.value = S.filters.status || 'all';
     searchInput.value = S.filters.search || '';
     causeSel.value = [...causeSel.options].some(o => o.value === (S.filters.cause || '')) ? (S.filters.cause || '') : '';
+    syncFilterBadge();
+  }
+
+  function activeFilterCount() {
+    const f = S.filters;
+    return [f.paper, f.chapter, f.type, f.search, f.cause].filter(Boolean).length + (f.status && f.status !== 'all' ? 1 : 0);
+  }
+
+  function syncFilterBadge() {
+    const n = activeFilterCount();
+    filterBadge.style.display = n ? '' : 'none';
+    filterBadge.textContent = String(n);
+    btnFilter.classList.toggle('on', n > 0 || S.filtersOpen);
+    btnFilter.classList.toggle('open', S.filtersOpen);
+  }
+
+  function toggleFilters(force) {
+    S.filtersOpen = force == null ? !S.filtersOpen : force;
+    syncModeUI();
   }
 
   function onFilterChange() {
@@ -526,8 +549,9 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     rootEl.classList.toggle('qz-mode-report', S.mode === 'report');
     banksRow.style.display = practice ? '' : 'none';
     statsBox.style.display = practice ? '' : 'none';
-    filtersRow.style.display = practice ? '' : 'none';
+    filtersWrap.style.display = practice && S.filtersOpen ? '' : 'none';
     btnInsights.style.display = practice ? '' : 'none';
+    syncFilterBadge();
     insightsPanel.style.display = practice && S.insightsOpen ? '' : 'none';
     examBar.style.display = S.mode === 'exam' ? '' : 'none';
     examResumeBar.style.display = practice && active ? '' : 'none';
@@ -833,6 +857,76 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     syncModeUI(); renderCard(); renderDock(); renderStats();
     scrollCardTop();
     toast(S.list.length ? `⚔ 专项攻克：已筛出「${name}」${S.list.length} 题` : `「${name}」章节下没有题目`, S.list.length ? 'ok' : 'warn', 2600);
+  }
+
+  /* ---------- 首页 / 课表联动入口 ---------- */
+  function drillMistakes() {
+    const ex = exam();
+    if (ex && !ex.submitted) { toast('模考进行中，交卷后再刷错题', 'warn'); return; }
+    if (ex) store.clearExam();
+    let target = bank();
+    if (!target || store.stats(target.id).mistakes === 0) {
+      let bestN = 0;
+      for (const b of store.banks) {
+        const n = store.stats(b.id).mistakes;
+        if (n > bestN) { bestN = n; target = b; }
+      }
+    }
+    if (!target) return;
+    S.mode = 'practice';
+    S.reviewUids = null;
+    if (S.bankId !== target.id) { S.bankId = target.id; store.savePrefs({ bankId: target.id }); renderBankTabs(); }
+    S.filters = { paper: '', chapter: '', type: '', status: 'mistakes', search: '', cause: '' };
+    store.savePrefs({ filters: S.filters });
+    rebuildFilterOptions();
+    S.idx = 0;
+    computeList(null);
+    syncModeUI(); renderCard(); renderDock(); renderStats();
+    scrollCardTop();
+    toast(S.list.length ? `⚑ 错题专刷：「${target.name}」共 ${S.list.length} 道待消灭` : '所有题库的错题本都是空的，太棒了！', S.list.length ? 'info' : 'ok');
+  }
+
+  function drillCourse(name) {
+    const kw = String(name || '');
+    let target = store.banks.find(b => b.course && b.course.name === kw);
+    if (!target) {
+      const rules = [
+        [/英语/, 'kaoyan-english'],
+        [/科研|论文|研究方法/, 'research-methods'],
+        [/线性代数|线代/, 'kaoyan-math2'],
+        [/数学.*(二|2)|数二/, 'kaoyan-math2'],
+        [/数学.*(一|1)|数一/, 'kaoyan-math1'],
+        [/数学|高数|微积分|概率/, 'cmc-math'],
+      ];
+      for (const [re, id] of rules) { if (re.test(kw)) { target = store.getBank(id); break; } }
+    }
+    if (!target) target = bank();
+    if (!target) return;
+    const ex = exam();
+    if (ex && !ex.submitted) { toast('模考进行中，交卷后再跳转课程题库', 'warn'); return; }
+    if (ex) store.clearExam();
+    S.mode = 'practice';
+    S.reviewUids = null;
+    if (S.bankId !== target.id) { S.bankId = target.id; store.savePrefs({ bankId: target.id }); renderBankTabs(); }
+    let chapter = '';
+    if (/线性代数|线代/.test(kw)) {
+      if (target.questions.some(q => q.chapter === '行列式与矩阵')) chapter = '行列式与矩阵';
+    } else {
+      const tokens = kw.split(/[（）()·、\s]+/).filter(t => t.length >= 2);
+      outer: for (const t of tokens) {
+        for (const q of target.questions) {
+          if (q.chapter && q.chapter !== '未分类' && (q.chapter.includes(t) || t.includes(q.chapter))) { chapter = q.chapter; break outer; }
+        }
+      }
+    }
+    S.filters = { paper: '', chapter, type: '', status: 'all', search: '', cause: '' };
+    store.savePrefs({ filters: S.filters });
+    rebuildFilterOptions();
+    S.idx = 0;
+    computeList(null);
+    syncModeUI(); renderCard(); renderDock(); renderStats();
+    scrollCardTop();
+    toast(`已定位到「${target.name}」${chapter ? ' · ' + chapter : ''}，共 ${S.list.length} 题`, 'ok');
   }
 
   /* ---------- 学情与薄弱章节面板 ---------- */
@@ -2046,12 +2140,15 @@ D. 高尔基体
 
   return {
     store,
+    drillMistakes,
+    drillCourse,
     refresh() { computeList(currentUid()); renderBankTabs(); renderStats(); renderCard(); renderDock(); syncModeUI(); },
     destroy() {
       unsub();
       clearInterval(examTimer);
       document.removeEventListener('keydown', onKeydown);
       document.removeEventListener('selectionchange', onDocSelChange);
+      document.removeEventListener('mousedown', onMoreOutside);
       clearTimeout(searchTimer);
       clearTimeout(locateTimer);
       teardownSplit();

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const BASE = 'http://127.0.0.1:8790/';
-const OUT = process.cwd();
+const OUT = new URL('./artifacts/', import.meta.url).pathname.replace(/^\//, '');
 const R = { pass: [], fail: [], errors: [], http4xx: [] };
 const ok = (name, cond, extra) => (cond ? R.pass : R.fail).push(name + (extra ? ` ${JSON.stringify(extra)}` : ''));
 const sleep = ms => new Promise(r => setTimeout(r, ms));

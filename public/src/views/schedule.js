@@ -1,6 +1,7 @@
 // 模块 4：本周课表（课程增删改、拖拽调课、自定义作息，统一数据层持久化）
 import { byId, el } from '../dom.js';
 import * as store from '../store.js';
+import { askTutor, openReviewCardsDialog, drillCourseInQuiz } from './modules.js';
 
 const DAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 const PALETTE = ['#5b8ff9', '#61c9a8', '#d4a72c', '#e8684a', '#6dc8ec', '#9270ca', '#e58c42', '#269a99', '#dd82ad', '#7262fd'];
@@ -24,6 +25,8 @@ export function initSchedule(hub) {
   function renderSchedule() {
     closePeriodEditor();
     renderSummary();
+    byId('ttEmpty').hidden = sched.courses.length > 0;
+    byId('ttClearBtn').style.display = sched.courses.length ? '' : 'none';
     ttGrid.replaceChildren();
     const n = sched.periods.length;
     ttGrid.appendChild(el('div', undefined, 'tt-corner'));
@@ -203,8 +206,13 @@ export function initSchedule(hub) {
   document.addEventListener('click', () => { if (!hub.downInside('.tt-time-editor')) closePeriodEditor(); });
 
   // ---- 课程弹窗 ----
-  let editingId = null, pickedColor = PALETTE[0];
+  let editingId = null, editingCourse = null, pickedColor = PALETTE[0];
   const fDay = byId('fDay'), fStart = byId('fStart'), fEnd = byId('fEnd'), fColors = byId('fColors');
+
+  function courseCardCount(name) {
+    const key = String(name).toLowerCase();
+    return store.getReviewCards().filter(c => [c.courseName, c.source, c.title, c.front].some(v => typeof v === 'string' && v.toLowerCase().includes(key))).length;
+  }
 
   function fillSelect(sel, options, value) {
     sel.replaceChildren();
@@ -229,8 +237,11 @@ export function initSchedule(hub) {
   }
   function openCourseModal(course, day, period) {
     editingId = course ? course.id : null;
+    editingCourse = course || null;
     byId('courseModalTitle').textContent = course ? '编辑课程' : '添加课程';
     byId('fDelete').style.display = course ? '' : 'none';
+    byId('fLinkage').hidden = !course;
+    if (course) byId('fLinkCount').textContent = `本课复习卡 ${courseCardCount(course.name)} 张`;
     byId('fName').value = course ? course.name : '';
     byId('fTeacher').value = course ? course.teacher : '';
     byId('fLocation').value = course ? course.location : '';
@@ -263,6 +274,38 @@ export function initSchedule(hub) {
     saveSched(); renderSchedule(); hub.closeModals();
   });
   byId('ttAddBtn').addEventListener('click', () => openCourseModal(null));
+  byId('ttSampleBtn').addEventListener('click', () => { store.loadSampleSchedule(); renderSchedule(); });
+  byId('ttClearBtn').addEventListener('click', () => {
+    if (!sched.courses.length) return;
+    if (confirm(`清空全部 ${sched.courses.length} 门课程？此操作不可撤销（作息时间会保留）。`)) {
+      store.clearSchedule();
+      renderSchedule();
+    }
+  });
+
+  // ---- 课程学习联动 ----
+  byId('fLinkQuiz').addEventListener('click', () => {
+    if (!editingCourse) return;
+    hub.closeModals();
+    drillCourseInQuiz(editingCourse.name);
+  });
+  byId('fLinkTutor').addEventListener('click', () => {
+    if (!editingCourse) return;
+    const name = editingCourse.name;
+    hub.closeModals();
+    askTutor({
+      sourceModule: 'schedule',
+      title: `课程学习：${name}`,
+      topic: name,
+      courseName: name,
+      question: `我想把「${name}」这门课学扎实。请先诊断我的基础，再一步步引导我。`,
+    });
+  });
+  byId('fLinkCards').addEventListener('click', () => {
+    if (!editingCourse) return;
+    hub.closeModals();
+    openReviewCardsDialog({ course: editingCourse.name });
+  });
 
   // ---- 作息设置 ----
   const periodRows = byId('periodRows'), fPeriodCount = byId('fPeriodCount');

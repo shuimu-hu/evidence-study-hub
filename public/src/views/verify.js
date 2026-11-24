@@ -3,7 +3,7 @@ import { byId, el } from '../dom.js';
 import { getJson } from '../api.js';
 import * as store from '../store.js';
 import { analyzeDemo, demoExamples, demoParagraphs } from './verify-demo.js';
-import { openReviewCardsDialog } from './modules.js';
+import { openReviewCardsDialog, askTutor } from './modules.js';
 
 const labels = {
   supported: '有证据支持',
@@ -11,12 +11,55 @@ const labels = {
   contradicted: '与原文矛盾',
 };
 
+// ---- 一手检索 → 依据核查 联动入口 ----
+let incomingApply = null;
+export function sendToVerify(payload) {
+  if (incomingApply) incomingApply(payload);
+}
+
+// ---- 轻量 BM25 相关度打分（免 Key，纯前端） ----
+function tokenize(text) {
+  const tokens = (String(text).toLowerCase().match(/[a-z0-9]+/g) || []);
+  const cjkRuns = String(text).match(/[\u4e00-\u9fff]+/g) || [];
+  for (const run of cjkRuns) {
+    if (run.length === 1) tokens.push(run);
+    for (let i = 0; i < run.length - 1; i++) tokens.push(run.slice(i, i + 2));
+  }
+  return tokens;
+}
+function bm25Scores(claim, paragraphs) {
+  const query = [...new Set(tokenize(claim))];
+  const docs = paragraphs.map(p => tokenize(p.text));
+  const N = docs.length;
+  const avgdl = docs.reduce((s, d) => s + d.length, 0) / (N || 1);
+  const df = new Map();
+  for (const doc of docs) {
+    for (const t of new Set(doc)) df.set(t, (df.get(t) || 0) + 1);
+  }
+  const k1 = 1.5, b = 0.75;
+  return paragraphs.map((p, i) => {
+    const doc = docs[i];
+    const tf = new Map();
+    for (const t of doc) tf.set(t, (tf.get(t) || 0) + 1);
+    let score = 0;
+    for (const t of query) {
+      const f = tf.get(t) || 0;
+      if (!f) continue;
+      const n = df.get(t) || 0;
+      const idf = Math.log(1 + (N - n + 0.5) / (n + 0.5));
+      score += idf * (f * (k1 + 1)) / (f + k1 * (1 - b + b * doc.length / (avgdl || 1)));
+    }
+    return { id: p.id, score };
+  });
+}
+
 export function initVerify(hub) {
   const demo = {
     claim: demoExamples[0].claim,
     paragraphs: demoParagraphs,
     selected: new Set(['result']),
     round: null,
+    recall: null,
   };
   const live = {
     claim: '',
@@ -24,6 +67,7 @@ export function initVerify(hub) {
     paragraphs: [],
     selected: new Set(),
     round: null,
+    recall: null,
   };
   let mode = 'demo';
   let config;
@@ -46,7 +90,38 @@ export function initVerify(hub) {
     const selection = state.round ? state.round.ids : state.selected;
     state.selected = mode === 'demo' ? new Set(['result']) : new Set(selection);
     state.round = null;
+    state.recall = null;
     cardMessage = '';
+  }
+
+  // ---- 智能召回：BM25 打分 → Top-5 置顶 + 自动勾选 ----
+  function smartRecall() {
+    const state = current();
+    const claim = state.claim.trim();
+    if (!claim || state.paragraphs.length < 2 || pending || pdfLoad) return;
+    const scored = bm25Scores(claim, state.paragraphs).sort((a, b) => b.score - a.score);
+    const max = scored[0]?.score || 0;
+    const top = scored.filter(s => s.score > 0).slice(0, 5);
+    if (!top.length) {
+      state.recall = { scores: {}, topIds: [], message: '没有段落与汇报句存在关键词重合，请检查汇报句或补充原文。' };
+      render();
+      return;
+    }
+    const scores = {};
+    for (const s of scored) scores[s.id] = max > 0 ? s.score / max : 0;
+    const topIds = top.map(s => s.id);
+    const topSet = new Set(topIds);
+    state.paragraphs = [
+      ...topIds.map(id => state.paragraphs.find(p => p.id === id)),
+      ...state.paragraphs.filter(p => !topSet.has(p.id)),
+    ];
+    const kept = state.round ? [...state.round.ids] : [];
+    state.selected = new Set([...kept, ...topIds]);
+    state.recall = {
+      scores, topIds,
+      message: `已按 BM25 相关度置顶并勾选 Top ${top.length} 段（免 Key 本地打分），可手动微调勾选。`,
+    };
+    render();
   }
 
   async function refreshConfig() {
@@ -114,6 +189,10 @@ export function initVerify(hub) {
       ? '原文已编辑，请重新载入段落。'
       : live.pasteMessage || (live.paragraphs.length && !live.pdfName ? `已载入 ${live.paragraphs.length} 段。` : '');
     byId('pdf-status').textContent = live.pdfMessage || '';
+    const recallBtn = byId('smart-recall');
+    recallBtn.hidden = state.paragraphs.length < 2;
+    recallBtn.disabled = Boolean(pending || pdfLoad || !state.claim.trim() || state.materialDirty);
+    byId('recall-status').textContent = state.recall?.message || '';
     const list = byId('source-list');
     list.replaceChildren();
     for (const paragraph of state.paragraphs) {
@@ -136,6 +215,11 @@ export function initVerify(hub) {
       };
       label.append(input, document.createTextNode(paragraph.label));
       if (added) label.append(el('small', '已纳入'));
+      const rel = state.recall?.scores?.[paragraph.id];
+      if (rel != null) {
+        const isTop = state.recall.topIds.includes(paragraph.id);
+        label.append(el('small', `相关度 ${Math.round(rel * 100)}%`, 'recall-chip' + (isTop ? ' top' : '')));
+      }
       section.append(label, el('blockquote', paragraph.text));
       list.append(section);
     }
@@ -194,6 +278,7 @@ export function initVerify(hub) {
     const analysis = byId('analysis');
     analysis.replaceChildren();
     byId('round-actions').hidden = !round;
+    byId('export-report').hidden = !round;
     byId('save-card').disabled = Boolean(pending);
     byId('card-status').textContent = cardMessage;
     if (!round) {
@@ -225,6 +310,22 @@ export function initVerify(hub) {
         const button = el('button', `${paragraph.label} · “${citation.quote}”`, 'citation');
         button.onclick = () => locate(citation);
         item.append(button);
+      }
+      if (issue.label === 'insufficient' || issue.label === 'contradicted') {
+        const tutorBtn = el('button', '◈ 为什么不成立？去辅助学习拆解', 'issue-tutor-btn');
+        tutorBtn.type = 'button';
+        tutorBtn.onclick = () => {
+          const submitted = state.paragraphs.filter(({ id }) => round.ids.has(id));
+          askTutor({
+            sourceModule: 'verify',
+            title: `争点拆解：${issue.claim.slice(0, 20)}`,
+            topic: issue.claim,
+            question: `依据核查把「${issue.claim}」判为「${labels[issue.label]}」。理由：${issue.reason}。请帮我拆解这个争点为什么不成立，并一步步引导我修正表述或补充证据。`,
+            material: submitted.map(p => `${p.label}\n${p.text}`).join('\n\n'),
+            context: submitted.map(p => p.text).join('\n\n'),
+          });
+        };
+        item.append(tutorBtn);
       }
       analysis.append(item);
     }
@@ -378,6 +479,68 @@ export function initVerify(hub) {
     openReviewCardsDialog();
   }
 
+  // ---- 导出 Markdown 核查报告 ----
+  function exportReport() {
+    const state = current();
+    const round = state.round;
+    if (!round) return;
+    const { issues, question, suggestedClaim } = round.response;
+    const included = state.paragraphs.filter(({ id }) => round.ids.has(id));
+    const lines = [
+      '# 依据核查报告', '',
+      `- **汇报句**：${round.claim}`,
+      `- **核查模式**：${byId('feedback-mode').textContent}`,
+      `- **导出时间**：${new Date().toLocaleString('zh-CN')}`,
+      `- **纳入依据**：${included.map(({ label }) => label).join('、') || '（无）'}`,
+      '', '## 分项判定', '',
+    ];
+    issues.forEach((issue, i) => {
+      lines.push(`### ${i + 1}. ${issue.claim}`, '', `**判定**：${labels[issue.label]}`, '', `**理由**：${issue.reason}`, '');
+      if (issue.citations.length) {
+        lines.push('**引文定位**：', '');
+        for (const c of issue.citations) {
+          const p = state.paragraphs.find(({ id }) => id === c.paragraphId);
+          lines.push(`> ${p?.label || c.paragraphId} · “${c.quote}”`, '');
+        }
+      }
+    });
+    if (question) lines.push('## 导师追问', '', question, '');
+    if (suggestedClaim) lines.push('## 建议改稿', '', suggestedClaim, '');
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = el('a');
+    a.href = url;
+    const d = new Date();
+    a.download = `依据核查报告-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.md`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    cardMessage = '已导出 Markdown 核查报告。';
+    byId('card-status').textContent = cardMessage;
+  }
+
+  // ---- 接收一手检索送来的待核查句与证据原文 ----
+  incomingApply = ({ claim, paragraphs, note }) => {
+    stopRequest();
+    stopPdfImport();
+    mode = 'live';
+    live.claim = claim || '';
+    live.material = '';
+    live.materialDirty = false;
+    live.paragraphs = Array.isArray(paragraphs) ? paragraphs : [];
+    live.selected = new Set(live.paragraphs.map(({ id }) => id));
+    live.round = null;
+    live.recall = null;
+    live.pdfName = '';
+    live.pdfMessage = note || '';
+    live.pasteMessage = '';
+    cardMessage = '';
+    syncInputs();
+    render();
+    hub.showView('verify');
+    document.querySelector('.verify-scroll').scrollTop = 0;
+    void refreshConfig();
+  };
+
   // ---- PDF 导入 ----
   function stopPdfImport() {
     if (!pdfLoad) return;
@@ -455,6 +618,8 @@ export function initVerify(hub) {
   };
   byId('initial').onclick = () => void analyze('initial', true);
   byId('submit').onclick = () => void analyze('review', true);
+  byId('smart-recall').onclick = smartRecall;
+  byId('export-report').onclick = exportReport;
   byId('save-card').onclick = saveCard;
   byId('open-cards').onclick = openCards;
   byId('claim').oninput = () => {

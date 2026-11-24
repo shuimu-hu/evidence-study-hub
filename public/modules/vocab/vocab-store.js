@@ -65,6 +65,12 @@ export function getState() {
   return state;
 }
 
+/** 全站档案导入后重新读取 localStorage */
+export function reloadState() {
+  state = loadState();
+  return state;
+}
+
 /* ---------------- 词库加载 ---------------- */
 
 function normalizeEntry(raw) {

@@ -8,7 +8,7 @@
   --border: #2a2e35;
   --text: #e8eaed;
   --muted: #9aa0a6;
-  --accent: #c8f57a;
+  --accent: var(--brand, #c8f57a);
   --accent-ink: #1a2405;
   --danger: #ff8a8a;
   --warn: #ffd479;
@@ -25,7 +25,7 @@ body.light .word-lookup-pop {
   --border: #d9dde3;
   --text: #1c1f24;
   --muted: #5f6368;
-  --accent: #64a00e;
+  --accent: var(--brand, #4d7c0f);
   --accent-ink: #ffffff;
   --danger: #c62828;
   --warn: #9a6b00;

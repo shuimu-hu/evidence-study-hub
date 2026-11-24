@@ -4,7 +4,7 @@ import fs from 'node:fs';
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const BASE = 'http://127.0.0.1:8790/';
-const OUT = process.cwd();
+const OUT = new URL('./artifacts/', import.meta.url).pathname.replace(/^\//, '');
 const R = { pass: [], fail: [], errors: [], http4xx: [] };
 const ok = (name, cond, extra) => (cond ? R.pass : R.fail).push(name + (extra ? ` ${JSON.stringify(extra)}` : ''));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -87,7 +87,7 @@ const examOn = await page.evaluate(() => ({
   barShown: getComputedStyle(document.querySelector('.qz-exambar')).display !== 'none',
   clock: document.querySelector('.qz-exam-clock').textContent,
   banksHidden: getComputedStyle(document.querySelector('.qz-banks')).display === 'none',
-  headHidden: getComputedStyle(document.querySelector('.qz-head-actions')).display === 'none',
+  headHidden: getComputedStyle(document.querySelector('.qz-toolbar .qz-hide-exam')).display === 'none',
   prog: document.querySelector('.qz-exambar .qz-chip.info')?.textContent
 }));
 ok('exam-active', examOn.cls.includes('qz-mode-exam') && examOn.barShown && /^\d+:\d{2}$/.test(examOn.clock) && examOn.banksHidden && examOn.headHidden, examOn);

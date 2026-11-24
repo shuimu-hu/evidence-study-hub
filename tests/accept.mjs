@@ -3,7 +3,7 @@ import fs from 'node:fs';
 
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const BASE = 'http://127.0.0.1:8790/';
-const OUT = process.env.SHOT_DIR || process.cwd();
+const OUT = process.env.SHOT_DIR || new URL('./artifacts/', import.meta.url).pathname.replace(/^\//, '');
 const R = { pass: [], fail: [], errors: [] };
 const ok = (name, cond, extra) => (cond ? R.pass : R.fail).push(name + (extra ? ` ${JSON.stringify(extra)}` : ''));
 
@@ -26,7 +26,7 @@ const enterQuiz = async page => {
   await page.waitForSelector('.qz-card', { timeout: 20000 });
 };
 const openPad = async page => {
-  await page.evaluate(() => document.querySelector('.qz-head-actions .qz-btn.pad').click());
+  await page.evaluate(() => document.querySelector('.qz-toolbar .qz-btn.pad').click());
   await page.waitForSelector('.qz-pad.open', { timeout: 5000 });
   await new Promise(r => setTimeout(r, 350));
 };
@@ -74,7 +74,7 @@ await sleep(600);
 let d = await store(page);
 let uid = Object.keys(d.items)[0];
 ok('desktop-draw-persist', d.items[uid].p[0].s.length === 1 && d.items[uid].p[0].s[0].pts.length >= 6, { pts: d.items[uid].p[0].s[0].pts.length });
-ok('desktop-badge', await page.evaluate(() => document.querySelector('.qz-head-actions .qz-btn.pad').textContent.includes('1页')));
+ok('desktop-badge', await page.evaluate(() => document.querySelector('.qz-toolbar .qz-btn.pad').textContent.includes('1页')));
 
 await clickTitle(page, '撤销上一笔');
 ok('undo', (await painted(page)) === 0);

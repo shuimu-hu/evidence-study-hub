@@ -105,6 +105,24 @@ export function saveSchedule() {
   emit('courses');
 }
 
+// 大学生示例课表（可编辑、可一键清空）
+const SAMPLE_COURSES = [
+  { name: '高等数学', teacher: '王建国', location: '一教 201', day: 1, start: 1, end: 2, color: '#5b8ff9' },
+  { name: '大学英语（考研）', teacher: '李慧', location: '外语楼 305', day: 2, start: 3, end: 4, color: '#5ad8c8' },
+  { name: '线性代数', teacher: '陈立', location: '一教 402', day: 3, start: 1, end: 2, color: '#c8f57a' },
+  { name: '科研方法与论文写作', teacher: '赵敏', location: '图书馆报告厅', day: 4, start: 5, end: 6, color: '#f6bd16' },
+];
+export function loadSampleSchedule() {
+  if (schedule.courses.length) return false;
+  schedule.courses = SAMPLE_COURSES.map((c, i) => ({ id: 'sample-' + Date.now() + '-' + i, ...c }));
+  saveSchedule();
+  return true;
+}
+export function clearSchedule() {
+  schedule.courses = [];
+  saveSchedule();
+}
+
 // ---- 复习卡（依据核查写入，辅助学习/刷题复用） ----
 let reviewCards = read('reviewCards', null);
 if (!Array.isArray(reviewCards)) {
@@ -138,3 +156,19 @@ let chats = read('chats', []);
 if (!Array.isArray(chats)) chats = [];
 export function getChats() { return chats; }
 export function saveChats() { write('chats', chats); }
+
+// ---- 全站档案恢复：就地更新缓存对象，保证各视图持有的引用不失效 ----
+export function restoreExternalData(data) {
+  if (data.schedule && Array.isArray(data.schedule.periods) && Array.isArray(data.schedule.courses)) {
+    schedule.periods = data.schedule.periods;
+    schedule.courses = data.schedule.courses;
+  }
+  if (Array.isArray(data.reviewCards)) reviewCards = data.reviewCards;
+  if (Array.isArray(data.chats)) {
+    chats.length = 0;
+    chats.push(...data.chats);
+  }
+  emit('courses');
+  emit('reviewCards');
+  emit('chats-restored');
+}

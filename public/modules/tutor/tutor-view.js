@@ -21,6 +21,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
   rootEl.classList.add('tutor-root');
   let currentScript = null;
   let llmBusy = false;
+  let pdfState = null; // { name, pages: [{page, text}], from, to, loading, message, controller }
 
   function render() {
     const st = store.getState();
@@ -84,9 +85,82 @@ export function mountTutorModule(rootEl, hooks = {}) {
       <h3>自由课题</h3>
       <input class="tutor-input" data-field="topic" placeholder="输入学习主题，如：傅里叶变换的直觉" />
       <textarea class="tutor-textarea" data-field="material" placeholder="粘贴你的材料/题目（可选）" rows="3"></textarea>
+      ${buildPdfImport()}
       <button class="tutor-btn-primary" data-action="start-free">开始引导学习</button>
       ${!hooks.getLlmConfig?.() ? '<p class="tutor-hint-text">💡 未检测到模型配置，将使用免 Key 互动剧本体验</p>' : ''}
     </div>`;
+  }
+
+  function selectedPdfPages() {
+    if (!pdfState?.pages?.length) return [];
+    return pdfState.pages.filter(p => p.page >= pdfState.from && p.page <= pdfState.to);
+  }
+
+  function buildPdfImport() {
+    const n = pdfState?.pages?.length || 0;
+    const sel = selectedPdfPages();
+    return `<div class="tutor-pdf-import">
+      <div class="tutor-pdf-row">
+        <label class="tutor-pdf-btn${pdfState?.loading ? ' busy' : ''}">📄 导入 PDF 课件<input type="file" accept=".pdf,application/pdf" data-field="pdf-file" hidden /></label>
+        ${n ? `<button class="tutor-pdf-clear" data-action="pdf-clear" title="移除课件">×</button>` : ''}
+      </div>
+      ${pdfState?.message ? `<p class="tutor-pdf-status">${escHtml(pdfState.message)}</p>` : ''}
+      ${n ? `<div class="tutor-pdf-range">
+        <span>学习页码</span>
+        <input type="number" class="tutor-input tutor-pdf-num" data-field="pdf-from" min="1" max="${n}" value="${pdfState.from}" aria-label="起始页" />
+        <span>–</span>
+        <input type="number" class="tutor-input tutor-pdf-num" data-field="pdf-to" min="1" max="${n}" value="${pdfState.to}" aria-label="结束页" />
+        <span class="tutor-pdf-total">/ 共 ${n} 页</span>
+      </div>
+      <div class="tutor-pdf-preview">
+        ${sel.slice(0, 3).map((p, i) => `<div class="tutor-para"><span class="tutor-para-tag">[P${i + 1}]</span> ${escHtml(p.text.replace(/\s+/g, ' ').slice(0, 110))}${p.text.length > 110 ? '…' : ''}</div>`).join('')}
+        <small class="tutor-hint-text">第 ${pdfState.from}–${pdfState.to} 页共 ${sel.length} 页，将按 [P1]…[P${sel.length}] 挂载为本次学习的参考依据</small>
+      </div>` : ''}
+    </div>`;
+  }
+
+  async function importCoursePdf(file) {
+    pdfState?.controller?.abort();
+    const controller = new AbortController();
+    pdfState = { name: file.name, pages: [], from: 1, to: 1, loading: true, message: '正在读取 PDF…', controller };
+    render();
+    try {
+      const { readPdf } = await import('../../src/views/pdf-import.js');
+      const { paragraphs, emptyPages } = await readPdf(file, {
+        signal: controller.signal,
+        onPage(number, total) {
+          if (pdfState?.controller !== controller) return;
+          pdfState.message = `正在读取第 ${number} / ${total} 页…`;
+          const s = rootEl.querySelector('.tutor-pdf-status');
+          if (s) s.textContent = pdfState.message;
+        },
+      });
+      if (pdfState?.controller !== controller) return;
+      const pageMap = new Map();
+      for (const p of paragraphs) {
+        const m = p.id.match(/^pdf-(\d+)-/);
+        const num = m ? +m[1] : 0;
+        pageMap.set(num, (pageMap.get(num) ? pageMap.get(num) + '\n' : '') + p.text);
+      }
+      const pages = [...pageMap.entries()].sort((a, b) => a[0] - b[0]).map(([page, text]) => ({ page, text }));
+      if (!pages.length) {
+        pdfState = { ...pdfState, loading: false, message: '未提取到文字层。扫描件可先识别文字，再粘贴到上方材料框。' };
+        render();
+        return;
+      }
+      pdfState = {
+        name: file.name, pages, from: 1, to: Math.min(pages.length, 10), loading: false, controller,
+        message: `已载入 ${file.name} · ${pages.length} 页${emptyPages ? `（${emptyPages} 页无文字）` : ''}`,
+      };
+      render();
+    } catch (e) {
+      if (pdfState?.controller !== controller) return;
+      pdfState = {
+        name: file.name, pages: [], from: 1, to: 1, loading: false, controller,
+        message: e.name === 'PasswordException' ? '此 PDF 需要密码，请解锁后重试。' : 'PDF 读取失败，可改用粘贴材料。',
+      };
+      render();
+    }
   }
 
   function buildSessionList(st) {
@@ -190,10 +264,11 @@ export function mountTutorModule(rootEl, hooks = {}) {
   function buildMessage(m) {
     const isTutor = m.role === 'tutor';
     const badge = m.badge || MOVE_LABELS[m.move] || '';
-    return `<div class="tutor-msg ${isTutor ? 'tutor-msg-tutor' : 'tutor-msg-user'}">
-      ${isTutor && badge ? `<div class="tutor-move-badge tutor-move-${m.move || 'probe'}">${badge}</div>` : ''}
+    const moveKey = MOVE_LABELS[m.move] ? m.move : 'probe';
+    return `<div class="tutor-msg ${isTutor ? `tutor-msg-tutor tutor-msg-${moveKey}` : 'tutor-msg-user'}">
+      ${isTutor && badge ? `<div class="tutor-move-badge tutor-move-${moveKey}">${escHtml(badge)}</div>` : ''}
       <div class="tutor-msg-body">${isTutor ? renderRichText(m.text) : escHtml(m.text)}</div>
-      ${m.citationRefs?.length ? `<div class="tutor-citations">${m.citationRefs.map(r => `<span class="tutor-cite-tag">[${r}]</span>`).join('')}</div>` : ''}
+      ${m.citationRefs?.length ? `<div class="tutor-citations">${m.citationRefs.map(r => `<span class="tutor-cite-tag">[${escHtml(r)}]</span>`).join('')}</div>` : ''}
     </div>`;
   }
 
@@ -207,6 +282,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
         <strong>${escHtml(rc.title)}</strong>
         <p>${renderRichText(rc.front)}</p>
       </div>
+      <button class="tutor-btn-primary tutor-done-drill" data-action="drill-quiz">→ 去刷题检验掌握</button>
     </div>`;
   }
 
@@ -216,12 +292,14 @@ export function mountTutorModule(rootEl, hooks = {}) {
       <button class="tutor-action-btn" data-action="analogy">🔄 换个类比讲</button>
       <button class="tutor-action-btn" data-action="rephrase">🗣️ 用我的话复述</button>
       <button class="tutor-action-btn" data-action="review-card">📇 生成复习卡</button>
+      <button class="tutor-action-btn tutor-action-drill" data-action="drill-quiz">→ 去刷题检验掌握</button>
     </div>`;
   }
 
   function buildDoneActions(sess, script) {
     return `<div class="tutor-quick-actions">
       <button class="tutor-btn-primary" data-action="save-card">💾 保存复习卡</button>
+      <button class="tutor-action-btn tutor-action-drill" data-action="drill-quiz">→ 去刷题检验掌握</button>
       <button class="tutor-action-btn" data-action="restart">🔄 重新学习</button>
     </div>`;
   }
@@ -269,6 +347,29 @@ export function mountTutorModule(rootEl, hooks = {}) {
 
     const startFreeBtn = rootEl.querySelector('[data-action="start-free"]');
     if (startFreeBtn) startFreeBtn.onclick = () => startFreeTopic();
+
+    const pdfFileEl = rootEl.querySelector('[data-field="pdf-file"]');
+    if (pdfFileEl) pdfFileEl.onchange = (e) => {
+      const [file] = e.target.files;
+      e.target.value = '';
+      if (file) void importCoursePdf(file);
+    };
+    const pdfClearBtn = rootEl.querySelector('[data-action="pdf-clear"]');
+    if (pdfClearBtn) pdfClearBtn.onclick = () => { pdfState?.controller?.abort(); pdfState = null; render(); };
+    for (const field of ['pdf-from', 'pdf-to']) {
+      const numEl = rootEl.querySelector(`[data-field="${field}"]`);
+      if (numEl) numEl.onchange = () => {
+        if (!pdfState?.pages?.length) return;
+        const n = pdfState.pages.length;
+        const v = Math.max(1, Math.min(n, +numEl.value || 1));
+        if (field === 'pdf-from') pdfState.from = Math.min(v, pdfState.to);
+        else pdfState.to = Math.max(v, pdfState.from);
+        render();
+      };
+    }
+    rootEl.querySelectorAll('[data-action="drill-quiz"]').forEach(btn => {
+      btn.onclick = () => { if (sess) hooks.onDrillQuiz?.(sess.topic || sess.title || '', sess.courseName || ''); };
+    });
 
     const contextEl = rootEl.querySelector('[data-field="context"]');
     if (contextEl && sess) {
@@ -321,14 +422,19 @@ export function mountTutorModule(rootEl, hooks = {}) {
     const topicEl = rootEl.querySelector('[data-field="topic"]');
     const materialEl = rootEl.querySelector('[data-field="material"]');
     const topic = topicEl?.value?.trim() || '自由课题';
-    const material = materialEl?.value?.trim() || '';
+    const selPages = selectedPdfPages();
+    const material = [
+      materialEl?.value?.trim() || '',
+      selPages.length ? `（PDF 课件《${pdfState.name}》第 ${pdfState.from}–${pdfState.to} 页已挂载为参考依据 [P1]…[P${selPages.length}]，请基于课件内容引导我）` : '',
+    ].filter(Boolean).join('\n\n');
+    const context = selPages.map(p => p.text).join('\n\n');
     const llmConfig = hooks.getLlmConfig?.();
     if (!llmConfig) {
       store.setMode('demo');
       render();
       return;
     }
-    const sess = store.createSession({ title: topic, topic, material, courseName: '' });
+    const sess = store.createSession({ title: topic, topic, material, context, courseName: '' });
     store.setGoals(sess.id, [
       { id: 'fg1', label: '理解核心概念' },
       { id: 'fg2', label: '能用自己的话解释' },

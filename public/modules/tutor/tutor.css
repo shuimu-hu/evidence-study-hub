@@ -6,8 +6,8 @@
   --border: #2a2d33;
   --text: #e8eaed;
   --text2: #9aa0a8;
-  --accent: #c8f57a;
-  --accent-dim: rgba(200, 245, 122, 0.12);
+  --accent: var(--brand, #c8f57a);
+  --accent-dim: var(--brand-soft, rgba(200, 245, 122, 0.12));
   --danger: #ff6b6b;
   --success: #69db7c;
   --radius: 10px;
@@ -26,8 +26,8 @@ body.light .tutor-root,
   --border: #e0e2e6;
   --text: #1a1c1e;
   --text2: #5f6368;
-  --accent: #4a9e2f;
-  --accent-dim: rgba(74, 158, 47, 0.08);
+  --accent: var(--brand, #4d7c0f);
+  --accent-dim: var(--brand-soft, rgba(101, 148, 32, 0.12));
   --danger: #d32f2f;
   --success: #2e7d32;
 }
@@ -301,3 +301,41 @@ body.light .tutor-root .tutor-move-summarize { background: #e2e3e5; color: #383d
   .tutor-root .tutor-back-btn { display: block !important; }
   .tutor-root .tutor-msg { max-width: 95%; }
 }
+/* ---- PDF 课件导入 ---- */
+.tutor-root .tutor-pdf-import { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px dashed var(--border); border-radius: var(--radius-sm); background: var(--surface2); }
+.tutor-root .tutor-pdf-row { display: flex; align-items: center; gap: 6px; }
+.tutor-root .tutor-pdf-btn {
+  flex: 1; text-align: center; cursor: pointer;
+  padding: 6px 10px; border-radius: var(--radius-sm);
+  border: 1px solid var(--accent-line, var(--border)); background: var(--accent-dim);
+  color: var(--accent); font-size: 0.75rem; font-weight: 600;
+  transition: filter .15s ease;
+}
+.tutor-root .tutor-pdf-btn:hover { filter: brightness(1.15); }
+.tutor-root .tutor-pdf-btn.busy { opacity: .6; pointer-events: none; }
+.tutor-root .tutor-pdf-clear { cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--text2); border-radius: var(--radius-sm); width: 24px; height: 24px; font-size: 0.8rem; }
+.tutor-root .tutor-pdf-status { font-size: 0.7rem; color: var(--text2); line-height: 1.5; overflow-wrap: anywhere; }
+.tutor-root .tutor-pdf-range { display: flex; align-items: center; gap: 5px; font-size: 0.72rem; color: var(--text2); }
+.tutor-root .tutor-pdf-num { width: 52px; padding: 3px 6px; font-size: 0.72rem; }
+.tutor-root .tutor-pdf-total { color: var(--text3, var(--text2)); }
+.tutor-root .tutor-pdf-preview { display: flex; flex-direction: column; gap: 4px; }
+
+/* ---- 教学卡片结构块：左色条 + 浅底 ---- */
+.tutor-root .tutor-msg-tutor.tutor-msg-hint .tutor-msg-body {
+  border-left: 3px solid #b197fc; background: rgba(177, 151, 252, .07);
+  border-radius: 4px var(--radius) var(--radius) 4px;
+}
+.tutor-root .tutor-msg-tutor.tutor-msg-summarize .tutor-msg-body {
+  border-left: 3px solid var(--accent); background: var(--accent-dim);
+  border-radius: 4px var(--radius) var(--radius) 4px;
+}
+.tutor-root .tutor-msg-tutor.tutor-msg-confirm .tutor-msg-body {
+  border-left: 3px solid #69db7c; background: rgba(105, 219, 124, .07);
+  border-radius: 4px var(--radius) var(--radius) 4px;
+}
+body.light .tutor-root .tutor-msg-tutor.tutor-msg-hint .tutor-msg-body { background: rgba(108, 52, 131, .06); }
+body.light .tutor-root .tutor-msg-tutor.tutor-msg-confirm .tutor-msg-body { background: rgba(21, 87, 36, .06); }
+
+/* ---- 去刷题检验 ---- */
+.tutor-root .tutor-action-drill { border-color: var(--accent-line, var(--accent)); color: var(--accent); font-weight: 600; }
+.tutor-root .tutor-done-drill { margin-top: 12px; width: 100%; }

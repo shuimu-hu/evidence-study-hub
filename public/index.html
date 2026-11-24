@@ -7,6 +7,7 @@
 <title>循证学习工作台</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23c8f57a'/%3E%3Cstop offset='1' stop-color='%235ad8c8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='%230b0c0e'/%3E%3Cpath d='M32 10l6 16 16 6-16 6-6 16-6-16-16-6 16-6z' fill='url(%23g)'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/styles/base.css">
+<link rel="stylesheet" href="/styles/home.css">
 <link rel="stylesheet" href="/styles/search.css">
 <link rel="stylesheet" href="/styles/verify.css">
 <link rel="stylesheet" href="/styles/schedule.css">
@@ -31,16 +32,16 @@
     </div>
 
     <nav class="primary-nav" aria-label="主要功能">
-      <button class="nav-item new-chat" id="newChatBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span>新检索对话</span></button>
-      <button class="nav-item" data-view="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M8.5 11h5M11 8.5v5"/></svg><span>一手检索</span><span class="nav-meta">免 Key</span></button>
-      <button class="nav-item" data-view="verify"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5c0 4.5 3 8.2 7.5 10 4.5-1.8 7.5-5.5 7.5-10V6Z"/><path d="m9 11.5 2.2 2.2L15.5 9"/></svg><span>依据核查</span><span class="nav-meta">免 Key</span></button>
-      <button class="nav-item" data-view="learn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5c-3.5-.5-6.5 0-8.5 1.5Z"/><path d="M12 6.5v13"/></svg><span>辅助学习</span><span class="nav-meta">免 Key</span></button>
-      <button class="nav-item" data-view="practice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11.5 11.2 14 15.5 9.5"/><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8 3.5V2M16 3.5V2"/></svg><span>循证刷题</span><span class="nav-meta">免 Key</span></button>
-      <button class="nav-item" data-view="vocab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/><path d="m9.5 12 2.5-6 2.5 6M10.3 10h3.4"/></svg><span>英语词卡</span><span class="nav-meta">免 Key</span></button>
+      <button class="nav-item" data-view="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M9.5 20v-5.5h5V20"/></svg><span>今日总览</span></button>
+      <button class="nav-item" data-view="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M8.5 11h5M11 8.5v5"/></svg><span>一手检索</span></button>
+      <button class="nav-item" data-view="verify"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5c0 4.5 3 8.2 7.5 10 4.5-1.8 7.5-5.5 7.5-10V6Z"/><path d="m9 11.5 2.2 2.2L15.5 9"/></svg><span>依据核查</span></button>
+      <button class="nav-item" data-view="learn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5c-3.5-.5-6.5 0-8.5 1.5Z"/><path d="M12 6.5v13"/></svg><span>辅助学习</span></button>
+      <button class="nav-item" data-view="practice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11.5 11.2 14 15.5 9.5"/><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8 3.5V2M16 3.5V2"/></svg><span>循证刷题</span></button>
+      <button class="nav-item" data-view="vocab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/><path d="m9.5 12 2.5-6 2.5 6M10.3 10h3.4"/></svg><span>英语词卡</span></button>
       <button class="nav-item" data-view="schedule"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5V5.5M16 2.5V5.5M8 13h3M8 17h5"/></svg><span>本周课表</span></button>
     </nav>
 
-    <div class="recent-header"><span>最近检索对话</span><span class="recent-count" id="recentCount">0</span></div>
+    <div class="recent-header"><span>最近检索对话</span><span class="recent-count" id="recentCount">0</span><button class="icon-btn new-chat-mini" id="newChatBtn" title="新检索对话" aria-label="新检索对话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button></div>
     <div class="recent-list" id="recentList"></div>
     <div class="sidebar-footer">
       <span class="status-dot" aria-hidden="true"></span>
@@ -66,8 +67,13 @@
     </header>
 
     <div class="views" id="views">
+      <!-- 首页：今日学习总览 -->
+      <section class="view view-home" id="view-home" aria-label="今日学习总览">
+        <div class="home-scroll"><div class="home-wrap" id="homeWrap"></div></div>
+      </section>
+
       <!-- 模块 1：一手检索 -->
-      <section class="view view-search welcome-mode" id="view-search" aria-label="一手检索">
+      <section class="view view-search welcome-mode" id="view-search" hidden aria-label="一手检索">
         <div class="chat-area" id="chatArea">
           <section class="welcome" id="welcome">
             <div class="hero-orb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="m8.5 11 1.8 1.8 3.2-3.6"/></svg></div>
@@ -117,7 +123,7 @@
             <div class="verify-head">
               <div>
                 <span class="tt-eyebrow">EVIDENCE CHECK</span>
-                <h2 class="verify-title">依据核查 · 汇报句工作台</h2>
+                <h2 class="verify-title">论文 / 报告 / 汇报句 依据核查</h2>
                 <p class="verify-sub" id="mode-description">从虚构研究开始，练习用原文复核汇报句。</p>
               </div>
               <div class="verify-head-actions">
@@ -140,7 +146,7 @@
                     <button id="run-model-case" class="v-btn secondary" aria-describedby="model-case-note">用案例试跑模型</button>
                     <p id="model-case-note" class="note">使用虚构研究，向当前配置的模型发送汇报句和第 2 页结果。</p>
                   </div>
-                  <label class="field-label" for="claim">编辑你准备在组会上说的话</label>
+                  <label class="field-label" for="claim">编辑你的论文 / 报告 / 汇报句</label>
                   <textarea id="claim" rows="2" maxlength="1000"></textarea>
                   <button id="initial" class="v-btn primary">开始初判</button>
                 </section>
@@ -158,6 +164,8 @@
                     <p id="paste-status" class="note" role="status"></p>
                   </div>
                   <p id="source-help" class="note"></p>
+                  <button id="smart-recall" class="v-btn secondary" hidden>🎯 按汇报句智能召回相关段落</button>
+                  <p id="recall-status" class="note" role="status"></p>
                   <button id="submit" class="v-btn primary" hidden>提交证据</button>
                   <fieldset id="source-list" aria-label="选择原文段落"></fieldset>
                 </section>
@@ -167,6 +175,7 @@
                   <div id="feedback-mode" class="mode-label">示例演练 · 预设反馈</div>
                   <h2 id="feedback-title">初次判断</h2>
                   <p id="round-sources" class="note"></p>
+                  <button id="export-report" class="v-btn secondary" hidden>⬇ 导出 Markdown 报告</button>
                 </div>
                 <div class="feedback-body">
                   <div id="action-status" class="action-status" role="status" hidden></div>
@@ -192,7 +201,15 @@
         <div class="tt-header">
           <div class="tt-header-left"><span class="tt-summary" id="ttSummary"></span></div>
           <div class="tt-heading"><span class="tt-eyebrow">WEEKLY TIMETABLE</span><h2 class="tt-title">本周课表</h2><p class="tt-subtitle" id="ttDate"></p></div>
-          <div class="tt-header-actions"><button class="tt-btn" id="ttSettingsBtn">作息时间</button><button class="tt-btn primary" id="ttAddBtn">添加课程</button></div>
+          <div class="tt-header-actions"><button class="tt-btn" id="ttClearBtn" style="display:none">清空课表</button><button class="tt-btn" id="ttSettingsBtn">作息时间</button><button class="tt-btn primary" id="ttAddBtn">添加课程</button></div>
+        </div>
+        <div class="tt-empty" id="ttEmpty" hidden>
+          <div class="tt-empty-card">
+            <span class="tt-empty-spark" aria-hidden="true">✦</span>
+            <h3>课表还是空的</h3>
+            <p>先载入一份大学生示例课表（高数 · 英语 · 线代 · 科研方法），再改成你自己的课程；也可以直接点格子添加。</p>
+            <button class="tt-btn primary tt-empty-btn" id="ttSampleBtn">✨ 一键填入示例课表</button>
+          </div>
         </div>
         <div class="tt-scroll"><div class="tt-grid" id="ttGrid"></div></div>
       </section>
@@ -218,6 +235,14 @@
       <div class="f-row"><label for="fDay">星期</label><select id="fDay"></select></div>
       <div class="f-2col"><div class="f-row"><label for="fStart">开始节次</label><select id="fStart"></select></div><div class="f-row"><label for="fEnd">结束节次</label><select id="fEnd"></select></div></div>
       <div class="f-row"><label>颜色</label><div class="swatches" id="fColors"></div></div>
+      <div class="course-linkage" id="fLinkage" hidden>
+        <div class="cl-head"><span>课程学习联动</span><span class="cl-count" id="fLinkCount">本课复习卡 0 张</span></div>
+        <div class="cl-actions">
+          <button class="m-btn" id="fLinkQuiz" type="button">去刷本课题目</button>
+          <button class="m-btn" id="fLinkTutor" type="button">去辅助学习本课</button>
+          <button class="m-btn" id="fLinkCards" type="button">查看本课复习卡</button>
+        </div>
+      </div>
       <div class="m-actions"><button class="m-btn danger" id="fDelete" style="display:none">删除</button><button class="m-btn" id="fCancel">取消</button><button class="m-btn primary" id="fSave">保存课程</button></div>
     </div>
   </div>
@@ -245,6 +270,16 @@
       <div class="f-row"><label for="llmThink">思考等级</label><select id="llmThink"><option value="auto">自动（接口默认）</option><option value="off">关闭</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></div>
       <div class="f-row"><label for="llmTavily">Tavily API Key（可选 · 搜索增强）</label><input id="llmTavily" type="password" placeholder="tvly-…（留空走免费通道；tavily.com 免费 1000 次/月）" maxlength="200" autocomplete="off"></div>
       <div class="m-actions"><button class="m-btn reset" id="llmClear">删除该模型</button><button class="m-btn" id="llmCancel">取消</button><button class="m-btn primary" id="llmSave">保存</button></div>
+      <div class="backup-block">
+        <div class="bk-head"><span>全站学习档案备份</span><span class="bk-safe">不含 API Key</span></div>
+        <p class="bk-hint">一键导出课表、复习卡、检索对话、刷题记录与草稿纸、词卡进度、辅助学习会话为一个 JSON 文件；换浏览器或换电脑后导入即可完整恢复。模型密钥与 Tavily Key 不会被导出。</p>
+        <div class="bk-actions">
+          <button class="m-btn primary" id="backupExport" type="button">导出学习档案</button>
+          <button class="m-btn" id="backupImport" type="button">导入学习档案</button>
+          <input type="file" id="backupFile" accept=".json,application/json" hidden>
+        </div>
+        <p class="bk-status" id="backupStatus" role="status"></p>
+      </div>
     </div>
   </div>
 

@@ -4,6 +4,8 @@ import * as store from '../store.js';
 import { mountTutorModule } from '../../modules/tutor/tutor-view.js';
 import { mountVocabModule } from '../../modules/vocab/vocab-view.js';
 import { installWordLookup } from '../../modules/vocab/word-lookup.js';
+import { reloadState as reloadVocabState } from '../../modules/vocab/vocab-store.js';
+import { reloadState as reloadTutorState } from '../../modules/tutor/tutor-store.js';
 
 let hubRef = null;
 let tutorHandle = null;
@@ -77,6 +79,9 @@ function ensureLearn() {
         });
       } catch { /* 存储不可用时不阻断对话 */ }
     },
+    onDrillQuiz(topic, courseName) {
+      void drillCourseInQuiz(courseName || topic);
+    },
   });
 }
 
@@ -130,7 +135,7 @@ function ensureVocab() {
 }
 
 // ---- 联动③：统一复习卡弹窗（核查争点卡 + 多源问答卡） ----
-const MODULE_LABELS = { verify: '依据核查', quiz: '循证刷题', vocab: '英语词卡', tutor: '辅助学习' };
+const MODULE_LABELS = { search: '一手检索', verify: '依据核查', quiz: '循证刷题', vocab: '英语词卡', tutor: '辅助学习' };
 const CARD_DELIMS = [
   { left: '\\[', right: '\\]', display: true },
   { left: '$$', right: '$$', display: true },
@@ -181,11 +186,26 @@ function renderQaCard(card) {
   return details;
 }
 
-function renderCardList() {
+function renderCardList(courseFilter) {
   const list = byId('card-list');
   list.replaceChildren();
-  const cards = store.getReviewCards();
-  if (!cards.length) {
+  let cards = store.getReviewCards();
+  if (courseFilter) {
+    const key = String(courseFilter).toLowerCase();
+    cards = cards.filter(c => [c.courseName, c.source, c.title, c.front].some(v => typeof v === 'string' && v.toLowerCase().includes(key)));
+    const note = el('div', undefined, 'qa-tags');
+    note.append(el('span', `仅显示与「${courseFilter}」相关的 ${cards.length} 张`, 'qa-tag'));
+    const all = el('button', '显示全部复习卡', 'rc-del');
+    all.type = 'button';
+    all.style.color = 'var(--text-secondary)';
+    all.addEventListener('click', () => renderCardList());
+    note.append(all);
+    list.append(note);
+    if (!cards.length) {
+      list.append(el('p', '这门课还没有复习卡。去刷题或辅助学习里保存一张试试。', 'empty'));
+      return;
+    }
+  } else if (!cards.length) {
     list.append(el('p', '还没有复习卡。在依据核查、循证刷题、英语词卡或辅助学习里保存一张试试。', 'empty'));
     return;
   }
@@ -195,10 +215,43 @@ function renderCardList() {
   typesetCards(list);
 }
 
-export function openReviewCardsDialog() {
-  renderCardList();
+export function openReviewCardsDialog(filter) {
+  renderCardList(filter && typeof filter.course === 'string' ? filter.course : undefined);
   const dialog = byId('cards-dialog');
   if (!dialog.open) dialog.showModal();
+}
+
+// ---- 首页 / 课表 → 刷题联动 ----
+export async function gotoQuizMistakes() {
+  hubRef.showView('practice');
+  await ensurePractice();
+  quizApi?.drillMistakes();
+}
+
+export async function drillCourseInQuiz(courseName) {
+  hubRef.showView('practice');
+  await ensurePractice();
+  quizApi?.drillCourse(courseName);
+}
+
+// ---- 全站档案导入后：刷新所有模块的内存态 ----
+export async function reloadAfterRestore() {
+  if (quizApi) {
+    try { quizApi.destroy(); } catch { /* 卸载异常不阻断恢复 */ }
+    quizApi = null;
+    quizMountPromise = null;
+  }
+  if (vocabHandle) {
+    try { vocabHandle.destroy(); } catch { /* 同上 */ }
+    vocabHandle = null;
+  }
+  reloadVocabState();
+  reloadTutorState();
+  tutorHandle?.refresh();
+  syncTopCardCount();
+  const view = hubRef?.currentView();
+  if (view === 'practice') await ensurePractice();
+  else if (view === 'vocab') ensureVocab();
 }
 
 function syncTopCardCount() {

@@ -4,7 +4,8 @@ import * as store from './store.js';
 import { initSearch } from './views/search.js';
 import { initVerify } from './views/verify.js';
 import { initSchedule } from './views/schedule.js';
-import { initModules, openReviewCardsDialog } from './views/modules.js';
+import { initHome, rememberView } from './views/home.js';
+import { initModules, openReviewCardsDialog, reloadAfterRestore } from './views/modules.js';
 
 // 拖拽选择时 click 会落在按下/松开的共同祖先上，仅凭 click 目标判断「点外面」会误关面板
 let mouseDownTarget = null;
@@ -28,7 +29,7 @@ if (mobileQuery.matches) document.body.classList.add('sidebar-collapsed');
 mobileQuery.addEventListener('change', e => document.body.classList.toggle('sidebar-collapsed', e.matches));
 
 // ---- 视图路由 ----
-const VIEW_TITLES = { search: '一手检索', verify: '依据核查', learn: '辅助学习', practice: '循证刷题', vocab: '英语词卡', schedule: '本周课表' };
+const VIEW_TITLES = { home: '今日总览', search: '一手检索', verify: '依据核查', learn: '辅助学习', practice: '循证刷题', vocab: '英语词卡', schedule: '本周课表' };
 const views = {};
 let activeView = null;
 
@@ -45,6 +46,7 @@ export function showView(name) {
     btn.classList.toggle('active', btn.dataset.view === name);
   });
   byId('viewTitle').textContent = VIEW_TITLES[name];
+  rememberView(name);
   const next = views[name];
   if (next?.onShow) next.onShow();
   if (mobileQuery.matches) document.body.classList.add('sidebar-collapsed');
@@ -151,6 +153,57 @@ byId('llmClear').addEventListener('click', () => {
 store.subscribe('profiles', syncLlmStatus);
 syncLlmStatus();
 
+// ---- 全站学习档案备份（严格不含 llmProfiles / tavilyKey 等任何密钥） ----
+const BACKUP_KEYS = ['schedule', 'reviewCards', 'chats', 'evidenceQuiz.v1', 'evidenceQuiz.scratchpad.v1', 'vocabModule.v1', 'tutor-module-state'];
+const backupStatus = byId('backupStatus');
+function setBackupStatus(msg, isErr) {
+  backupStatus.textContent = msg;
+  backupStatus.classList.toggle('err', !!isErr);
+}
+byId('backupExport').addEventListener('click', () => {
+  const data = {};
+  for (const key of BACKUP_KEYS) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw != null) data[key] = JSON.parse(raw);
+    } catch { /* 损坏的单项跳过，不影响其余备份 */ }
+  }
+  const payload = { app: 'evidence-study-hub', kind: 'full-backup', version: 1, exportedAt: new Date().toISOString(), data };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = el('a');
+  a.href = url;
+  const d = new Date();
+  a.download = `学习档案备份-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  setBackupStatus(`已导出 ${Object.keys(data).length} 项学习数据（不含任何 API Key）。`);
+});
+byId('backupImport').addEventListener('click', () => byId('backupFile').click());
+byId('backupFile').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const payload = JSON.parse(await file.text());
+    if (!payload || payload.app !== 'evidence-study-hub' || payload.kind !== 'full-backup' || payload.version !== 1 || !payload.data || typeof payload.data !== 'object') {
+      setBackupStatus('不是本工作台导出的学习档案文件（app / kind / version 不匹配）。', true);
+      return;
+    }
+    if (!confirm('导入将覆盖本机当前的课表、复习卡、检索对话与全部学习进度，确定继续？')) return;
+    for (const key of BACKUP_KEYS) {
+      if (payload.data[key] !== undefined) localStorage.setItem(key, JSON.stringify(payload.data[key]));
+    }
+    store.restoreExternalData(payload.data);
+    await reloadAfterRestore();
+    views[activeView]?.onShow?.();
+    const when = payload.exportedAt ? new Date(payload.exportedAt).toLocaleString('zh-CN') : '未知时间';
+    setBackupStatus(`已恢复学习档案（导出于 ${when}），所有模块已刷新。`);
+  } catch (err) {
+    setBackupStatus('导入失败：' + (err.message || '文件无法解析'), true);
+  }
+});
+
 // ---- 右键快捷菜单 ----
 const ctxMenu = byId('ctxMenu');
 export function closeCtx() { ctxMenu.classList.remove('open'); }
@@ -192,6 +245,7 @@ export const ICONS = {
 
 // ---- 初始化各视图 ----
 const hub = { showView, currentView, closeSidebarOnMobile, openLlmModal, closeModals, openCtx, closeCtx, downInside, ICONS };
+views.home = initHome(hub);
 views.search = initSearch(hub);
 views.verify = initVerify(hub);
 views.schedule = initSchedule(hub);
@@ -199,8 +253,8 @@ const moduleViews = initModules(hub);
 views.learn = moduleViews.learn;
 views.practice = moduleViews.practice;
 views.vocab = moduleViews.vocab;
-byId('cardsBtn').addEventListener('click', openReviewCardsDialog);
-showView('search');
+byId('cardsBtn').addEventListener('click', () => openReviewCardsDialog());
+showView('home');
 
 document.addEventListener('contextmenu', (e) => {
   e.preventDefault();

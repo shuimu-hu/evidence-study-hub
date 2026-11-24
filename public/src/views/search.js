@@ -2,6 +2,7 @@
 import { byId, el, safeLink } from '../dom.js';
 import { streamPost } from '../api.js';
 import * as store from '../store.js';
+import { sendToVerify } from './verify.js';
 
 const EXAMPLES = [
   {
@@ -83,6 +84,110 @@ function stepText(e) {
   return { status: 'info', text: JSON.stringify(e) };
 }
 
+// ---- 5 阶段进度指示 ----
+const STAGES = ['路由分析', '多源检索', '读取原文', '证据核对', '输出判定'];
+function stageFor(e) {
+  if (e.type === 'phase') {
+    if (e.phase === 'route') return 0;
+    if (e.phase === 'selected' || e.phase === 'round2') return 1;
+    if (e.phase === 'verdict') return 4;
+    return null;
+  }
+  if (e.type === 'llm') {
+    if (e.phase === 'tool_call') return 1;
+    if (e.phase === 'tool_done') return 3;
+    return null;
+  }
+  if (e.step === 'fetch' || e.step === 'fetch-round2' || e.step === 'oa-fallback') return 2;
+  if (e.step === 'crossref') return 3;
+  if (['search', 'search-round2', 'academic', 'rank', 'direct', 'round2'].includes(e.step)) return 1;
+  return null;
+}
+function buildStageBar() {
+  const bar = el('div', undefined, 'wl-stages');
+  bar.setAttribute('aria-label', '检索进度');
+  const nodes = STAGES.map((name, i) => {
+    const s = el('div', undefined, 'wl-stage');
+    s.append(el('i', undefined, 'wl-stage-dot'), el('span', name, 'wl-stage-name'));
+    if (i < STAGES.length - 1) s.appendChild(el('u', undefined, 'wl-stage-line'));
+    bar.appendChild(s);
+    return s;
+  });
+  return {
+    el: bar,
+    set(active, allDone) {
+      nodes.forEach((s, i) => {
+        s.classList.toggle('done', allDone || i < active);
+        s.classList.toggle('active', !allDone && i === active);
+      });
+    },
+  };
+}
+
+// ---- 学术引用拼装（GB/T 7714 / BibTeX / Markdown 脚注） ----
+function citeDate() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function hostOf(u) {
+  try { return new URL(u).host; } catch { return ''; }
+}
+function yearOf(date) {
+  const m = String(date || '').match(/(19|20)\d{2}/);
+  return m ? m[0] : '';
+}
+function buildCitations(e) {
+  const title = e.title || hostOf(e.url) || '未知来源';
+  const author = e.author_or_issuer || '';
+  const year = yearOf(e.date);
+  const url = e.url || '';
+  const today = citeDate();
+  const gbt = `${author ? author.replace(/\.+$/, '') + '. ' : ''}${title}[EB/OL]. ${e.date ? `(${e.date})` : ''}[${today}]. ${url}.${e.doi ? ` DOI: ${e.doi}.` : ''}`;
+  const key = ((author.split(/[\s,，]+/)[0] || title.split(/\s+/)[0] || 'source').toLowerCase().replace(/[^a-z0-9]+/g, '') || 'source') + (year || 'nd');
+  const bibFields = [
+    `  title = {${title}}`,
+    author && `  author = {${author}}`,
+    year && `  year = {${year}}`,
+    url && `  url = {${url}}`,
+    e.doi && `  doi = {${e.doi}}`,
+    `  note = {${[e.locator, `访问日期 ${today}`].filter(Boolean).join(' · ')}}`,
+  ].filter(Boolean);
+  const bibtex = `@misc{${key},\n${bibFields.join(',\n')}\n}`;
+  const md = `[^${key}]: ${title}${author ? ' — ' + author : ''}${e.date ? '（' + e.date + '）' : ''}. ${url}${e.locator ? ' · ' + e.locator : ''}`;
+  return { 'GB/T 7714': gbt, BibTeX: bibtex, 'MD 脚注': md };
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = el('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;opacity:0;left:-999px';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
+    return ok;
+  }
+}
+
+let toastTimer = null;
+function searchToast(msg, kind = 'ok') {
+  let t = document.querySelector('.search-toast');
+  if (!t) {
+    t = el('div', undefined, 'search-toast');
+    t.setAttribute('role', 'status');
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  t.className = 'search-toast show ' + kind;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
 export function initSearch(hub) {
   const view = byId('view-search');
   const chatArea = byId('chatArea'), welcome = byId('welcome'), messagesEl = byId('messages');
@@ -154,12 +259,14 @@ export function initSearch(hub) {
 
   function renderMessages(chat) {
     messagesEl.replaceChildren();
+    let lastUserText = '';
     chat.messages.forEach(m => {
+      if (m.role === 'user' && m.text) lastUserText = m.text;
       if (m.kind === 'evidence' && m.report) {
         const msg = el('div', undefined, 'msg assistant');
         const bubble = el('div', undefined, 'bubble evidence-wrap');
         if (m.steps?.length) bubble.appendChild(renderWorkLogStatic(m.steps));
-        renderEvidence(bubble, m.report);
+        renderEvidence(bubble, m.report, lastUserText);
         msg.appendChild(bubble);
         messagesEl.appendChild(msg);
       } else if (m.kind === 'llm') {
@@ -169,7 +276,7 @@ export function initSearch(hub) {
         const ans = el('div', m.text || '');
         ans.style.whiteSpace = 'pre-wrap';
         bubble.appendChild(ans);
-        (m.toolResults || []).forEach(tr => renderEvidence(bubble, tr));
+        (m.toolResults || []).forEach(tr => renderEvidence(bubble, tr, lastUserText));
       } else {
         addBubble(m.role, m.text);
       }
@@ -240,6 +347,19 @@ export function initSearch(hub) {
     syncMode();
     syncModelUI();
   });
+  store.subscribe('chats-restored', () => {
+    if (currentId && chats.some(c => c.id === currentId)) {
+      showChatMode();
+      renderMessages(current());
+      renderRecent();
+      updateHeader();
+    } else {
+      currentId = null;
+      showWelcomeMode();
+      renderRecent();
+      updateHeader();
+    }
+  });
 
   // ---- 欢迎页示例 ----
   const suggestions = byId('suggestions');
@@ -271,20 +391,24 @@ export function initSearch(hub) {
     const dots = el('span', undefined, 'dots');
     dots.append(el('i'), el('i'), el('i'));
     sum.append(el('span', '工作记录', 'wl-title'), count, dots);
+    const stages = buildStageBar();
     const list = el('div', undefined, 'wl-list');
-    log.append(sum, list);
-    let n = 0;
+    log.append(sum, stages.el, list);
+    let n = 0, maxStage = -1;
     return {
       el: log,
-      add(status, text) {
+      add(status, text, data) {
         n++;
         list.appendChild(wlRow(status, text));
         count.textContent = n + ' 步';
+        const s = data ? stageFor(data) : null;
+        if (s != null && s > maxStage) { maxStage = s; stages.set(maxStage, maxStage >= STAGES.length - 1); }
         list.scrollTop = list.scrollHeight;
         chatArea.scrollTop = chatArea.scrollHeight;
       },
       finish() {
         dots.remove();
+        stages.set(STAGES.length - 1, true);
         count.textContent = n + ' 步 · 已完成';
         log.open = false;
       },
@@ -294,14 +418,16 @@ export function initSearch(hub) {
     const log = el('details', undefined, 'work-log');
     const sum = el('summary');
     sum.append(el('span', '工作记录', 'wl-title'), el('span', steps.length + ' 步 · 已完成', 'wl-count'));
+    const stages = buildStageBar();
+    stages.set(STAGES.length - 1, true);
     const list = el('div', undefined, 'wl-list');
     for (const e of steps) { const s = stepText(e); list.appendChild(wlRow(s.status, s.text)); }
-    log.append(sum, list);
+    log.append(sum, stages.el, list);
     return log;
   }
 
   // ---- 证据卡片 ----
-  function renderEvidence(container, r) {
+  function renderEvidence(container, r, question) {
     const card = el('div', undefined, 'evidence-card');
     const head = el('div', undefined, 'ev-head');
     head.appendChild(el('span', r.verdict || '未知', 'verdict ' + (VERDICT_CLASS[r.verdict] || 'v-unverified')));
@@ -328,6 +454,59 @@ export function initSearch(hub) {
       if (e.quote) item.appendChild(el('div', e.quote, 'ev-quote'));
       const link = safeLink(e.url, e.url, 'ev-link');
       if (link) item.appendChild(link);
+
+      // 引用复制条：GB/T 7714 / BibTeX / Markdown 脚注
+      const citeBar = el('div', undefined, 'ev-cite-bar');
+      citeBar.appendChild(el('span', '引用', 'ev-cite-label'));
+      const cites = buildCitations(e);
+      for (const [fmt, text] of Object.entries(cites)) {
+        const b = el('button', fmt, 'ev-cite-btn');
+        b.type = 'button';
+        b.title = `复制 ${fmt} 格式引用`;
+        b.addEventListener('click', async () => {
+          const ok = await copyText(text);
+          searchToast(ok ? `已复制 ${fmt} 引用 ✓` : '复制失败，请手动选择文本复制', ok ? 'ok' : 'warn');
+        });
+        citeBar.appendChild(b);
+      }
+      item.appendChild(citeBar);
+
+      // 学习闭环：存入复习卡 / 送进依据核查
+      const actions = el('div', undefined, 'ev-actions');
+      const saveBtn = el('button', '📇 存入复习卡', 'ev-act-btn');
+      saveBtn.type = 'button';
+      saveBtn.addEventListener('click', () => {
+        store.addReviewCard({
+          module: 'search',
+          title: e.title || shortUrl(e.url),
+          front: question || e.title || r.conclusion || '一手检索证据',
+          back: `判定：${r.verdict || '未知'}${e.quote ? `\n原文引文：${e.quote}` : ''}${e.locator ? `\n位置：${e.locator}` : ''}\n出处：${e.url || '（无链接）'}`,
+          source: '一手检索',
+          tags: [r.route ? TYPE_LABEL[r.route.type] : '', e.source_kind === 'primary' ? '原始来源' : ''].filter(Boolean),
+          url: e.url || '',
+        });
+        searchToast('已存入统一复习卡，可在右上角「复习卡」查看 ✓');
+      });
+      const toVerifyBtn = el('button', '→ 送进依据核查', 'ev-act-btn primary');
+      toVerifyBtn.type = 'button';
+      toVerifyBtn.title = '携带当前问题与证据原文，跳转依据核查逐句深核';
+      toVerifyBtn.addEventListener('click', () => {
+        const paragraphs = (r.evidence || [])
+          .map((ev, i) => ({ ev, i }))
+          .filter(({ ev }) => ev.quote)
+          .map(({ ev, i }) => ({ id: `ev-${i + 1}`, label: `证据 ${i + 1} · ${ev.title || shortUrl(ev.url)}${ev.locator ? ' · ' + ev.locator : ''}`, text: ev.quote }));
+        if (!paragraphs.length) {
+          searchToast('该报告没有可携带的原文引文，无法送进核查', 'warn');
+          return;
+        }
+        sendToVerify({
+          claim: question || r.conclusion || '',
+          paragraphs,
+          note: `来自一手检索 · ${r.verdict || '未知'} · ${paragraphs.length} 段证据原文`,
+        });
+      });
+      actions.append(saveBtn, toVerifyBtn);
+      item.appendChild(actions);
       card.appendChild(item);
     });
     if (r.gaps && r.gaps.length) {
@@ -375,13 +554,13 @@ export function initSearch(hub) {
     let report = null;
     try {
       await streamPost('/api/primary-sources/stream', { question, tavilyKey: store.getTavilyKey() || undefined }, (ev, data) => {
-        if (ev === 'step') { steps.push(data); const s = stepText(data); wl.add(s.status, s.text); }
+        if (ev === 'step') { steps.push(data); const s = stepText(data); wl.add(s.status, s.text, data); }
         else if (ev === 'report') report = data;
         else if (ev === 'error') throw new Error(data.error);
       });
       if (!report) throw new Error('服务未返回检索报告');
       wl.finish();
-      renderEvidence(bubble, report);
+      renderEvidence(bubble, report, question);
       pushAssistant(chat, { role: 'assistant', kind: 'evidence', report, steps });
     } catch (e) {
       wl.finish();
@@ -402,13 +581,14 @@ export function initSearch(hub) {
     chatArea.scrollTop = chatArea.scrollHeight;
     const steps = [];
     let out = null;
+    const lastUser = [...chat.messages].reverse().find(m => m.role === 'user')?.text || '';
     try {
       const messages = chat.messages.map(m => ({
         role: m.role,
         content: m.kind === 'evidence' ? (m.report?.text || m.text || '') : (m.text || ''),
       }));
       await streamPost('/api/chat/stream', { messages, llm: store.activeProfile(), enableTools: true, tavilyKey: store.getTavilyKey() || undefined }, (ev, data) => {
-        if (ev === 'step') { steps.push(data); const s = stepText(data); wl.add(s.status, s.text); }
+        if (ev === 'step') { steps.push(data); const s = stepText(data); wl.add(s.status, s.text, data); }
         else if (ev === 'answer') out = data;
         else if (ev === 'error') throw new Error(data.error);
       });
@@ -417,7 +597,7 @@ export function initSearch(hub) {
       const ans = el('div', out.answer || '（模型未返回内容）');
       ans.style.whiteSpace = 'pre-wrap';
       bubble.appendChild(ans);
-      (out.toolResults || []).forEach(tr => renderEvidence(bubble, tr));
+      (out.toolResults || []).forEach(tr => renderEvidence(bubble, tr, lastUser));
       pushAssistant(chat, { role: 'assistant', kind: 'llm', text: out.answer || '', toolResults: out.toolResults || [], steps });
     } catch (e) {
       wl.finish();

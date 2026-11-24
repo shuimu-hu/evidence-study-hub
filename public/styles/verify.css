@@ -4,9 +4,9 @@
 .verify-scroll::-webkit-scrollbar { width: 7px; }
 .verify-scroll::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 7px; }
 .verify-inner { width: min(100%, 1200px); margin: 0 auto; padding: 28px clamp(18px, 3vw, 42px) 40px; }
-.verify-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
-.verify-title { margin-top: 7px; font-size: 26px; font-weight: 550; letter-spacing: -.035em; }
-.verify-sub { margin-top: 7px; color: var(--text-muted); font-size: 12px; }
+.verify-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+.verify-title { margin-top: 5px; font-size: 18px; font-weight: 600; letter-spacing: -.025em; }
+.verify-sub { margin-top: 5px; color: var(--text-muted); font-size: 11.5px; }
 .verify-head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 #card-count { margin-left: 3px; font-variant-numeric: tabular-nums; }
 
@@ -92,3 +92,27 @@ dialog::backdrop { background: rgba(4, 5, 6, .62); backdrop-filter: blur(6px); }
   .verify-inner { padding: 20px 14px 30px; }
   .verify-title { font-size: 21px; }
 }
+/* ---- 智能召回相关度标签 ---- */
+.recall-chip {
+  padding: 1px 8px; border-radius: 999px;
+  background: var(--surface-soft); border: 1px solid var(--border);
+  color: var(--text-muted); font-size: 10.5px; font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.recall-chip.top { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+#recall-status { color: var(--accent); }
+#smart-recall { width: 100%; }
+
+/* ---- 争点 → 辅助学习拆解 ---- */
+.issue-tutor-btn {
+  display: inline-block; margin-top: 8px; cursor: pointer;
+  font: inherit; font-size: 11.5px; font-weight: 600;
+  padding: 6px 12px; border-radius: 10px;
+  color: var(--warn); background: rgba(255, 171, 74, .08);
+  border: 1px solid rgba(255, 171, 74, .32);
+  transition: all .18s ease;
+}
+.issue-tutor-btn:hover { background: rgba(255, 171, 74, .16); transform: translateY(-1px); }
+
+/* ---- 报告导出 ---- */
+.feedback-header .v-btn { margin-top: 9px; }

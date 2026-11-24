@@ -44,6 +44,12 @@ export function getState() {
   return state;
 }
 
+/** 全站档案导入后重新读取 localStorage */
+export function reloadState() {
+  state = load();
+  return state;
+}
+
 export function setTheme(theme) {
   state.theme = theme;
   notify();

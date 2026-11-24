@@ -8,8 +8,8 @@
   --qz-surface: var(--surface, #141619);
   --qz-surface-2: #1b1e24;
   --qz-overlay: rgba(6, 7, 9, .66);
-  --qz-accent: var(--accent, #c8f57a);
-  --qz-accent-ink: #171c07;
+  --qz-accent: var(--brand, #c8f57a);
+  --qz-accent-ink: var(--brand-ink, #171c07);
   --qz-accent-soft: rgba(200, 245, 122, .13);
   --qz-accent-line: rgba(200, 245, 122, .38);
   --qz-text: #e9eae3;
@@ -33,7 +33,7 @@
   position: relative;
   max-width: 920px;
   margin: 0 auto;
-  padding: 18px 16px 96px;
+  padding: 12px 16px 96px;
   font-family: var(--qz-font);
   font-size: 15px;
   line-height: 1.7;
@@ -48,8 +48,8 @@ body.light .quiz-root,
   --qz-surface: var(--surface, #ffffff);
   --qz-surface-2: #f0f2e9;
   --qz-overlay: rgba(30, 34, 22, .38);
-  --qz-accent: var(--accent, #4d7c0f);
-  --qz-accent-ink: #f7fbe9;
+  --qz-accent: var(--brand, #4d7c0f);
+  --qz-accent-ink: var(--brand-ink, #f7fbe9);
   --qz-accent-soft: rgba(101, 148, 32, .12);
   --qz-accent-line: rgba(90, 132, 28, .4);
   --qz-text: #22261c;
@@ -85,25 +85,31 @@ body.light .quiz-root,
 .quiz-root *::-webkit-scrollbar-thumb:hover { background: var(--qz-accent); }
 .quiz-root * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--qz-accent) 40%, var(--qz-border)) transparent; }
 
-/* ---------- 头部 ---------- */
-.qz-head { position: relative; margin-bottom: 14px; }
-.qz-brand { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.qz-logo {
-  flex: 0 0 auto; width: 42px; height: 42px; border-radius: 12px;
-  display: grid; place-items: center;
-  background: linear-gradient(135deg, var(--qz-accent) 0%, var(--qz-cyan) 130%);
-  color: var(--qz-accent-ink); font-size: 21px; font-weight: 800;
-  box-shadow: 0 4px 18px color-mix(in srgb, var(--qz-accent) 30%, transparent);
+/* ---------- 顶部紧凑工具栏（模式 + 筛选 + 动作，共两行） ---------- */
+.qz-toolbar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 10px; margin-bottom: 4px;
+  background: linear-gradient(160deg, var(--qz-surface) 0%, var(--qz-surface-2) 140%);
+  border: 1px solid var(--qz-border); border-radius: var(--qz-radius);
 }
-body.light .qz-logo, .qz-light .qz-logo { color: #f7fbe9; }
-.qz-title { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: .4px; line-height: 1.3; }
-.qz-title em { font-style: normal; color: var(--qz-accent); }
-.qz-sub { font-size: 12px; color: var(--qz-muted); margin-top: 1px; }
-.qz-head-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
-.qz-hairline {
-  height: 2px; margin-top: 14px; border-radius: 2px; opacity: .8;
-  background: linear-gradient(90deg, var(--qz-accent), var(--qz-cyan) 38%, var(--qz-info) 68%, var(--qz-magenta) 100%);
+.qz-toolbar .qz-btn { padding: 7px 11px; font-size: 12.5px; }
+.qz-filter-toggle .qz-filter-caret { font-size: 11px; opacity: .7; transition: transform .18s ease; }
+.qz-filter-toggle.open .qz-filter-caret { transform: rotate(180deg); }
+.qz-filter-badge {
+  min-width: 17px; height: 17px; padding: 0 5px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 9px; background: var(--qz-accent); color: var(--qz-accent-ink);
+  font-size: 10.5px; font-weight: 800; line-height: 1;
 }
+.qz-more { position: relative; }
+.qz-more-menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40;
+  display: flex; flex-direction: column; gap: 6px; padding: 8px;
+  background: var(--qz-surface); border: 1px solid var(--qz-border); border-radius: 12px;
+  box-shadow: var(--qz-shadow);
+}
+.qz-more-menu .qz-btn { justify-content: flex-start; }
+.qz-filters-wrap { animation: qz-card-in .22s ease; }
 
 /* ---------- 通用控件 ---------- */
 .qz-btn {
@@ -140,15 +146,16 @@ body.light .qz-logo, .qz-light .qz-logo { color: #f7fbe9; }
 .qz-input::placeholder { color: var(--qz-muted); opacity: .8; }
 textarea.qz-input { resize: vertical; line-height: 1.65; }
 
-/* ---------- 题库页签 ---------- */
-.qz-banks { display: flex; gap: 8px; margin: 14px 0 10px; overflow-x: auto; padding-bottom: 4px; }
+/* ---------- 题库页签（全部可见，自动换行） ---------- */
+.qz-banks { display: flex; gap: 8px; margin: 10px 0 10px; flex-wrap: wrap; }
 .qz-bank-tab {
-  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px;
-  padding: 8px 14px; border-radius: 999px; cursor: pointer;
+  flex: 0 1 auto; display: inline-flex; align-items: center; gap: 8px;
+  padding: 7px 13px; border-radius: 999px; cursor: pointer;
   border: 1px solid var(--qz-border); background: var(--qz-surface);
-  font-size: 13px; font-weight: 600; color: var(--qz-muted);
+  font-size: 12.5px; font-weight: 600; color: var(--qz-muted);
   transition: all .18s;
 }
+.qz-bank-tab > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
 .qz-bank-tab .n {
   font-size: 11px; padding: 1px 7px; border-radius: 999px;
   background: var(--qz-surface-2); border: 1px solid var(--qz-border-soft);
@@ -164,20 +171,21 @@ body.light .qz-bank-tab.active, .qz-light .qz-bank-tab.active { color: #f7fbe9; 
 .qz-bank-del { opacity: .6; font-size: 12px; padding: 0 2px; border-radius: 4px; }
 .qz-bank-del:hover { opacity: 1; }
 
-/* ---------- 统计条 ---------- */
+/* ---------- 统计条（单行紧凑） ---------- */
 .qz-stats {
+  display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap;
   background: linear-gradient(160deg, var(--qz-surface) 0%, var(--qz-surface-2) 130%);
   border: 1px solid var(--qz-border); border-radius: var(--qz-radius);
-  padding: 12px 16px; margin-bottom: 12px;
+  padding: 8px 14px; margin-bottom: 10px;
 }
-.qz-meter { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--qz-muted); font-variant-numeric: tabular-nums; }
+.qz-meter { display: flex; align-items: center; gap: 10px; flex: 1 1 240px; font-size: 12px; color: var(--qz-muted); font-variant-numeric: tabular-nums; }
 .qz-track { flex: 1; height: 7px; min-width: 40px; background: var(--qz-border-soft); border-radius: 6px; overflow: hidden; }
 .qz-fill {
   height: 100%; width: 0; border-radius: 6px;
   background: linear-gradient(90deg, var(--qz-accent), var(--qz-cyan));
   transition: width .35s cubic-bezier(.22, .8, .3, 1);
 }
-.qz-chips { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
+.qz-chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .qz-chip {
   display: inline-flex; align-items: center; gap: 5px;
   font-size: 12px; font-weight: 600; padding: 4px 11px; border-radius: 999px;
@@ -193,8 +201,8 @@ button.qz-chip { cursor: pointer; transition: all .16s; }
 button.qz-chip:hover { transform: translateY(-1px); border-color: currentColor; }
 button.qz-chip.on { box-shadow: inset 0 0 0 1.5px currentColor; }
 
-/* ---------- 筛选行 ---------- */
-.qz-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
+/* ---------- 筛选行（默认折叠，由「筛选 ⌄」展开） ---------- */
+.qz-filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 14px; align-items: center; }
 .qz-filters .qz-select { flex: 1 1 130px; }
 .qz-filters .qz-input { flex: 1.4 1 150px; }
 .qz-order { display: inline-flex; border: 1px solid var(--qz-border); border-radius: 10px; overflow: hidden; flex: 0 0 auto; }
@@ -422,6 +430,15 @@ body.light .qz-opt.picked .key, .qz-light .qz-opt.picked .key { color: #f7fbe9; 
 
 /* ---------- Toast ---------- */
 .qz-toasts { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 100; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; width: max-content; max-width: min(92vw, 480px); }
+/* 草稿纸打开时 Toast 避让：侧栏布局移到剩余区域中央，底部抽屉布局上移 */
+@media (min-width: 1280px) {
+  body.qz-pad-open.qz-pad-l-side .qz-toasts { left: calc((100vw - clamp(360px, 38vw, 520px) - 26px) / 2); }
+}
+body.qz-pad-open.qz-pad-l-bottom .qz-toasts { bottom: calc(min(48dvh, 460px) + 24px); }
+@media (max-width: 899px) {
+  body.qz-pad-open.qz-pad-l-side .qz-toasts { bottom: calc(min(62dvh, 560px) + 24px); }
+  body.qz-pad-open.qz-pad-l-bottom .qz-toasts { bottom: calc(min(58dvh, 520px) + 24px); }
+}
 .qz-toast {
   padding: 10px 18px; border-radius: 12px; font-size: 13.5px; font-weight: 600;
   background: var(--qz-surface-2); color: var(--qz-text);
@@ -441,12 +458,12 @@ body.light .qz-opt.picked .key, .qz-light .qz-opt.picked .key { color: #f7fbe9; 
   .quiz-root { padding: 12px 10px 92px; font-size: 14px; }
   .qz-card { padding: 14px 14px 12px; }
   .qz-stem { font-size: 15px; }
-  .qz-head-actions { margin-left: 0; width: 100%; }
-  .qz-head-actions .qz-btn { flex: 1 1 auto; }
+  .qz-toolbar { gap: 6px; padding: 7px 8px; }
+  .qz-toolbar .qz-btn { flex: 0 1 auto; padding: 6px 9px; font-size: 12px; }
   .qz-kbd-hint { display: none; }
   .qz-filters .qz-select { flex: 1 1 44%; }
   .qz-actions .qz-btn { flex: 1 1 44%; }
-  .qz-toasts { bottom: 76px; }
+  body:not(.qz-pad-open) .qz-toasts { bottom: 76px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -610,10 +627,6 @@ body.qz-pad-open.qz-pad-l-bottom .quiz-root { padding-bottom: calc(min(48dvh, 46
 }
 
 /* ---------- 模式切换：日常练习 / 限时模考 ---------- */
-.qz-moderow {
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  margin: 14px 0 4px;
-}
 .qz-modeseg {
   display: flex; gap: 3px; padding: 3px;
   background: var(--qz-surface-2);
@@ -621,10 +634,10 @@ body.qz-pad-open.qz-pad-l-bottom .quiz-root { padding-bottom: calc(min(48dvh, 46
   border-radius: 12px;
 }
 .qz-mode-btn {
-  padding: 8px 16px; min-height: 38px;
+  padding: 6px 14px; min-height: 34px;
   border: 0; border-radius: 9px;
   background: transparent; color: var(--qz-muted);
-  font-size: 13.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
 }
 .qz-mode-btn:hover { color: var(--qz-text); }
 .qz-mode-btn.on {
@@ -639,9 +652,9 @@ body.qz-pad-open.qz-pad-l-bottom .quiz-root { padding-bottom: calc(min(48dvh, 46
 }
 .qz-btn.insights:hover { border-color: var(--qz-info); }
 
-/* 模考 / 成绩单里隐藏练习专属头部动作（AI 提示 / 导入导出等） */
-.qz-mode-exam .qz-head-actions,
-.qz-mode-report .qz-head-actions { display: none; }
+/* 模考 / 成绩单里隐藏练习专属动作（草稿纸 / 答题卡 / 学情 / 导入 / AI / 筛选 / 数据） */
+.qz-mode-exam .qz-hide-exam,
+.qz-mode-report .qz-hide-exam { display: none; }
 
 /* ---------- 模考状态条（吸顶） ---------- */
 .qz-exambar {
