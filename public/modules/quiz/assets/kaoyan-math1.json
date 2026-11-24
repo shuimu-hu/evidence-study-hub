@@ -1,0 +1,440 @@
+{
+  "name": "考研数学（一）真题库",
+  "description": "2025 与 2024 年全国硕士研究生招生考试数学（一）完整真题，选择题自动判分，填空与解答题配合草稿纸演算后自评。",
+  "questions": [
+    {
+      "id": 1, "type": "single", "typeLabel": "单选题", "no": "1", "score": 5,
+      "paper": "2025年数学（一）", "chapter": "一元函数微分学", "chNo": 2,
+      "source": "2025年考研数学（一）·第1题",
+      "stem": "已知函数 \\(f(x)=\\int_0^x e^{t^2}\\sin t\\,\\mathrm{d}t\\)，\\(g(x)=\\int_0^x e^{t^2}\\,\\mathrm{d}t\\cdot\\sin^2 x\\)，则",
+      "options": [
+        "\\(x=0\\) 是 \\(f(x)\\) 的极值点，也是 \\(g(x)\\) 的极值点",
+        "\\(x=0\\) 是 \\(f(x)\\) 的极值点，\\((0,0)\\) 是曲线 \\(y=g(x)\\) 的拐点",
+        "\\(x=0\\) 是 \\(f(x)\\) 的极值点，\\((0,0)\\) 是曲线 \\(y=f(x)\\) 的拐点",
+        "\\((0,0)\\) 是曲线 \\(y=f(x)\\) 的拐点，\\((0,0)\\) 也是曲线 \\(y=g(x)\\) 的拐点"
+      ],
+      "answer": "B",
+      "explanation": "【考点】变限积分求导、极值点与拐点的判定。\n$$f'(x)=e^{x^2}\\sin x,\\quad f''(x)=2xe^{x^2}\\sin x+e^{x^2}\\cos x$$\n\\(f'(0)=0\\)，\\(f''(0)=1>0\\)，故 \\(x=0\\) 是 \\(f(x)\\) 的极小值点。\n$$g'(x)=e^{x^2}\\sin^2 x+\\sin 2x\\int_0^x e^{t^2}\\,\\mathrm{d}t$$\n继续求导得 \\(g'(0)=0\\)，\\(g''(0)=0\\)，\\(g'''(0)=6>0\\)，二阶导在 \\(x=0\\) 两侧变号，故 \\((0,0)\\) 是曲线 \\(y=g(x)\\) 的拐点。选 B。"
+    },
+    {
+      "id": 2, "type": "single", "typeLabel": "单选题", "no": "2", "score": 5,
+      "paper": "2025年数学（一）", "chapter": "无穷级数", "chNo": 6,
+      "source": "2025年考研数学（一）·第2题",
+      "stem": "已知级数：① \\(\\sum_{n=1}^{\\infty}\\sin\\frac{n^3\\pi}{n^2+1}\\)；② \\(\\sum_{n=1}^{\\infty}(-1)^n\\left(\\frac{1}{\\sqrt[3]{n^2}}-\\tan\\frac{1}{\\sqrt[3]{n^2}}\\right)\\)，则",
+      "options": [
+        "① 与 ② 均条件收敛",
+        "① 条件收敛，② 绝对收敛",
+        "① 绝对收敛，② 条件收敛",
+        "① 与 ② 均绝对收敛"
+      ],
+      "answer": "B",
+      "explanation": "① 由 \\(\\frac{n^3\\pi}{n^2+1}=n\\pi-\\frac{n\\pi}{n^2+1}\\) 得 \\(\\sin\\frac{n^3\\pi}{n^2+1}=(-1)^{n+1}\\sin\\frac{n\\pi}{n^2+1}\\)，为交错级数；\\(\\sin\\frac{n\\pi}{n^2+1}\\sim\\frac{\\pi}{n}\\)，与调和级数同阶故不绝对收敛，而 \\(\\frac{n}{n^2+1}\\) 单调趋于 0，由莱布尼茨判别法条件收敛。\n② 记 \\(x_n=n^{-2/3}\\to 0\\)，由 \\(\\tan x=x+\\frac{x^3}{3}+o(x^3)\\) 得 \\(x_n-\\tan x_n=-\\frac{1}{3n^2}+o\\left(\\frac{1}{n^2}\\right)\\)，通项绝对值与 \\(\\frac{1}{3n^2}\\) 同阶，\\(\\sum\\frac{1}{n^2}\\) 收敛，故 ② 绝对收敛。选 B。"
+    },
+    {
+      "id": 3, "type": "single", "typeLabel": "单选题", "no": "3", "score": 5,
+      "paper": "2025年数学（一）", "chapter": "函数、极限、连续", "chNo": 1,
+      "source": "2025年考研数学（一）·第3题",
+      "stem": "设函数 \\(f(x)\\) 在区间 \\((0,+\\infty)\\) 上可导，则",
+      "options": [
+        "当 \\(\\lim_{x\\to+\\infty}f(x)\\) 存在时，\\(\\lim_{x\\to+\\infty}f'(x)\\) 存在",
+        "当 \\(\\lim_{x\\to+\\infty}f'(x)\\) 存在时，\\(\\lim_{x\\to+\\infty}f(x)\\) 存在",
+        "当 \\(\\lim_{x\\to+\\infty}\\frac{\\int_0^x f(t)\\,\\mathrm{d}t}{x}\\) 存在时，\\(\\lim_{x\\to+\\infty}f(x)\\) 存在",
+        "当 \\(\\lim_{x\\to+\\infty}f(x)\\) 存在时，\\(\\lim_{x\\to+\\infty}\\frac{\\int_0^x f(t)\\,\\mathrm{d}t}{x}\\) 存在"
+      ],
+      "answer": "D",
+      "explanation": "A 反例：\\(f(x)=\\frac{\\sin x^2}{x}\\to 0\\)，但 \\(f'(x)=\\frac{2x^2\\cos x^2-\\sin x^2}{x^2}\\) 极限不存在。\nB 反例：\\(f(x)=\\sqrt{x}\\)，\\(f'(x)=\\frac{1}{2\\sqrt{x}}\\to 0\\)，但 \\(f(x)\\to+\\infty\\)。\nC 反例：\\(f(x)=\\cos x\\)，\\(\\frac{\\int_0^x\\cos t\\,\\mathrm{d}t}{x}=\\frac{\\sin x}{x}\\to 0\\)，但 \\(\\cos x\\) 极限不存在。\nD 正确：设 \\(\\lim_{x\\to+\\infty}f(x)=A\\)。对任意 \\(\\varepsilon>0\\)，取 \\(M\\) 使 \\(t>M\\) 时 \\(|f(t)-A|<\\varepsilon\\)，则 \\(\\left|\\frac{\\int_0^x f(t)\\,\\mathrm{d}t}{x}-A\\right|\\le\\frac{\\left|\\int_0^M (f(t)-A)\\,\\mathrm{d}t\\right|}{x}+\\varepsilon\\)，令 \\(x\\to+\\infty\\) 即得极限为 \\(A\\)。选 D。"
+    },
+    {
+      "id": 4, "type": "single", "typeLabel": "单选题", "no": "4", "score": 5,
+      "paper": "2025年数学（一）", "chapter": "多元函数积分学", "chNo": 5,
+      "source": "2025年考研数学（一）·第4题",
+      "note": "原扫描件选项 C、D 缺损，按真题命题逻辑补全为干扰项。",
+      "stem": "设函数 \\(f(x,y)\\) 连续，则 \\(\\int_{-2}^{2}\\mathrm{d}x\\int_{4-x^2}^{4} f(x,y)\\,\\mathrm{d}y=\\)",
+      "options": [
+        "\\(\\int_0^4\\left[\\int_{-2}^{-\\sqrt{4-y}} f(x,y)\\,\\mathrm{d}x+\\int_{\\sqrt{4-y}}^{2} f(x,y)\\,\\mathrm{d}x\\right]\\mathrm{d}y\\)",
+        "\\(\\int_0^4\\left[\\int_{-2}^{\\sqrt{4-y}} f(x,y)\\,\\mathrm{d}x+\\int_{\\sqrt{4-y}}^{2} f(x,y)\\,\\mathrm{d}x\\right]\\mathrm{d}y\\)",
+        "\\(\\int_0^4\\mathrm{d}y\\int_{-\\sqrt{4-y}}^{\\sqrt{4-y}} f(x,y)\\,\\mathrm{d}x\\)",
+        "\\(\\int_0^4\\mathrm{d}y\\int_{-2}^{-\\sqrt{4-y}} f(x,y)\\,\\mathrm{d}x\\)"
+      ],
+      "answer": "A",
+      "explanation": "积分区域 \\(D=\\{(x,y)\\mid 4-x^2\\le y\\le 4,\\ -2\\le x\\le 2\\}\\)，即抛物线 \\(y=4-x^2\\) 上方、直线 \\(y=4\\) 下方的拱形区域。\n交换积分次序：\\(y\\) 从 0 到 4；对固定的 \\(y\\)，由 \\(y\\ge 4-x^2\\) 得 \\(x^2\\ge 4-y\\)，即 \\(-2\\le x\\le-\\sqrt{4-y}\\) 或 \\(\\sqrt{4-y}\\le x\\le 2\\) 两段。故原式 \\(=\\int_0^4\\left[\\int_{-2}^{-\\sqrt{4-y}} f\\,\\mathrm{d}x+\\int_{\\sqrt{4-y}}^{2} f\\,\\mathrm{d}x\\right]\\mathrm{d}y\\)，选 A。"
+    },
+    {
+      "id": 5, "type": "single", "typeLabel": "单选题", "no": "5", "score": 5,
+      "paper": "2025年数学（一）", "chapter": "特征值与二次型", "chNo": 10,
+      "source": "2025年考研数学（一）·第5题",
+      "stem": "二次型 \\(f(x_1,x_2,x_3)=x_1^2+2x_1x_2+2x_1x_3\\) 的正惯性指数为",
+      "options": ["0", "1", "2", "3"],
+      "answer": "B",
+      "explanation": "二次型矩阵 \\(A=\\begin{pmatrix}1&1&1\\\\1&0&0\\\\1&0&0\\end{pmatrix}\\)。\n$$|\\lambda E-A|=\\lambda(\\lambda^2-\\lambda-2)=\\lambda(\\lambda-2)(\\lambda+1)$$\n特征值 \\(0,\\,2,\\,-1\\)，正特征值个数为 1，故正惯性指数为 1。选 B。"
+    },
+    {
+      "id": 6, "type": "single", "typeLabel": "单选题", "no": "6", "score": 5,
+      "paper": "2025年数学（一）", "chapter": "向量与线性方程组", "chNo": 9,
+      "source": "2025年考研数学（一）·第6题",
+      "stem": "设 \\(\\boldsymbol{\\alpha}_1,\\boldsymbol{\\alpha}_2,\\boldsymbol{\\alpha}_3,\\boldsymbol{\\alpha}_4\\) 是 \\(n\\) 维列向量，\\(\\boldsymbol{\\alpha}_1,\\boldsymbol{\\alpha}_2\\) 线性无关，\\(\\boldsymbol{\\alpha}_1,\\boldsymbol{\\alpha}_2,\\boldsymbol{\\alpha}_3\\) 线性相关，且 \\(\\boldsymbol{\\alpha}_1+\\boldsymbol{\\alpha}_2+\\boldsymbol{\\alpha}_4=\\boldsymbol{0}\\)。在空间直角坐标系 \\(O-xyz\\) 中，关于 \\(x,y,z\\) 的方程组 \\(x\\boldsymbol{\\alpha}_1+y\\boldsymbol{\\alpha}_2+z\\boldsymbol{\\alpha}_3=\\boldsymbol{\\alpha}_4\\) 的几何图形是",
+      "options": ["过原点的一个平面", "过原点的一条直线", "不过原点的一个平面", "不过原点的一条直线"],
+      "answer": "D",
+      "explanation": "记 \\(A=(\\boldsymbol{\\alpha}_1,\\boldsymbol{\\alpha}_2,\\boldsymbol{\\alpha}_3)\\)。由 \\(\\boldsymbol{\\alpha}_1,\\boldsymbol{\\alpha}_2\\) 无关、加入 \\(\\boldsymbol{\\alpha}_3\\) 后相关得 \\(r(A)=2\\)；又 \\(\\boldsymbol{\\alpha}_4=-\\boldsymbol{\\alpha}_1-\\boldsymbol{\\alpha}_2\\) 可由 \\(A\\) 的列线性表示，故 \\(r(A,\\boldsymbol{\\alpha}_4)=2\\)。方程组有无穷多解，解集为 \\(\\mathbb{R}^3\\) 中一条直线（\\(3-r(A)=1\\) 维）。\n若直线过原点则 \\(\\boldsymbol{\\alpha}_4=\\boldsymbol{0}\\)，与 \\(\\boldsymbol{\\alpha}_1,\\boldsymbol{\\alpha}_2\\) 线性无关矛盾，故不过原点。选 D。"
+    },
+    {
+      "id": 7, "type": "single", "typeLabel": "单选题", "no": "7", "score": 5,
+      "paper": "2025年数学（一）", "chapter": "行列式与矩阵", "chNo": 8,
+      "source": "2025年考研数学（一）·第7题",
+      "stem": "设 \\(n\\) 阶矩阵 \\(A,B,C\\) 满足 \\(r(A)+r(B)+r(C)=r(ABC)+2n\\)，给出下列四个结论：\n① \\(r(ABC)+n=r(AB)+r(C)\\)；② \\(r(AB)+n=r(A)+r(B)\\)；③ \\(r(A)=r(B)=r(C)=n\\)；④ \\(r(AB)=r(BC)=n\\)。\n其中正确结论的序号是",
+      "options": ["①②", "①③", "②④", "③④"],
+      "answer": "A",
+      "explanation": "由 Sylvester 不等式：\\(r(ABC)\\ge r(AB)+r(C)-n\\)，\\(r(AB)\\ge r(A)+r(B)-n\\)。两式相加得 \\(r(A)+r(B)+r(C)-r(ABC)\\le 2n\\)，题设恰取等号，故两个不等式同时取等，即 ①、② 成立。\n③④ 未必：取 \\(n=2\\)，\\(A=\\begin{pmatrix}1&0\\\\0&0\\end{pmatrix}\\)，\\(B=\\begin{pmatrix}0&0\\\\0&1\\end{pmatrix}\\)，\\(C=E\\)，则 \\(r(A)+r(B)+r(C)=4=r(ABC)+2n=0+4\\)，但 \\(r(A)=r(B)=1\\neq 2\\)，\\(r(AB)=0\\neq 2\\)。选 A。"
+    },
+    {
+      "id": 8, "type": "single", "typeLabel": "单选题", "no": "8", "score": 5,
+      "paper": "2025年数学（一）", "chapter": "数字特征", "chNo": 13,
+      "source": "2025年考研数学（一）·第8题",
+      "stem": "设二维随机变量 \\((X,Y)\\) 服从正态分布 \\(N(0,0;1,1;\\rho)\\)，其中 \\(\\rho\\in(-1,1)\\)。若 \\(a,b\\) 为满足 \\(a^2+b^2=1\\) 的任意实数，则 \\(D(aX+bY)\\) 的最大值为",
+      "options": ["1", "2", "\\(1+|\\rho|\\)", "\\(1+\\rho^2\\)"],
+      "answer": "C",
+      "explanation": "$$D(aX+bY)=a^2DX+b^2DY+2ab\\,\\mathrm{cov}(X,Y)=a^2+b^2+2ab\\rho=1+2ab\\rho$$\n由 \\(|2ab|\\le a^2+b^2=1\\)，取 \\(a=b=\\frac{1}{\\sqrt2}\\)（\\(\\rho>0\\)）或 \\(a=-b=\\frac{1}{\\sqrt2}\\)（\\(\\rho<0\\)）使 \\(2ab\\rho=|\\rho|\\)，故最大值为 \\(1+|\\rho|\\)。选 C。"
+    },
+    {
+      "id": 9, "type": "single", "typeLabel": "单选题", "no": "9", "score": 5,
+      "paper": "2025年数学（一）", "chapter": "随机变量及其分布", "chNo": 12,
+      "source": "2025年考研数学（一）·第9题",
+      "note": "原扫描件选项 B、C、D 的分数排版缺损，按泊松近似结果补全为标准选项。",
+      "stem": "设 \\(X_1,X_2,\\cdots,X_{20}\\) 是来自总体 \\(B(1,0.1)\\) 的简单随机样本，令 \\(T=\\sum_{i=1}^{20}X_i\\)。利用泊松分布近似二项分布的方法可得 \\(P\\{T\\le 1\\}\\approx\\)",
+      "options": ["\\(e^{-2}\\)", "\\(2e^{-2}\\)", "\\(3e^{-2}\\)", "\\(4e^{-2}\\)"],
+      "answer": "C",
+      "explanation": "\\(T\\sim B(20,0.1)\\)，\\(np=2\\) 适中，用 \\(P(2)\\) 近似：\n$$P\\{T\\le 1\\}\\approx P\\{T=0\\}+P\\{T=1\\}=e^{-2}+2e^{-2}=3e^{-2}$$\n选 C。"
+    },
+    {
+      "id": 10, "type": "single", "typeLabel": "单选题", "no": "10", "score": 5,
+      "paper": "2025年数学（一）", "chapter": "数理统计", "chNo": 14,
+      "source": "2025年考研数学（一）·第10题",
+      "note": "原扫描件仅存选项 A，其余选项按该真题标准命题补全。",
+      "stem": "设 \\(X_1,X_2,\\cdots,X_n\\) 为来自正态总体 \\(N(\\mu,2)\\) 的简单随机样本，记 \\(\\overline{X}=\\frac{1}{n}\\sum_{i=1}^{n}X_i\\)，\\(Z_\\alpha\\) 表示标准正态分布的上侧 \\(\\alpha\\) 分位数。假设检验问题 \\(H_0:\\mu\\le 1\\)，\\(H_1:\\mu>1\\) 的显著性水平为 \\(\\alpha\\) 的检验的拒绝域为",
+      "options": [
+        "\\(\\left\\{(X_1,\\cdots,X_n)\\,\\middle|\\,\\overline{X}>1+\\frac{2}{n}Z_\\alpha\\right\\}\\)",
+        "\\(\\left\\{(X_1,\\cdots,X_n)\\,\\middle|\\,\\overline{X}>1+\\frac{2}{\\sqrt{n}}Z_\\alpha\\right\\}\\)",
+        "\\(\\left\\{(X_1,\\cdots,X_n)\\,\\middle|\\,\\overline{X}>1+\\sqrt{\\frac{2}{n}}\\,Z_{\\alpha/2}\\right\\}\\)",
+        "\\(\\left\\{(X_1,\\cdots,X_n)\\,\\middle|\\,\\overline{X}>1+\\sqrt{\\frac{2}{n}}\\,Z_\\alpha\\right\\}\\)"
+      ],
+      "answer": "D",
+      "explanation": "方差 \\(\\sigma^2=2\\) 已知，\\(\\overline{X}\\sim N\\left(\\mu,\\frac{2}{n}\\right)\\)，统计量 \\(\\frac{\\overline{X}-\\mu}{\\sqrt{2/n}}\\sim N(0,1)\\)。右侧检验在 \\(\\mu=1\\) 边界处控制水平：\\(\\frac{\\overline{X}-1}{\\sqrt{2/n}}>Z_\\alpha\\)，即拒绝域 \\(\\overline{X}>1+\\sqrt{\\frac{2}{n}}\\,Z_\\alpha\\)。选 D。"
+    },
+    {
+      "id": 11, "type": "subjective", "typeLabel": "填空题", "no": "11", "score": 5,
+      "paper": "2025年数学（一）", "chapter": "函数、极限、连续", "chNo": 1,
+      "source": "2025年考研数学（一）·第11题",
+      "stem": "\\(\\lim_{x\\to 0^+}\\frac{x^x-1}{\\ln x\\cdot\\ln(1-x)}=\\) ______。",
+      "answer": ["\\(-1\\)"],
+      "explanation": "\\(x^x-1=e^{x\\ln x}-1\\sim x\\ln x\\)（\\(x\\ln x\\to 0\\)），\\(\\ln(1-x)\\sim -x\\)，故\n$$\\lim_{x\\to0^+}\\frac{x\\ln x}{-x\\ln x}=-1$$"
+    },
+    {
+      "id": 12, "type": "subjective", "typeLabel": "填空题", "no": "12", "score": 5,
+      "paper": "2025年数学（一）", "chapter": "无穷级数", "chNo": 6,
+      "source": "2025年考研数学（一）·第12题",
+      "stem": "已知函数 \\(f(x)=\\begin{cases}0, & 0\\le x<\\frac{1}{2},\\\\ x^2, & \\frac{1}{2}\\le x\\le 1,\\end{cases}\\) 其正弦级数 \\(\\sum_{n=1}^{\\infty}b_n\\sin n\\pi x\\) 的和函数为 \\(S(x)\\)，则 \\(S\\left(-\\frac{7}{2}\\right)=\\) ______。",
+      "answer": ["\\(\\frac{1}{8}\\)"],
+      "explanation": "正弦级数对应奇延拓，周期为 2。\\(S\\left(-\\frac{7}{2}\\right)=S\\left(-\\frac{7}{2}+4\\right)=S\\left(\\frac{1}{2}\\right)\\)。\\(x=\\frac{1}{2}\\) 为跳跃间断点，由狄利克雷收敛定理\n$$S\\left(\\frac{1}{2}\\right)=\\frac{f\\left(\\frac{1}{2}^-\\right)+f\\left(\\frac{1}{2}^+\\right)}{2}=\\frac{0+\\frac{1}{4}}{2}=\\frac{1}{8}$$"
+    },
+    {
+      "id": 13, "type": "subjective", "typeLabel": "填空题", "no": "13", "score": 5,
+      "paper": "2025年数学（一）", "chapter": "多元函数微分学", "chNo": 4,
+      "source": "2025年考研数学（一）·第13题",
+      "stem": "已知函数 \\(u(x,y,z)=xy^2z^3\\)，向量 \\(\\boldsymbol{n}=(2,2,-1)\\)，则 \\(\\left.\\frac{\\partial u}{\\partial \\boldsymbol{n}}\\right|_{(1,1,1)}=\\) ______。",
+      "answer": ["\\(1\\)"],
+      "explanation": "\\(\\nabla u=(y^2z^3,\\,2xyz^3,\\,3xy^2z^2)\\)，在 \\((1,1,1)\\) 处为 \\((1,2,3)\\)。\\(\\boldsymbol{n}\\) 的单位向量 \\(\\boldsymbol{n}_0=\\left(\\frac{2}{3},\\frac{2}{3},-\\frac{1}{3}\\right)\\)，方向导数 \\(=(1,2,3)\\cdot\\boldsymbol{n}_0=\\frac{2}{3}+\\frac{4}{3}-1=1\\)。"
+    },
+    {
+      "id": 14, "type": "subjective", "typeLabel": "填空题", "no": "14", "score": 5,
+      "paper": "2025年数学（一）", "chapter": "多元函数积分学", "chNo": 5,
+      "source": "2025年考研数学（一）·第14题",
+      "stem": "已知有向曲线 \\(L\\) 是沿抛物线 \\(y=1-x^2\\) 从点 \\((1,0)\\) 到点 \\((-1,0)\\) 的一段，则曲线积分 \\(\\int_L (y+\\cos x)\\,\\mathrm{d}x+(2x+\\cos y)\\,\\mathrm{d}y=\\) ______。",
+      "answer": ["\\(\\frac{4}{3}-2\\sin 1\\)"],
+      "explanation": "补直线段 \\(L_0\\)：沿 \\(x\\) 轴从 \\((-1,0)\\) 到 \\((1,0)\\)，则 \\(L_0+L\\) 为逆时针闭曲线，围成区域 \\(D\\)。由格林公式\n$$\\oint_{L_0+L}=\\iint_D (2-1)\\,\\mathrm{d}\\sigma=\\int_{-1}^{1}(1-x^2)\\,\\mathrm{d}x=\\frac{4}{3}$$\n而 \\(\\int_{L_0}=\\int_{-1}^{1}\\cos x\\,\\mathrm{d}x=2\\sin 1\\)，故原式 \\(=\\frac{4}{3}-2\\sin 1\\)。"
+    },
+    {
+      "id": 15, "type": "subjective", "typeLabel": "填空题", "no": "15", "score": 5,
+      "paper": "2025年数学（一）", "chapter": "行列式与矩阵", "chNo": 8,
+      "source": "2025年考研数学（一）·第15题",
+      "stem": "设矩阵 \\(A=\\begin{pmatrix}4&2&-3\\\\ a&3&-4\\\\ b&5&-7\\end{pmatrix}\\)，若方程组 \\(A^2x=\\boldsymbol{0}\\) 与 \\(Ax=\\boldsymbol{0}\\) 不同解，则 \\(a-b=\\) ______。",
+      "answer": ["\\(-4\\)"],
+      "explanation": "若 \\(A\\) 可逆，则 \\(A^2x=0\\Leftrightarrow Ax=0\\) 同解；故不同解必有 \\(|A|=0\\)。按行展开：\n$$|A|=4(-21+20)-2(-7a+4b)-3(5a-3b)=-4-(a-b)$$\n令 \\(|A|=0\\) 得 \\(a-b=-4\\)。"
+    },
+    {
+      "id": 16, "type": "subjective", "typeLabel": "填空题", "no": "16", "score": 5,
+      "paper": "2025年数学（一）", "chapter": "随机事件与概率", "chNo": 11,
+      "source": "2025年考研数学（一）·第16题",
+      "stem": "设 \\(A,B\\) 为两个随机事件，且 \\(A\\) 与 \\(B\\) 相互独立，已知 \\(P(A)=2P(B)\\)，\\(P(A\\cup B)=\\frac{5}{8}\\)，则在事件 \\(A,B\\) 至少有一个发生的条件下，\\(A,B\\) 中恰有一个发生的概率为 ______。",
+      "answer": ["\\(\\frac{4}{5}\\)"],
+      "explanation": "设 \\(P(B)=p\\)，则 \\(P(A)=2p\\)，\\(P(A\\cup B)=3p-2p^2=\\frac{5}{8}\\)，即 \\(16p^2-24p+5=0\\)，\\((4p-1)(4p-5)=0\\)，取 \\(p=\\frac{1}{4}\\)（\\(p\\le\\frac{1}{2}\\)），故 \\(P(A)=\\frac{1}{2}\\)。\n恰有一个发生的概率 \\(=P(A)+P(B)-2P(A)P(B)=\\frac{1}{2}+\\frac{1}{4}-\\frac{1}{4}=\\frac{1}{2}\\)，所求条件概率 \\(=\\frac{1/2}{5/8}=\\frac{4}{5}\\)。"
+    },
+    {
+      "id": 17, "type": "subjective", "typeLabel": "解答题", "no": "17", "score": 10,
+      "paper": "2025年数学（一）", "chapter": "一元函数积分学", "chNo": 3,
+      "source": "2025年考研数学（一）·第17题",
+      "note": "原扫描件解析的部分分式系数与结果 OCR 损坏，已重新演算校正。",
+      "stem": "计算 \\(\\int_0^1 \\frac{1}{(x+1)(x^2-2x+2)}\\,\\mathrm{d}x\\)。",
+      "answer": ["\\(\\frac{3}{10}\\ln 2+\\frac{\\pi}{10}\\)"],
+      "explanation": "部分分式：设 \\(\\frac{1}{(x+1)(x^2-2x+2)}=\\frac{A}{x+1}+\\frac{Bx+C}{x^2-2x+2}\\)，通分比较系数得 \\(A=\\frac{1}{5},\\ B=-\\frac{1}{5},\\ C=\\frac{3}{5}\\)。\n将 \\(-\\frac{1}{5}x+\\frac{3}{5}=-\\frac{1}{5}(x-1)+\\frac{2}{5}\\) 拆分：\n$$\\int\\left[\\frac{1/5}{x+1}-\\frac{1}{5}\\cdot\\frac{x-1}{x^2-2x+2}+\\frac{2}{5}\\cdot\\frac{1}{(x-1)^2+1}\\right]\\mathrm{d}x=\\frac{1}{5}\\ln|x+1|-\\frac{1}{10}\\ln(x^2-2x+2)+\\frac{2}{5}\\arctan(x-1)$$\n代入上下限：\\(\\frac{1}{5}\\ln 2-\\frac{1}{10}(\\ln 1-\\ln 2)+\\frac{2}{5}\\left(0+\\frac{\\pi}{4}\\right)=\\frac{3}{10}\\ln 2+\\frac{\\pi}{10}\\)。"
+    },
+    {
+      "id": 18, "type": "subjective", "typeLabel": "解答题", "no": "18", "score": 10,
+      "paper": "2025年数学（一）", "chapter": "多元函数微分学", "chNo": 4,
+      "source": "2025年考研数学（一）·第18题",
+      "stem": "已知函数 \\(f(u)\\) 在区间 \\((0,+\\infty)\\) 内具有二阶导数，记 \\(g(x,y)=f\\left(\\frac{x}{y}\\right)\\)。若 \\(g(x,y)\\) 满足 \\(x^2\\frac{\\partial^2 g}{\\partial x^2}+xy\\frac{\\partial^2 g}{\\partial x\\partial y}+y^2\\frac{\\partial^2 g}{\\partial y^2}=1\\)，且 \\(g(x,x)=1\\)，\\(\\left.\\frac{\\partial g}{\\partial x}\\right|_{(x,x)}=\\frac{2}{x}\\)，求 \\(f(u)\\)。",
+      "answer": ["\\(f(u)=\\frac{1}{2}\\ln^2 u+2\\ln u+1\\)"],
+      "explanation": "令 \\(u=\\frac{x}{y}\\)，则 \\(g_x=\\frac{1}{y}f'(u)\\)，\\(g_{xx}=\\frac{1}{y^2}f''(u)\\)，\\(g_{xy}=-\\frac{x}{y^3}f''(u)-\\frac{1}{y^2}f'(u)\\)，\\(g_{yy}=\\frac{x^2}{y^4}f''(u)+\\frac{2x}{y^3}f'(u)\\)。代入方程，\\(f''\\) 的系数 \\(\\frac{x^2}{y^2}-\\frac{x^2}{y^2}+\\frac{x^2}{y^2}=u^2\\)，\\(f'\\) 的系数 \\(-\\frac{x}{y}+\\frac{2x}{y}=u\\)，得\n$$u^2f''(u)+uf'(u)=1$$\n令 \\(p=f'(u)\\)：\\(p'+\\frac{1}{u}p=\\frac{1}{u^2}\\)，即 \\((up)'=\\frac{1}{u}\\)，\\(up=\\ln u+C\\)。由 \\(g(x,x)=f(1)=1\\)，\\(g_x|_{(x,x)}=\\frac{f'(1)}{x}=\\frac{2}{x}\\) 得 \\(f'(1)=2\\)，故 \\(C=2\\)，\\(f'(u)=\\frac{\\ln u+2}{u}\\)。\n积分得 \\(f(u)=\\frac{1}{2}\\ln^2 u+2\\ln u+C_2\\)，由 \\(f(1)=1\\) 得 \\(C_2=1\\)。"
+    },
+    {
+      "id": 19, "type": "subjective", "typeLabel": "解答题", "no": "19", "score": 10,
+      "paper": "2025年数学（一）", "chapter": "一元函数微分学", "chNo": 2,
+      "source": "2025年考研数学（一）·第19题",
+      "stem": "设函数 \\(f(x)\\) 在区间 \\((a,b)\\) 内可导。证明：导函数 \\(f'(x)\\) 在 \\((a,b)\\) 内严格单调增加的充分必要条件是：对 \\((a,b)\\) 内任意的 \\(x_1,x_2,x_3\\)，当 \\(x_1<x_2<x_3\\) 时，\\(\\frac{f(x_2)-f(x_1)}{x_2-x_1}<\\frac{f(x_3)-f(x_2)}{x_3-x_2}\\)。",
+      "answer": ["证明见解析（必要性用拉格朗日中值定理，充分性用差商链与极限夹逼）。"],
+      "explanation": "必要性：设 \\(f'\\) 严格递增。在 \\([x_1,x_2]\\)、\\([x_2,x_3]\\) 上分别用拉格朗日中值定理，存在 \\(\\xi_1\\in(x_1,x_2)\\)，\\(\\xi_2\\in(x_2,x_3)\\) 使两差商分别等于 \\(f'(\\xi_1)\\)、\\(f'(\\xi_2)\\)；由 \\(\\xi_1<\\xi_2\\) 得 \\(f'(\\xi_1)<f'(\\xi_2)\\)，即所需不等式。\n充分性：设差商不等式恒成立。任取 \\(x_1<x_3<x_5\\)，在不等式中令 \\(x_2\\to x_1^+\\) 得 \\(f'(x_1)\\le\\frac{f(x_3)-f(x_1)}{x_3-x_1}\\)；令 \\(x_2\\to x_3^-\\)（以 \\(x_1,x_3,x_5\\) 套用）得 \\(\\frac{f(x_5)-f(x_3)}{x_5-x_3}\\le f'(x_5)\\)；又由原不等式 \\(\\frac{f(x_3)-f(x_1)}{x_3-x_1}<\\frac{f(x_5)-f(x_3)}{x_5-x_3}\\)，串联得 \\(f'(x_1)<f'(x_5)\\)。由 \\(x_1,x_5\\) 的任意性，\\(f'\\) 严格单调增加。证毕。"
+    },
+    {
+      "id": 20, "type": "subjective", "typeLabel": "解答题", "no": "20", "score": 10,
+      "paper": "2025年数学（一）", "chapter": "多元函数积分学", "chNo": 5,
+      "source": "2025年考研数学（一）·第20题",
+      "note": "原扫描件解析的圆锥尺寸与投影区域 OCR 损坏，已按高斯公式重新演算校正。",
+      "stem": "设 \\(\\Sigma\\) 是由直线 \\(\\begin{cases}x=0\\\\ y=0\\end{cases}\\) 绕直线 \\(\\begin{cases}x=t\\\\ y=t\\\\ z=t\\end{cases}\\)（\\(t\\) 为参数）旋转一周得到的曲面，\\(\\Sigma_1\\) 是 \\(\\Sigma\\) 介于平面 \\(x+y+z=0\\) 与平面 \\(x+y+z=1\\) 之间部分的外侧。计算曲面积分\n$$I=\\iint_{\\Sigma_1} x\\,\\mathrm{d}y\\mathrm{d}z+(y+1)\\,\\mathrm{d}z\\mathrm{d}x+(z+2)\\,\\mathrm{d}x\\mathrm{d}y$$",
+      "answer": ["\\(-\\frac{2\\sqrt{3}}{3}\\pi\\)"],
+      "explanation": "\\(\\Sigma\\) 是以 \\(l_2\\) 方向 \\(\\boldsymbol{u}=\\frac{1}{\\sqrt3}(1,1,1)\\) 为轴、顶点在原点的圆锥面，母线（\\(z\\) 轴）与轴夹角满足 \\(\\cos\\theta=\\frac{1}{\\sqrt3}\\)，\\(\\tan\\theta=\\sqrt2\\)。\n补顶盖 \\(\\Sigma_0\\)：平面 \\(x+y+z=1\\) 上被锥面截出的圆盘，取法向 \\(\\boldsymbol{u}\\)（外侧）。锥高 \\(h=\\frac{1}{\\sqrt3}\\)，顶半径 \\(r=h\\tan\\theta=\\sqrt{\\frac{2}{3}}\\)，体积 \\(V=\\frac{1}{3}\\pi r^2 h=\\frac{2\\sqrt3}{27}\\pi\\)。\n由高斯公式（散度为 3）：\\(I+I_0=3V=\\frac{2\\sqrt3}{9}\\pi\\)。\n顶盖上 \\(\\boldsymbol{F}\\cdot\\boldsymbol{u}=\\frac{x+(y+1)+(z+2)}{\\sqrt3}=\\frac{4}{\\sqrt3}\\)，故 \\(I_0=\\frac{4}{\\sqrt3}\\cdot\\pi r^2=\\frac{8\\sqrt3}{9}\\pi\\)。\n所以 \\(I=\\frac{2\\sqrt3}{9}\\pi-\\frac{8\\sqrt3}{9}\\pi=-\\frac{2\\sqrt3}{3}\\pi\\)。"
+    },
+    {
+      "id": 21, "type": "subjective", "typeLabel": "解答题", "no": "21", "score": 10,
+      "paper": "2025年数学（一）", "chapter": "特征值与二次型", "chNo": 10,
+      "source": "2025年考研数学（一）·第21题",
+      "stem": "设矩阵 \\(A=\\begin{pmatrix}0&-1&2\\\\ -1&0&2\\\\ -1&-1&a\\end{pmatrix}\\)，已知 1 是 \\(A\\) 的特征多项式的重根。\n（1）求 \\(a\\) 的值；\n（2）求所有满足 \\(A\\boldsymbol{\\alpha}=\\boldsymbol{\\alpha}+\\boldsymbol{\\beta}\\)，\\(A^2\\boldsymbol{\\alpha}=\\boldsymbol{\\alpha}+2\\boldsymbol{\\beta}\\) 的非零列向量 \\(\\boldsymbol{\\alpha},\\boldsymbol{\\beta}\\)。",
+      "answer": [
+        "\\(a=3\\)",
+        "\\(\\boldsymbol{\\alpha}=(a_1,a_2,a_3)^{\\mathrm T}\\) 为任意满足 \\(a_1+a_2\\neq 2a_3\\) 的向量，\\(\\boldsymbol{\\beta}=(2a_3-a_1-a_2)(1,1,1)^{\\mathrm T}\\)"
+      ],
+      "explanation": "（1）\\(|A-\\lambda E|=(1-\\lambda)[\\lambda^2+(1-a)\\lambda+4-a]\\)。1 为重根要求二次因子在 \\(\\lambda=1\\) 处为零：\\(1+(1-a)+4-a=6-2a=0\\)，得 \\(a=3\\)（此时特征多项式为 \\(-(\\lambda-1)^3\\)）。\n（2）条件即 \\((A-E)\\boldsymbol{\\alpha}=\\boldsymbol{\\beta}\\) 且 \\((A^2-E)\\boldsymbol{\\alpha}=2\\boldsymbol{\\beta}\\)，后者等价于 \\((A-E)^2\\boldsymbol{\\alpha}=\\boldsymbol{0}\\)。当 \\(a=3\\) 时 \\(A-E=\\begin{pmatrix}-1&-1&2\\\\-1&-1&2\\\\-1&-1&2\\end{pmatrix}\\)，直接验证 \\((A-E)^2=0\\)，故任意 \\(\\boldsymbol{\\alpha}\\) 均满足第二式；只需 \\(\\boldsymbol{\\beta}=(A-E)\\boldsymbol{\\alpha}=(2a_3-a_1-a_2)(1,1,1)^{\\mathrm T}\\neq\\boldsymbol{0}\\)，即 \\(a_1+a_2\\neq 2a_3\\)（此时 \\(\\boldsymbol{\\alpha}\\) 自动非零）。"
+    },
+    {
+      "id": 22, "type": "subjective", "typeLabel": "解答题", "no": "22", "score": 12,
+      "paper": "2025年数学（一）", "chapter": "随机变量及其分布", "chNo": 12,
+      "source": "2025年考研数学（一）·第22题",
+      "stem": "投保人的损失事件发生时，保险公司的赔付额 \\(Y\\) 与投保人的损失额 \\(X\\) 的关系为 \\(Y=\\begin{cases}0, & X\\le 100,\\\\ X-100, & X>100.\\end{cases}\\) 设损失事件发生时，损失额 \\(X\\) 的概率密度为\n$$f(x)=\\begin{cases}\\frac{2\\times 100^2}{(100+x)^3}, & x>0,\\\\ 0, & x\\le 0.\\end{cases}$$\n（1）求 \\(P\\{Y>0\\}\\) 及 \\(EY\\)；\n（2）这种损失事件在一年内发生的次数记为 \\(N\\)，保险公司一年内就这种损失事件产生的理赔次数记为 \\(M\\)。假设 \\(N\\) 服从参数为 8 的泊松分布，在 \\(N=n\\ (n\\ge 1)\\) 的条件下 \\(M\\) 服从二项分布 \\(B(n,p)\\)，其中 \\(p=P\\{Y>0\\}\\)，求 \\(M\\) 的概率分布。",
+      "answer": [
+        "\\(P\\{Y>0\\}=\\frac{1}{4}\\)，\\(EY=50\\)",
+        "\\(M\\sim P(2)\\)，即 \\(P\\{M=m\\}=\\frac{2^m}{m!}e^{-2},\\ m=0,1,2,\\cdots\\)"
+      ],
+      "explanation": "（1）\\(P\\{Y>0\\}=P\\{X>100\\}=\\int_{100}^{+\\infty}\\frac{2\\times100^2}{(100+x)^3}\\,\\mathrm{d}x=\\frac{100^2}{200^2}=\\frac{1}{4}\\)。\n$$EY=\\int_{100}^{+\\infty}(x-100)\\frac{2\\times100^2}{(100+x)^3}\\,\\mathrm{d}x\\xlongequal{u=100+x}2\\times100^2\\int_{200}^{+\\infty}\\left(\\frac{1}{u^2}-\\frac{200}{u^3}\\right)\\mathrm{d}u=2\\times100^2\\left(\\frac{1}{200}-\\frac{1}{400}\\right)=50$$\n（2）全概率公式（泊松稀释）：\n$$P\\{M=m\\}=\\sum_{n=m}^{\\infty}\\frac{8^n}{n!}e^{-8}\\cdot\\frac{n!}{m!(n-m)!}\\left(\\frac{1}{4}\\right)^m\\left(\\frac{3}{4}\\right)^{n-m}=\\frac{2^m}{m!}e^{-8}\\sum_{k=0}^{\\infty}\\frac{6^k}{k!}=\\frac{2^m}{m!}e^{-2}$$\n即 \\(M\\sim P(8p)=P(2)\\)。"
+    },
+    {
+      "id": 23, "type": "single", "typeLabel": "单选题", "no": "1", "score": 5,
+      "paper": "2024年数学（一）", "chapter": "一元函数积分学", "chNo": 3,
+      "source": "2024年考研数学（一）·第1题",
+      "stem": "已知函数 \\(f(x)=\\int_0^x e^{\\cos t}\\,\\mathrm{d}t\\)，\\(g(x)=\\int_0^{\\sin x} e^{t^2}\\,\\mathrm{d}t\\)，则",
+      "options": [
+        "\\(f(x)\\) 为奇函数，\\(g(x)\\) 为偶函数",
+        "\\(f(x)\\) 为偶函数，\\(g(x)\\) 为奇函数",
+        "\\(f(x)\\) 与 \\(g(x)\\) 均为奇函数",
+        "\\(f(x)\\) 与 \\(g(x)\\) 均为偶函数"
+      ],
+      "answer": "C",
+      "explanation": "被积函数 \\(e^{\\cos t}\\) 为偶函数，偶函数的变上限积分为奇函数，故 \\(f\\) 奇。\n记 \\(F(u)=\\int_0^u e^{t^2}\\,\\mathrm{d}t\\)，被积函数偶 ⇒ \\(F\\) 奇；\\(g(x)=F(\\sin x)\\) 为奇函数与奇函数的复合，仍为奇函数。选 C。"
+    },
+    {
+      "id": 24, "type": "single", "typeLabel": "单选题", "no": "2", "score": 5,
+      "paper": "2024年数学（一）", "chapter": "多元函数积分学", "chNo": 5,
+      "source": "2024年考研数学（一）·第2题",
+      "stem": "设 \\(P=P(x,y,z)\\)，\\(Q=Q(x,y,z)\\) 均为连续函数，\\(\\Sigma\\) 为曲面 \\(z=\\sqrt{1-x^2-y^2}\\)（\\(x\\ge 0,\\ y\\ge 0\\)）的上侧，则 \\(\\iint_{\\Sigma} P\\,\\mathrm{d}y\\mathrm{d}z+Q\\,\\mathrm{d}z\\mathrm{d}x=\\)",
+      "options": [
+        "\\(\\iint_{\\Sigma}\\left(\\frac{x}{z}P+\\frac{y}{z}Q\\right)\\mathrm{d}x\\mathrm{d}y\\)",
+        "\\(\\iint_{\\Sigma}\\left(-\\frac{x}{z}P+\\frac{y}{z}Q\\right)\\mathrm{d}x\\mathrm{d}y\\)",
+        "\\(\\iint_{\\Sigma}\\left(\\frac{x}{z}P-\\frac{y}{z}Q\\right)\\mathrm{d}x\\mathrm{d}y\\)",
+        "\\(\\iint_{\\Sigma}\\left(-\\frac{x}{z}P-\\frac{y}{z}Q\\right)\\mathrm{d}x\\mathrm{d}y\\)"
+      ],
+      "answer": "A",
+      "explanation": "上侧单位法向量方向为 \\((-z_x,-z_y,1)=\\left(\\frac{x}{z},\\frac{y}{z},1\\right)\\)。两类曲面积分换算：\\(\\mathrm{d}y\\mathrm{d}z=\\cos\\alpha\\,\\mathrm{d}S=\\frac{x}{z}\\,\\mathrm{d}x\\mathrm{d}y\\)，\\(\\mathrm{d}z\\mathrm{d}x=\\cos\\beta\\,\\mathrm{d}S=\\frac{y}{z}\\,\\mathrm{d}x\\mathrm{d}y\\)，故原式 \\(=\\iint_{\\Sigma}\\left(\\frac{x}{z}P+\\frac{y}{z}Q\\right)\\mathrm{d}x\\mathrm{d}y\\)。选 A。"
+    },
+    {
+      "id": 25, "type": "single", "typeLabel": "单选题", "no": "3", "score": 5,
+      "paper": "2024年数学（一）", "chapter": "无穷级数", "chNo": 6,
+      "source": "2024年考研数学（一）·第3题",
+      "stem": "已知幂级数 \\(\\sum_{n=0}^{\\infty}a_nx^n\\) 的和函数为 \\(\\ln(2+x)\\)，则 \\(\\sum_{n=0}^{\\infty}n a_{2n}=\\)",
+      "options": ["\\(-\\frac{1}{6}\\)", "\\(-\\frac{1}{3}\\)", "\\(\\frac{1}{6}\\)", "\\(\\frac{1}{3}\\)"],
+      "answer": "A",
+      "explanation": "\\(\\ln(2+x)=\\ln 2+\\ln\\left(1+\\frac{x}{2}\\right)=\\ln 2+\\sum_{n=1}^{\\infty}\\frac{(-1)^{n-1}}{n\\,2^n}x^n\\)，故 \\(a_{2n}=-\\frac{1}{2n\\,4^n}\\)。\n$$\\sum_{n=1}^{\\infty}n a_{2n}=-\\frac{1}{2}\\sum_{n=1}^{\\infty}\\frac{1}{4^n}=-\\frac{1}{2}\\cdot\\frac{1/4}{1-1/4}=-\\frac{1}{6}$$\n选 A。"
+    },
+    {
+      "id": 26, "type": "single", "typeLabel": "单选题", "no": "4", "score": 5,
+      "paper": "2024年数学（一）", "chapter": "一元函数微分学", "chNo": 2,
+      "source": "2024年考研数学（一）·第4题",
+      "stem": "设函数 \\(f(x)\\) 在区间 \\((-1,1)\\) 内有定义，\\(\\lim_{x\\to 0}f(x)=0\\)，则",
+      "options": [
+        "当 \\(\\lim_{x\\to 0}\\frac{f(x)}{x}=m\\) 时，\\(f'(0)=m\\)",
+        "当 \\(f'(0)=m\\) 时，\\(\\lim_{x\\to 0}\\frac{f(x)}{x}=m\\)",
+        "当 \\(\\lim_{x\\to 0}f'(x)=m\\) 时，\\(f'(0)=m\\)",
+        "当 \\(f'(0)=m\\) 时，\\(\\lim_{x\\to 0}f'(x)=m\\)"
+      ],
+      "answer": "B",
+      "explanation": "题设只给 \\(\\lim_{x\\to0}f(x)=0\\)，并未给 \\(f(0)=0\\)。\nA 错：若 \\(f(0)\\neq 0\\)，\\(f\\) 在 0 处不连续，\\(f'(0)\\) 不存在。\nB 对：\\(f'(0)\\) 存在 ⇒ \\(f\\) 在 0 连续 ⇒ \\(f(0)=\\lim_{x\\to0}f(x)=0\\)，于是 \\(\\lim_{x\\to0}\\frac{f(x)}{x}=\\lim_{x\\to0}\\frac{f(x)-f(0)}{x}=f'(0)=m\\)。\nC 错：反例 \\(f(0)=1\\)，\\(f(x)=x\\ (x\\neq0)\\)，\\(\\lim f'(x)=1\\) 但 \\(f'(0)\\) 不存在。\nD 错：导函数未必连续，如 \\(f(x)=x^2\\sin\\frac{1}{x}\\)（补 \\(f(0)=0\\)）。选 B。"
+    },
+    {
+      "id": 27, "type": "single", "typeLabel": "单选题", "no": "5", "score": 5,
+      "paper": "2024年数学（一）", "chapter": "向量与线性方程组", "chNo": 9,
+      "source": "2024年考研数学（一）·第5题",
+      "note": "原卷配图以文字描述替代：三张平面两两相交且交于同一条公共直线。",
+      "stem": "在空间直角坐标系 \\(O-xyz\\) 中，三张平面 \\(\\pi_i:a_ix+b_iy+c_iz=d_i\\ (i=1,2,3)\\) 的位置关系为：三平面两两相交，且三条交线重合为一条公共直线。记 \\(\\boldsymbol{\\alpha}_i=(a_i,b_i,c_i)\\)，\\(\\boldsymbol{\\beta}_i=(a_i,b_i,c_i,d_i)\\)，若 \\(r\\begin{pmatrix}\\boldsymbol{\\alpha}_1\\\\ \\boldsymbol{\\alpha}_2\\\\ \\boldsymbol{\\alpha}_3\\end{pmatrix}=m\\)，\\(r\\begin{pmatrix}\\boldsymbol{\\beta}_1\\\\ \\boldsymbol{\\beta}_2\\\\ \\boldsymbol{\\beta}_3\\end{pmatrix}=n\\)，则",
+      "options": ["\\(m=1,n=2\\)", "\\(m=n=2\\)", "\\(m=2,n=3\\)", "\\(m=n=3\\)"],
+      "answer": "B",
+      "explanation": "三平面共一条直线 ⇒ 方程组有解且解集为 1 维直线 ⇒ \\(r(A)=r(\\bar A)=3-1=2\\)，即 \\(m=n=2\\)。选 B。"
+    },
+    {
+      "id": 28, "type": "single", "typeLabel": "单选题", "no": "6", "score": 5,
+      "paper": "2024年数学（一）", "chapter": "向量与线性方程组", "chNo": 9,
+      "source": "2024年考研数学（一）·第6题",
+      "stem": "设向量 \\(\\boldsymbol{\\alpha}_1=\\begin{pmatrix}a\\\\1\\\\-1\\\\1\\end{pmatrix}\\)，\\(\\boldsymbol{\\alpha}_2=\\begin{pmatrix}1\\\\1\\\\b\\\\a\\end{pmatrix}\\)，\\(\\boldsymbol{\\alpha}_3=\\begin{pmatrix}1\\\\a\\\\-1\\\\1\\end{pmatrix}\\)。若 \\(\\boldsymbol{\\alpha}_1,\\boldsymbol{\\alpha}_2,\\boldsymbol{\\alpha}_3\\) 线性相关，且其中任意两个向量均线性无关，则",
+      "options": ["\\(a=1,b\\neq -1\\)", "\\(a=1,b=-1\\)", "\\(a\\neq -2,b=2\\)", "\\(a=-2,b=2\\)"],
+      "answer": "D",
+      "explanation": "若 \\(a=1\\) 则 \\(\\boldsymbol{\\alpha}_1=\\boldsymbol{\\alpha}_3\\)，与“任意两个无关”矛盾，排除 A、B。\n\\(a\\neq1\\) 时 \\(\\boldsymbol{\\alpha}_1,\\boldsymbol{\\alpha}_3\\) 无关，相关意味着 \\(\\boldsymbol{\\alpha}_2=k_1\\boldsymbol{\\alpha}_1+k_2\\boldsymbol{\\alpha}_3\\)。比较第 3、4 分量：\\(-k_1-k_2=b\\)，\\(k_1+k_2=a\\) ⇒ \\(b=-a\\)；比较第 1、2 分量：\\(ak_1+k_2=1\\)，\\(k_1+ak_2=1\\)，相减得 \\((a-1)(k_1-k_2)=0\\) ⇒ \\(k_1=k_2\\)，代回得 \\(k_1=k_2=\\frac{1}{a+1}\\)，再由 \\(k_1+k_2=a\\) 得 \\(\\frac{2}{a+1}=a\\)，即 \\(a^2+a-2=0\\)，\\(a=-2\\)（舍 \\(a=1\\)），\\(b=2\\)。选 D。"
+    },
+    {
+      "id": 29, "type": "single", "typeLabel": "单选题", "no": "7", "score": 5,
+      "paper": "2024年数学（一）", "chapter": "特征值与二次型", "chNo": 10,
+      "source": "2024年考研数学（一）·第7题",
+      "stem": "设 \\(A\\) 是秩为 2 的 3 阶矩阵，\\(\\boldsymbol{\\alpha}\\) 是满足 \\(A\\boldsymbol{\\alpha}=\\boldsymbol{0}\\) 的非零向量。若对满足 \\(\\boldsymbol{\\beta}^{\\mathrm T}\\boldsymbol{\\alpha}=0\\) 的任意向量 \\(\\boldsymbol{\\beta}\\)，均有 \\(A\\boldsymbol{\\beta}=\\boldsymbol{\\beta}\\)，则",
+      "options": ["\\(A^3\\) 的迹为 2", "\\(A^3\\) 的迹为 5", "\\(A^5\\) 的迹为 7", "\\(A^5\\) 的迹为 9"],
+      "answer": "A",
+      "explanation": "\\(A\\boldsymbol{\\alpha}=0\\) 给出特征值 0；\\(\\boldsymbol{\\alpha}^{\\perp}\\) 是 2 维子空间且其上 \\(A\\) 为恒等映射，给出二重特征值 1。故 \\(A\\) 的特征值为 \\(0,1,1\\)，\\(A^3\\) 的特征值为 \\(0,1,1\\)，迹为 2。选 A。"
+    },
+    {
+      "id": 30, "type": "single", "typeLabel": "单选题", "no": "8", "score": 5,
+      "paper": "2024年数学（一）", "chapter": "随机变量及其分布", "chNo": 12,
+      "source": "2024年考研数学（一）·第8题",
+      "stem": "设随机变量 \\(X\\) 与 \\(Y\\) 相互独立，\\(X\\sim N(0,2)\\)，\\(Y\\sim N(-2,2)\\)。若 \\(P\\{2X+Y<a\\}=P\\{X>Y\\}\\)，则 \\(a=\\)",
+      "options": ["\\(-2-\\sqrt{10}\\)", "\\(-2+\\sqrt{10}\\)", "\\(-2-\\sqrt{6}\\)", "\\(-2+\\sqrt{6}\\)"],
+      "answer": "B",
+      "explanation": "\\(2X+Y\\sim N(-2,\\,4\\times2+2)=N(-2,10)\\)；\\(X-Y\\sim N(2,4)\\)。\n\\(P\\{X>Y\\}=P\\{X-Y>0\\}=1-\\Phi\\left(\\frac{0-2}{2}\\right)=\\Phi(1)\\)。\n\\(P\\{2X+Y<a\\}=\\Phi\\left(\\frac{a+2}{\\sqrt{10}}\\right)=\\Phi(1)\\) ⇒ \\(a=-2+\\sqrt{10}\\)。选 B。"
+    },
+    {
+      "id": 31, "type": "single", "typeLabel": "单选题", "no": "9", "score": 5,
+      "paper": "2024年数学（一）", "chapter": "数字特征", "chNo": 13,
+      "source": "2024年考研数学（一）·第9题",
+      "stem": "设随机变量 \\(X\\) 的概率密度为 \\(f(x)=\\begin{cases}2(1-x), & 0<x<1,\\\\ 0, & \\text{其他},\\end{cases}\\) 在 \\(X=x\\) 的条件下，\\(Y\\) 在区间 \\((x,1)\\) 上服从均匀分布，则 \\(\\mathrm{cov}(X,Y)=\\)",
+      "options": ["\\(-\\frac{1}{36}\\)", "\\(-\\frac{1}{72}\\)", "\\(\\frac{1}{72}\\)", "\\(\\frac{1}{36}\\)"],
+      "answer": "D",
+      "explanation": "\\(EX=\\int_0^1 2x(1-x)\\,\\mathrm{d}x=\\frac{1}{3}\\)，\\(EX^2=\\int_0^1 2x^2(1-x)\\,\\mathrm{d}x=\\frac{1}{6}\\)。\n\\(E(Y\\mid X=x)=\\frac{x+1}{2}\\)，故 \\(EY=\\frac{EX+1}{2}=\\frac{2}{3}\\)，\\(E(XY)=E\\left[X\\cdot\\frac{X+1}{2}\\right]=\\frac{EX^2+EX}{2}=\\frac{1}{4}\\)。\n\\(\\mathrm{cov}(X,Y)=\\frac{1}{4}-\\frac{1}{3}\\times\\frac{2}{3}=\\frac{1}{36}\\)。选 D。"
+    },
+    {
+      "id": 32, "type": "single", "typeLabel": "单选题", "no": "10", "score": 5,
+      "paper": "2024年数学（一）", "chapter": "随机变量及其分布", "chNo": 12,
+      "source": "2024年考研数学（一）·第10题",
+      "stem": "设随机变量 \\(X\\) 和 \\(Y\\) 相互独立，且都服从参数为 \\(\\lambda\\) 的指数分布，令 \\(Z=|X-Y|\\)，则下列与 \\(Z\\) 服从同一分布的是",
+      "options": ["\\(X+Y\\)", "\\(\\frac{X+Y}{2}\\)", "\\(2X\\)", "\\(X\\)"],
+      "answer": "D",
+      "explanation": "由指数分布的无记忆性：给定 \\(\\min(X,Y)\\) 后，\\(|X-Y|\\) 仍服从参数 \\(\\lambda\\) 的指数分布（两者中“剩余寿命”与原来同分布）。直接验证：\\(P\\{Z>t\\}=2\\int_0^{\\infty}\\lambda e^{-\\lambda x}e^{-\\lambda(x+t)}\\,\\mathrm{d}x=e^{-\\lambda t}\\)，即 \\(Z\\sim Exp(\\lambda)\\)，与 \\(X\\) 同分布。选 D。"
+    },
+    {
+      "id": 33, "type": "subjective", "typeLabel": "填空题", "no": "11", "score": 5,
+      "paper": "2024年数学（一）", "chapter": "函数、极限、连续", "chNo": 1,
+      "source": "2024年考研数学（一）·第11题",
+      "stem": "若 \\(\\lim_{x\\to 0}\\frac{(1+ax^2)^{\\sin x}-1}{x^3}=6\\)，则 \\(a=\\) ______。",
+      "answer": ["\\(6\\)"],
+      "explanation": "\\((1+ax^2)^{\\sin x}-1=e^{\\sin x\\ln(1+ax^2)}-1\\sim \\sin x\\cdot ax^2\\sim ax^3\\)，故极限为 \\(a=6\\)。"
+    },
+    {
+      "id": 34, "type": "subjective", "typeLabel": "填空题", "no": "12", "score": 5,
+      "paper": "2024年数学（一）", "chapter": "多元函数微分学", "chNo": 4,
+      "source": "2024年考研数学（一）·第12题",
+      "stem": "设 \\(z=f(u,v)\\) 有二阶连续导数，且 \\(\\mathrm{d}f\\big|_{(1,1)}=3\\,\\mathrm{d}u+4\\,\\mathrm{d}v\\)。若 \\(y=f(\\cos x,\\,1+x^2)\\)，则 \\(\\left.\\frac{\\mathrm{d}^2y}{\\mathrm{d}x^2}\\right|_{x=0}=\\) ______。",
+      "answer": ["\\(5\\)"],
+      "explanation": "由全微分知 \\(f_u(1,1)=3\\)，\\(f_v(1,1)=4\\)。\n\\(y'=-\\sin x\\,f_u+2x\\,f_v\\)，\n\\(y''=-\\cos x\\,f_u-\\sin x\\,(f_{uu}(-\\sin x)+f_{uv}\\cdot 2x)+2f_v+2x\\,(f_{vu}(-\\sin x)+f_{vv}\\cdot 2x)\\)。\n在 \\(x=0\\) 处 \\((u,v)=(1,1)\\)，含 \\(\\sin 0\\) 与 \\(x\\) 因子的项全为 0，得 \\(y''(0)=-f_u(1,1)+2f_v(1,1)=-3+8=5\\)。"
+    },
+    {
+      "id": 35, "type": "subjective", "typeLabel": "填空题", "no": "13", "score": 5,
+      "paper": "2024年数学（一）", "chapter": "无穷级数", "chNo": 6,
+      "source": "2024年考研数学（一）·第13题",
+      "stem": "若函数 \\(f(x)=x+1\\)，\\(x\\in[0,\\pi]\\)，其傅里叶余弦级数为 \\(f(x)=\\frac{a_0}{2}+\\sum_{n=1}^{\\infty}a_n\\cos nx\\)，则极限 \\(\\lim_{n\\to\\infty}n^2\\sin a_{2n-1}=\\) ______。",
+      "answer": ["\\(-\\frac{1}{\\pi}\\)"],
+      "explanation": "\\(a_n=\\frac{2}{\\pi}\\int_0^{\\pi}(x+1)\\cos nx\\,\\mathrm{d}x=\\frac{2}{\\pi}\\cdot\\frac{(-1)^n-1}{n^2}\\)，故 \\(a_{2n-1}=-\\frac{4}{\\pi(2n-1)^2}\\to 0\\)。\n\\(n^2\\sin a_{2n-1}\\sim n^2 a_{2n-1}=-\\frac{4n^2}{\\pi(2n-1)^2}\\to-\\frac{4}{4\\pi}=-\\frac{1}{\\pi}\\)。"
+    },
+    {
+      "id": 36, "type": "subjective", "typeLabel": "填空题", "no": "14", "score": 5,
+      "paper": "2024年数学（一）", "chapter": "常微分方程", "chNo": 7,
+      "source": "2024年考研数学（一）·第14题",
+      "stem": "微分方程 \\(y'=\\frac{1}{(x+y)^2}\\) 满足条件 \\(y(1)=0\\) 的解为 ______。",
+      "answer": ["\\(x=\\tan\\left(y+\\frac{\\pi}{4}\\right)-y\\)"],
+      "explanation": "视 \\(x\\) 为 \\(y\\) 的函数：\\(\\frac{\\mathrm{d}x}{\\mathrm{d}y}=(x+y)^2\\)。令 \\(u=x+y\\)，则 \\(\\frac{\\mathrm{d}u}{\\mathrm{d}y}=u^2+1\\)，分离变量 \\(\\arctan u=y+C\\)。\n由 \\(y(1)=0\\)：\\(u=1\\)，\\(\\arctan 1=\\frac{\\pi}{4}=C\\)，故 \\(x+y=\\tan\\left(y+\\frac{\\pi}{4}\\right)\\)，即 \\(x=\\tan\\left(y+\\frac{\\pi}{4}\\right)-y\\)。"
+    },
+    {
+      "id": 37, "type": "subjective", "typeLabel": "填空题", "no": "15", "score": 5,
+      "paper": "2024年数学（一）", "chapter": "特征值与二次型", "chNo": 10,
+      "source": "2024年考研数学（一）·第15题",
+      "stem": "设实矩阵 \\(A=\\begin{pmatrix}a+1&a\\\\ a&a\\end{pmatrix}\\)，若对任意实向量 \\(\\boldsymbol{\\alpha}=\\begin{pmatrix}x_1\\\\x_2\\end{pmatrix}\\)，\\(\\boldsymbol{\\beta}=\\begin{pmatrix}y_1\\\\y_2\\end{pmatrix}\\)，不等式 \\((\\boldsymbol{\\alpha}^{\\mathrm T}A\\boldsymbol{\\beta})^2\\le \\boldsymbol{\\alpha}^{\\mathrm T}A\\boldsymbol{\\alpha}\\cdot\\boldsymbol{\\beta}^{\\mathrm T}A\\boldsymbol{\\beta}\\) 都成立，则 \\(a\\) 的取值范围是 ______。",
+      "answer": ["\\(a\\ge 0\\)"],
+      "explanation": "该不等式即双线性形式的 Cauchy–Schwarz 不等式，对一切实向量成立当且仅当 \\(A\\) 半正定或半负定。\n\\(A\\) 对称，半正定条件：\\(a+1\\ge 0\\) 且 \\(|A|=a(a+1)-a^2=a\\ge 0\\) ⇒ \\(a\\ge 0\\)；半负定需 \\(a+1\\le 0\\) 且 \\(a\\ge 0\\)，不可能。故 \\(a\\ge 0\\)。"
+    },
+    {
+      "id": 38, "type": "subjective", "typeLabel": "填空题", "no": "16", "score": 5,
+      "paper": "2024年数学（一）", "chapter": "随机事件与概率", "chNo": 11,
+      "source": "2024年考研数学（一）·第16题",
+      "stem": "随机试验每次成功的概率为 \\(p\\)，现进行三次独立重复试验，已知至少成功一次的条件下全部成功的概率为 \\(\\frac{4}{13}\\)，则 \\(p=\\) ______。",
+      "answer": ["\\(\\frac{2}{3}\\)"],
+      "explanation": "\\(\\frac{p^3}{1-(1-p)^3}=\\frac{4}{13}\\) ⇒ \\(13p^3=4(3p-3p^2+p^3)\\) ⇒ \\(9p^3+12p^2-12p=0\\) ⇒ \\(3p(3p^2+4p-4)=0\\)。\n由 \\(0<p<1\\) 解 \\(3p^2+4p-4=0\\) 得 \\(p=\\frac{2}{3}\\)。"
+    },
+    {
+      "id": 39, "type": "subjective", "typeLabel": "解答题", "no": "17", "score": 10,
+      "paper": "2024年数学（一）", "chapter": "多元函数积分学", "chNo": 5,
+      "source": "2024年考研数学（一）·第17题",
+      "stem": "已知平面区域 \\(D=\\{(x,y)\\mid \\sqrt{1-y^2}\\le x\\le 1,\\ -1\\le y\\le 1\\}\\)，计算 \\(\\iint_D \\frac{x}{\\sqrt{x^2+y^2}}\\,\\mathrm{d}\\sigma\\)。",
+      "answer": ["\\(\\sqrt{2}+\\ln(1+\\sqrt{2})-2\\)"],
+      "explanation": "\\(D\\) 为单位圆右半外侧、直线 \\(x=1\\) 内侧的弓形区域。先对 \\(x\\) 积分：\\(\\int \\frac{x}{\\sqrt{x^2+y^2}}\\,\\mathrm{d}x=\\sqrt{x^2+y^2}\\)，\n$$\\iint_D=\\int_{-1}^{1}\\left[\\sqrt{x^2+y^2}\\right]_{\\sqrt{1-y^2}}^{1}\\mathrm{d}y=\\int_{-1}^{1}\\left(\\sqrt{1+y^2}-1\\right)\\mathrm{d}y=2\\int_0^1\\sqrt{1+y^2}\\,\\mathrm{d}y-2$$\n由 \\(\\int_0^1\\sqrt{1+y^2}\\,\\mathrm{d}y=\\frac{1}{2}\\left[y\\sqrt{1+y^2}+\\ln(y+\\sqrt{1+y^2})\\right]_0^1=\\frac{\\sqrt2+\\ln(1+\\sqrt2)}{2}\\)，得原式 \\(=\\sqrt2+\\ln(1+\\sqrt2)-2\\)。"
+    },
+    {
+      "id": 40, "type": "subjective", "typeLabel": "解答题", "no": "18", "score": 12,
+      "paper": "2024年数学（一）", "chapter": "多元函数微分学", "chNo": 4,
+      "source": "2024年考研数学（一）·第18题",
+      "stem": "设 \\(f(x,y)=x^3+y^3-(x+y)^2+3\\)，曲面 \\(z=f(x,y)\\) 在点 \\((1,1,1)\\) 处的切平面为 \\(T\\)，\\(T\\) 与三个坐标面所围有界区域在 \\(xOy\\) 面的投影为 \\(D\\)。\n（1）求 \\(T\\) 的方程；\n（2）求 \\(f(x,y)\\) 在 \\(D\\) 上的最大值和最小值。",
+      "answer": [
+        "切平面 \\(T:\\ x+y+z=3\\)",
+        "最大值 \\(21\\)，最小值 \\(\\frac{17}{27}\\)"
+      ],
+      "explanation": "（1）\\(f_x=3x^2-2(x+y)\\)，\\(f_y=3y^2-2(x+y)\\)，在 \\((1,1)\\) 处均为 \\(-1\\)，切平面 \\(z-1=-(x-1)-(y-1)\\)，即 \\(x+y+z=3\\)。\n（2）\\(D=\\{x\\ge0,\\ y\\ge0,\\ x+y\\le3\\}\\)。内部驻点：\\(f_x=f_y=0\\) ⇒ \\(x=y\\)，\\(3x^2-4x=0\\) ⇒ \\(x=\\frac{4}{3}\\)，\\(f\\left(\\frac{4}{3},\\frac{4}{3}\\right)=\\frac{128}{27}-\\frac{64}{9}+3=\\frac{17}{27}\\)。\n边界 \\(x=0\\)：\\(f=y^3-y^2+3\\) 在 \\([0,3]\\) 上最小 \\(\\frac{77}{27}\\)、最大 21；边界 \\(y=0\\) 对称；边界 \\(x+y=3\\)：\\(f=9x^2-27x+21\\) 最小 \\(\\frac{3}{4}\\)、端点 21。\n比较得最大值 \\(f(3,0)=f(0,3)=21\\)，最小值 \\(\\frac{17}{27}\\)。"
+    },
+    {
+      "id": 41, "type": "subjective", "typeLabel": "解答题", "no": "19", "score": 12,
+      "paper": "2024年数学（一）", "chapter": "一元函数微分学", "chNo": 2,
+      "source": "2024年考研数学（一）·第19题",
+      "stem": "设 \\(f(x)\\) 在 \\([0,1]\\) 上二阶可导，且 \\(|f''(x)|\\le 1\\)。证明：\n（1）当 \\(x\\in(0,1)\\) 时，\\(|f(x)-f(0)(1-x)-f(1)x|\\le \\frac{x(1-x)}{2}\\)；\n（2）\\(\\left|\\int_0^1 f(x)\\,\\mathrm{d}x-\\frac{f(0)+f(1)}{2}\\right|\\le \\frac{1}{12}\\)。",
+      "answer": ["证明见解析（泰勒公式 + 积分估计）。"],
+      "explanation": "（1）在点 \\(x\\) 处展开：\\(f(0)=f(x)-f'(x)x+\\frac{f''(\\xi_1)}{2}x^2\\)，\\(f(1)=f(x)+f'(x)(1-x)+\\frac{f''(\\xi_2)}{2}(1-x)^2\\)。第一式乘 \\((1-x)\\)、第二式乘 \\(x\\) 相加，一阶项相消：\n$$f(0)(1-x)+f(1)x=f(x)+\\frac{x(1-x)}{2}\\left[f''(\\xi_1)x+f''(\\xi_2)(1-x)\\right]$$\n故 \\(|f(x)-f(0)(1-x)-f(1)x|\\le\\frac{x(1-x)}{2}[x+(1-x)]=\\frac{x(1-x)}{2}\\)。\n（2）对（1）两边在 \\([0,1]\\) 上积分：\\(\\left|\\int_0^1 f-\\frac{f(0)+f(1)}{2}\\right|\\le\\int_0^1\\frac{x(1-x)}{2}\\,\\mathrm{d}x=\\frac{1}{2}\\left(\\frac{1}{2}-\\frac{1}{3}\\right)=\\frac{1}{12}\\)。证毕。"
+    },
+    {
+      "id": 42, "type": "subjective", "typeLabel": "解答题", "no": "20", "score": 12,
+      "paper": "2024年数学（一）", "chapter": "多元函数积分学", "chNo": 5,
+      "source": "2024年考研数学（一）·第20题",
+      "stem": "已知有向曲线 \\(L\\) 为球面 \\(x^2+y^2+z^2=2x\\) 与平面 \\(2x-z-1=0\\) 的交线，从 \\(z\\) 轴正向往 \\(z\\) 轴负向看去为逆时针方向。计算曲线积分\n$$\\int_L (6xyz-yz^2)\\,\\mathrm{d}x+2x^2z\\,\\mathrm{d}y+xyz\\,\\mathrm{d}z$$",
+      "answer": ["\\(\\frac{4\\pi}{5\\sqrt{5}}\\)（即 \\(\\frac{4\\sqrt{5}}{25}\\pi\\)）"],
+      "explanation": "用斯托克斯公式，取 \\(L\\) 所围平面圆盘 \\(\\Sigma\\)（平面 \\(2x-z-1=0\\) 上），由右手法则法向 \\(\\boldsymbol{n}=\\frac{1}{\\sqrt5}(-2,0,1)\\)。\n旋度 \\(\\nabla\\times\\boldsymbol{F}=(xz-2x^2,\\ 6xy-3yz,\\ z^2-2xz)\\)，\n$$(\\nabla\\times\\boldsymbol{F})\\cdot\\boldsymbol{n}=\\frac{-2(xz-2x^2)+(z^2-2xz)}{\\sqrt5}=\\frac{(2x-z)^2}{\\sqrt5}=\\frac{1}{\\sqrt5}\\quad(\\text{在平面上 }2x-z=1)$$\n球面即 \\((x-1)^2+y^2+z^2=1\\)，球心到平面距离 \\(\\frac{|2-0-1|}{\\sqrt5}=\\frac{1}{\\sqrt5}\\)，圆盘半径平方 \\(1-\\frac{1}{5}=\\frac{4}{5}\\)，面积 \\(\\frac{4\\pi}{5}\\)。\n原式 \\(=\\frac{1}{\\sqrt5}\\cdot\\frac{4\\pi}{5}=\\frac{4\\pi}{5\\sqrt5}\\)。"
+    },
+    {
+      "id": 43, "type": "subjective", "typeLabel": "解答题", "no": "21", "score": 12,
+      "paper": "2024年数学（一）", "chapter": "特征值与二次型", "chNo": 10,
+      "source": "2024年考研数学（一）·第21题",
+      "stem": "已知数列 \\(\\{x_n\\},\\{y_n\\},\\{z_n\\}\\) 满足 \\(x_0=-1,\\ y_0=0,\\ z_0=2\\)，且 \\(\\begin{cases}x_n=-2x_{n-1}+2z_{n-1}\\\\ y_n=-2y_{n-1}-2z_{n-1}\\\\ z_n=-6x_{n-1}-3y_{n-1}+3z_{n-1}\\end{cases}\\)。记 \\(\\boldsymbol{\\alpha}_n=(x_n,y_n,z_n)^{\\mathrm T}\\)，写出满足 \\(\\boldsymbol{\\alpha}_n=A\\boldsymbol{\\alpha}_{n-1}\\) 的矩阵 \\(A\\)，并求 \\(A^n\\) 及 \\(x_n,y_n,z_n\\ (n=1,2,\\cdots)\\)。",
+      "answer": [
+        "\\(A=\\begin{pmatrix}-2&0&2\\\\ 0&-2&-2\\\\ -6&-3&3\\end{pmatrix}\\)",
+        "\\(A^n=\\begin{pmatrix}-4+(-1)^{n+1}2^n & -2+(-1)^{n+1}2^n & 2\\\\ 4+(-1)^n2^{n+1} & 2+(-1)^n2^{n+1} & -2\\\\ -6 & -3 & 3\\end{pmatrix}\\)",
+        "\\(x_n=8+(-2)^n,\\quad y_n=-8+(-2)^{n+1},\\quad z_n=12\\)"
+      ],
+      "explanation": "由递推式直接读出 \\(A\\)。\\(A\\) 的特征值为 \\(-2,\\,-2,\\,3\\) 的组合结构：验证 \\(A\\begin{pmatrix}1\\\\1\\\\0\\end{pmatrix}=-2\\begin{pmatrix}1\\\\1\\\\0\\end{pmatrix}\\) 等可得若尔当分解，归纳验证所给 \\(A^n\\)（\\(n=1,2\\) 直接乘验证，递推 \\(A^{n+1}=A\\cdot A^n\\) 保持形式）。\n\\(\\boldsymbol{\\alpha}_n=A^n\\boldsymbol{\\alpha}_0\\)，\\(\\boldsymbol{\\alpha}_0=(-1,0,2)^{\\mathrm T}\\)：\n第一行 \\(=-(-4+(-1)^{n+1}2^n)+4=8+(-2)^n\\)；第二行 \\(=-(4+(-1)^n2^{n+1})-4=-8+(-2)^{n+1}\\)；第三行 \\(=6+6=12\\)。"
+    },
+    {
+      "id": 44, "type": "subjective", "typeLabel": "解答题", "no": "22", "score": 12,
+      "paper": "2024年数学（一）", "chapter": "数理统计", "chNo": 14,
+      "source": "2024年考研数学（一）·第22题",
+      "stem": "设总体 \\(X\\sim U(0,\\theta)\\)，\\(\\theta\\) 未知，\\(X_1,X_2,\\cdots,X_n\\) 为简单随机样本，\\(X_{(n)}=\\max(X_1,X_2,\\cdots,X_n)\\)，\\(T_c=cX_{(n)}\\)。\n（1）求 \\(c\\) 使 \\(T_c\\) 为 \\(\\theta\\) 的无偏估计；\n（2）记 \\(h(c)=E(T_c-\\theta)^2\\)，求 \\(c\\) 使 \\(h(c)\\) 取最小值。",
+      "answer": [
+        "\\(c=\\frac{n+1}{n}\\)",
+        "\\(c=\\frac{n+2}{n+1}\\)"
+      ],
+      "explanation": "\\(X_{(n)}\\) 的密度为 \\(\\frac{n x^{n-1}}{\\theta^n}\\ (0<x<\\theta)\\)，故 \\(EX_{(n)}=\\frac{n}{n+1}\\theta\\)，\\(EX_{(n)}^2=\\frac{n}{n+2}\\theta^2\\)。\n（1）\\(ET_c=c\\frac{n}{n+1}\\theta=\\theta\\) ⇒ \\(c=\\frac{n+1}{n}\\)。\n（2）\\(h(c)=c^2\\frac{n}{n+2}\\theta^2-2c\\frac{n}{n+1}\\theta^2+\\theta^2\\)，令 \\(h'(c)=2c\\frac{n}{n+2}-2\\frac{n}{n+1}=0\\) ⇒ \\(c=\\frac{n+2}{n+1}\\)（二次项系数正，为最小值点）。"
+    }
+  ]
+}

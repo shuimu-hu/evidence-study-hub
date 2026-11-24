@@ -1,0 +1,138 @@
+{
+  "name": "科研与实验方法客观题示例库",
+  "description": "覆盖单选 / 多选 / 判断三种客观题型，演示自动判分与循证解析（每题附原文出处）。",
+  "questions": [
+    {
+      "id": "rm-01",
+      "type": "single",
+      "chapter": "实验设计",
+      "stem": "在随机对照试验（RCT）中，对受试者进行随机分组的最主要目的是什么？",
+      "options": [
+        "保证每组样本量完全相等",
+        "使已知与未知的混杂因素在各组间趋于均衡",
+        "消除测量过程中的随机误差",
+        "让研究者可以主观挑选合适的受试者入组"
+      ],
+      "answer": "B",
+      "explanation": "随机化的核心价值在于：通过随机分配，已知和未知（无法测量）的混杂因素在期望意义上于各组间均衡分布，从而把组间结局差异归因于干预本身。随机化并不保证每组人数相等（可用区组随机化改善），也不能消除随机误差，更不允许研究者主观挑选入组。",
+      "source": "Schulz KF, Grimes DA.《The Lancet》2002; 359: 515–519, \"Generation of allocation sequences in randomised trials: chance, not choice\"；另见 CONSORT 2010 声明第 8 条。"
+    },
+    {
+      "id": "rm-02",
+      "type": "single",
+      "chapter": "统计推断",
+      "stem": "关于 p 值（p-value），下列哪种解释是正确的？",
+      "options": [
+        "原假设为真的概率",
+        "备择假设为假的概率",
+        "在原假设为真的前提下，观察到当前数据或更极端数据的概率",
+        "实验结果可以被重复出来的概率"
+      ],
+      "answer": "C",
+      "explanation": "p 值是条件概率 P(数据或更极端 | H₀ 为真)，它既不度量假说本身为真的概率，也不代表结果的可重复性。把 p 值误读为「原假设为真的概率」是最常见的统计谬误之一；效应大小与置信区间应与 p 值一并报告。",
+      "source": "Wasserstein RL, Lazar NA.《The American Statistician》2016; 70(2): 129–133, \"The ASA Statement on p-Values: Context, Process, and Purpose\"。"
+    },
+    {
+      "id": "rm-03",
+      "type": "multi",
+      "chapter": "可重复性",
+      "stem": "下列哪些做法有助于提高一项实证研究的可重复性（reproducibility）？（多选）",
+      "options": [
+        "在数据收集前对研究假设与分析计划进行预注册",
+        "公开脱敏后的原始数据与分析代码",
+        "只报告统计显著的结果，不显著的结果不予呈现",
+        "完整报告效应量、置信区间与实验条件细节"
+      ],
+      "answer": ["A", "B", "D"],
+      "explanation": "预注册锁定分析计划、防止 p-hacking 与 HARKing；公开数据与代码让他人可以复算；完整报告效应量与实验条件让复现者有据可依。「只报告显著结果」恰恰制造发表偏倚与结果选择偏倚，是可重复性危机的成因之一而非解法。",
+      "source": "Nosek BA et al.《PNAS》2018; 115(11): 2600–2606, \"The preregistration revolution\"；Munafò MR et al.《Nature Human Behaviour》2017; 1: 0021, \"A manifesto for reproducible science\"。"
+    },
+    {
+      "id": "rm-04",
+      "type": "judge",
+      "chapter": "因果推断",
+      "stem": "两个变量之间存在强相关关系，即可推断二者之间存在因果关系。",
+      "answer": false,
+      "explanation": "相关不等于因果。强相关可能来自混杂因素（如冰淇淋销量与溺水人数同受气温驱动）、反向因果或纯属巧合。确立因果需要随机干预、自然实验或满足可识别性假设的因果推断框架（如 DAG、do-算子）支撑。",
+      "source": "Pearl J, Mackenzie D.《The Book of Why》2018, 第 1 章「因果推断的阶梯」；Hernán MA, Robins JM.《Causal Inference: What If》2020, 第 1 章。"
+    },
+    {
+      "id": "rm-05",
+      "type": "single",
+      "chapter": "实验设计",
+      "stem": "临床试验中的「双盲」（double-blind）设计指的是什么？",
+      "options": [
+        "受试者与结局评估/干预实施者均不知道分组情况",
+        "两名独立评审专家背靠背审阅论文",
+        "同一批数据由两位统计师分别分析",
+        "试验在两个不同中心同时开展"
+      ],
+      "answer": "A",
+      "explanation": "双盲指受试者与研究者（干预实施者、结局评估者）双方均不知晓分组，用以同时控制受试者的安慰剂效应与观察者的测量/报告偏倚。其余选项描述的是同行评审、独立复算或多中心设计，与盲法无关。",
+      "source": "Schulz KF, Grimes DA.《The Lancet》2002; 359: 696–700, \"Blinding in randomised trials: hiding who got what\"。"
+    },
+    {
+      "id": "rm-06",
+      "type": "multi",
+      "chapter": "偏倚与误差",
+      "stem": "下列哪些属于系统性偏倚（bias），而非随机误差？（多选）",
+      "options": [
+        "选择偏倚：入组样本不能代表目标总体",
+        "确认偏倚：倾向于寻找和采信支持既有观点的证据",
+        "幸存者偏倚：只统计「存活下来」的个体而忽略被淘汰者",
+        "抽样波动：样本统计量围绕总体参数的随机起伏"
+      ],
+      "answer": ["A", "B", "C"],
+      "explanation": "选择偏倚、确认偏倚、幸存者偏倚都会使估计朝固定方向系统性偏离真值，增大样本量无法消除；抽样波动属于随机误差，方向不定，可通过增大样本量与重复测量缩小。区分二者是误差控制的前提。",
+      "source": "Sackett DL.《International Journal of Epidemiology》1979; 8(3): 279–286, \"Bias in analytic research\"；幸存者偏倚经典案例见 Mangel M, Samaniego FJ.《JASA》1984; 79: 259–267（二战轰炸机装甲研究）。"
+    },
+    {
+      "id": "rm-07",
+      "type": "judge",
+      "chapter": "偏倚与误差",
+      "stem": "只要样本量足够大，系统误差（偏倚）就会随之减小并趋于消失。",
+      "answer": false,
+      "explanation": "增大样本量只能压缩随机误差（标准误约按 1/√n 缩小），对系统误差无效：有偏的测量工具或抽样框架在大样本下只会更「精确地」偏离真值。消除偏倚必须依靠设计改进——校准仪器、随机化、盲法、校正抽样框等。",
+      "source": "Rothman KJ, Greenland S, Lash TL.《Modern Epidemiology》(3rd ed.) 2008, 第 8–9 章；Groves RM.《Survey Methodology》2009, 总调查误差框架（TSE）。"
+    },
+    {
+      "id": "rm-08",
+      "type": "single",
+      "chapter": "实验设计",
+      "stem": "在探究「某种肥料是否提高小麦产量」的实验中，设置不施肥对照组的核心作用是什么？",
+      "options": [
+        "节省实验成本与人力",
+        "提供反事实比较基准，以分离肥料效应与年景、土壤等背景变化",
+        "让实验田看起来更整齐美观",
+        "满足期刊对图表数量的要求"
+      ],
+      "answer": "B",
+      "explanation": "对照组给出「若不施加干预会发生什么」的反事实参照：同一年景、同一地块背景下，处理组与对照组的产量差才可归因于肥料。没有对照，单组前后对比无法排除气候、土壤本底等共变因素的干扰。",
+      "source": "Fisher RA.《The Design of Experiments》1935, 第 2 章；Montgomery DC.《Design and Analysis of Experiments》(9th ed.) 2017, 第 1 章「对照与随机化原则」。"
+    },
+    {
+      "id": "rm-09",
+      "type": "multi",
+      "chapter": "科研诚信",
+      "stem": "下列哪些行为符合科研诚信规范？（多选）",
+      "options": [
+        "如实记录全部原始数据，包括不符合预期的观测",
+        "按实际学术贡献确定作者署名与排序",
+        "为使结论显著而删除「不利」数据点且不说明理由",
+        "引用他人观点与成果时明确标注出处"
+      ],
+      "answer": ["A", "B", "D"],
+      "explanation": "完整保留原始记录、贡献者署名、规范引用都是科研诚信的基本要求。无说明地剔除不利数据属于数据篡改（falsification），与伪造（fabrication）、剽窃（plagiarism）并称 FFP 三大科研不端行为；确需剔除异常值必须预先声明准则并如实报告。",
+      "source": "美国 OSTP《Federal Policy on Research Misconduct》2000（FFP 定义）；中国科技部《科研诚信案件调查处理规则（试行）》2019；ICMJE 作者署名四条标准（2023 更新版）。"
+    },
+    {
+      "id": "rm-10",
+      "type": "judge",
+      "chapter": "可重复性",
+      "stem": "预注册（preregistration）要求研究者在收集数据之前，公开研究假设、样本量计划与主要分析方案。",
+      "answer": true,
+      "explanation": "预注册的本质是在「看到数据之前」锁定研究方案并加盖时间戳，使验证性分析与探索性分析可被区分，从而抑制事后编造假设（HARKing）与选择性分析（p-hacking）。注册平台如 OSF、AsPredicted、ClinicalTrials.gov 均要求数据采集前提交。",
+      "source": "Nosek BA, Ebersole CR, DeHaven AC, Mellor DT.《PNAS》2018; 115(11): 2600–2606, \"The preregistration revolution\"。"
+    }
+  ]
+}

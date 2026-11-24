@@ -1,0 +1,216 @@
+// 工作台外壳：主题、侧边栏、视图路由、共享模型配置弹窗、右键菜单基础设施
+import { byId, el } from './dom.js';
+import * as store from './store.js';
+import { initSearch } from './views/search.js';
+import { initVerify } from './views/verify.js';
+import { initSchedule } from './views/schedule.js';
+import { initModules, openReviewCardsDialog } from './views/modules.js';
+
+// 拖拽选择时 click 会落在按下/松开的共同祖先上，仅凭 click 目标判断「点外面」会误关面板
+let mouseDownTarget = null;
+document.addEventListener('mousedown', (e) => { mouseDownTarget = e.target; }, true);
+export const downInside = (sel) => !!(mouseDownTarget && mouseDownTarget.closest && mouseDownTarget.closest(sel));
+
+const mobileQuery = window.matchMedia('(max-width: 760px)');
+
+// ---- 主题 ----
+if (store.getTheme() === 'light') document.body.classList.add('light');
+byId('themeBtn').addEventListener('click', () => {
+  const light = document.body.classList.toggle('light');
+  store.setTheme(light ? 'light' : 'dark');
+});
+
+// ---- 侧边栏 ----
+byId('collapseBtn').addEventListener('click', () => document.body.classList.add('sidebar-collapsed'));
+byId('expandBtn').addEventListener('click', () => document.body.classList.remove('sidebar-collapsed'));
+byId('sidebarBackdrop').addEventListener('click', () => document.body.classList.add('sidebar-collapsed'));
+if (mobileQuery.matches) document.body.classList.add('sidebar-collapsed');
+mobileQuery.addEventListener('change', e => document.body.classList.toggle('sidebar-collapsed', e.matches));
+
+// ---- 视图路由 ----
+const VIEW_TITLES = { search: '一手检索', verify: '依据核查', learn: '辅助学习', practice: '循证刷题', vocab: '英语词卡', schedule: '本周课表' };
+const views = {};
+let activeView = null;
+
+export function showView(name) {
+  if (!VIEW_TITLES[name]) return;
+  if (activeView === name) return;
+  const prev = views[activeView];
+  if (prev?.onLeave) prev.onLeave();
+  activeView = name;
+  for (const key of Object.keys(VIEW_TITLES)) {
+    byId('view-' + key).hidden = key !== name;
+  }
+  document.querySelectorAll('.nav-item[data-view]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.view === name);
+  });
+  byId('viewTitle').textContent = VIEW_TITLES[name];
+  const next = views[name];
+  if (next?.onShow) next.onShow();
+  if (mobileQuery.matches) document.body.classList.add('sidebar-collapsed');
+}
+
+document.querySelectorAll('.nav-item[data-view]').forEach(btn => {
+  btn.addEventListener('click', () => showView(btn.dataset.view));
+});
+
+export function currentView() { return activeView; }
+export function closeSidebarOnMobile() {
+  if (mobileQuery.matches) document.body.classList.add('sidebar-collapsed');
+}
+
+// ---- 弹窗通用 ----
+const overlays = ['courseOverlay', 'settingsOverlay', 'llmOverlay'].map(byId);
+export function closeModals() {
+  overlays.forEach(o => o.classList.remove('open'));
+  byId('modelPop').hidden = true;
+}
+for (const overlay of overlays) {
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay && mouseDownTarget === overlay) closeModals();
+  });
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { closeModals(); closeCtx(); }
+});
+
+// ---- 模型与工具设置（全模块共享） ----
+const llmOverlay = byId('llmOverlay');
+let editId = null;
+
+function syncLlmStatus() {
+  const p = store.activeProfile();
+  const status = byId('llmStatus');
+  status.textContent = store.llmReady() ? `已配置：${p.name || p.model}` : '未配置模型';
+  status.classList.toggle('configured', store.llmReady());
+}
+
+function fillLlmFields(p) {
+  byId('llmName').value = p?.name || '';
+  byId('llmBase').value = p?.baseUrl || '';
+  byId('llmKey').value = p?.apiKey || '';
+  byId('llmModel').value = p?.model || '';
+  byId('llmThink').value = p?.thinking || 'auto';
+  byId('llmTavily').value = store.getTavilyKey();
+}
+
+function syncProfileSelect() {
+  const sel = byId('llmProfile');
+  sel.replaceChildren();
+  for (const pr of store.getProfiles()) {
+    const o = el('option', pr.name || pr.model);
+    o.value = pr.id;
+    sel.appendChild(o);
+  }
+  sel.value = editId || '';
+}
+
+export function openLlmModal() {
+  editId = store.getActiveId();
+  syncProfileSelect();
+  fillLlmFields(store.getProfiles().find(p => p.id === editId));
+  syncLlmStatus();
+  llmOverlay.classList.add('open');
+  setTimeout(() => byId('llmBase').focus(), 120);
+}
+
+byId('llmBtn').addEventListener('click', openLlmModal);
+byId('llmCancel').addEventListener('click', closeModals);
+byId('llmProfile').addEventListener('change', (e) => {
+  editId = e.target.value || null;
+  fillLlmFields(store.getProfiles().find(p => p.id === editId));
+});
+byId('llmNew').addEventListener('click', () => {
+  editId = null;
+  syncProfileSelect();
+  fillLlmFields(null);
+  byId('llmName').focus();
+});
+byId('llmSave').addEventListener('click', () => {
+  const baseUrl = byId('llmBase').value.trim().replace(/\/+$/, '');
+  const apiKey = byId('llmKey').value.trim();
+  const model = byId('llmModel').value.trim();
+  const status = byId('llmStatus');
+  if (!baseUrl || !apiKey || !model) { status.textContent = '请填写完整的接口地址、密钥与模型名称'; return; }
+  if (!/^https?:\/\//.test(baseUrl)) { status.textContent = '接口地址必须以 http:// 或 https:// 开头'; return; }
+  const id = editId && store.getProfiles().some(p => p.id === editId)
+    ? editId
+    : 'p' + Date.now() + Math.random().toString(36).slice(2, 6);
+  store.upsertProfile({ id, name: byId('llmName').value.trim() || model, baseUrl, apiKey, model, thinking: byId('llmThink').value });
+  store.setTavilyKey(byId('llmTavily').value.trim());
+  syncLlmStatus();
+  closeModals();
+});
+byId('llmClear').addEventListener('click', () => {
+  if (editId && store.getProfiles().some(p => p.id === editId)) store.removeProfile(editId);
+  editId = store.getActiveId();
+  syncProfileSelect();
+  fillLlmFields(store.getProfiles().find(p => p.id === editId));
+  syncLlmStatus();
+});
+store.subscribe('profiles', syncLlmStatus);
+syncLlmStatus();
+
+// ---- 右键快捷菜单 ----
+const ctxMenu = byId('ctxMenu');
+export function closeCtx() { ctxMenu.classList.remove('open'); }
+export function openCtx(x, y, label, items) {
+  ctxMenu.replaceChildren();
+  if (label) ctxMenu.appendChild(el('div', label, 'ctx-label'));
+  items.forEach(it => {
+    if (it === '-') { ctxMenu.appendChild(el('div', undefined, 'ctx-sep')); return; }
+    const b = el('button', undefined, 'ctx-item' + (it.danger ? ' danger' : ''));
+    b.type = 'button';
+    b.setAttribute('role', 'menuitem');
+    if (it.icon) b.insertAdjacentHTML('afterbegin', it.icon); // 仅限内置静态 SVG 常量
+    b.appendChild(el('span', it.label));
+    b.addEventListener('click', (e) => { e.stopPropagation(); closeCtx(); it.run(); });
+    ctxMenu.appendChild(b);
+  });
+  ctxMenu.classList.add('open');
+  const w = ctxMenu.offsetWidth, h = ctxMenu.offsetHeight;
+  const left = Math.max(8, Math.min(x, innerWidth - w - 8));
+  const top = Math.max(8, Math.min(y, innerHeight - h - 8));
+  ctxMenu.style.left = left + 'px';
+  ctxMenu.style.top = top + 'px';
+  ctxMenu.style.transformOrigin = (top < y ? 'bottom' : 'top') + ' ' + (left < x ? 'right' : 'left');
+}
+document.addEventListener('click', (e) => { if (!downInside('#ctxMenu')) closeCtx(); });
+document.addEventListener('scroll', closeCtx, true);
+window.addEventListener('resize', closeCtx);
+window.addEventListener('blur', closeCtx);
+
+export const ICONS = {
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-3a8.5 8.5 0 1 1 15-5.5Z"/></svg>',
+  grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5V5.5M16 2.5V5.5"/></svg>',
+  theme: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor" stroke="none"/></svg>',
+};
+
+// ---- 初始化各视图 ----
+const hub = { showView, currentView, closeSidebarOnMobile, openLlmModal, closeModals, openCtx, closeCtx, downInside, ICONS };
+views.search = initSearch(hub);
+views.verify = initVerify(hub);
+views.schedule = initSchedule(hub);
+const moduleViews = initModules(hub);
+views.learn = moduleViews.learn;
+views.practice = moduleViews.practice;
+views.vocab = moduleViews.vocab;
+byId('cardsBtn').addEventListener('click', openReviewCardsDialog);
+showView('search');
+
+document.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const view = views[activeView];
+  if (view?.onContextMenu && view.onContextMenu(e)) return;
+  if (views.search.onContextMenu(e)) return;
+  openCtx(e.clientX, e.clientY, null, [
+    { icon: ICONS.plus, label: '新检索对话', run: () => { showView('search'); views.search.newChat(); } },
+    { icon: ICONS.grid, label: '本周课表', run: () => showView('schedule') },
+    '-',
+    { icon: ICONS.theme, label: '切换深浅色主题', run: () => byId('themeBtn').click() },
+  ]);
+});

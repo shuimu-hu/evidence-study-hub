@@ -1,0 +1,564 @@
+/**
+ * tutor-view.js — 循证辅助学习模块主视图
+ * export mountTutorModule(rootEl, hooks) → { openWithContext(payload) }
+ */
+import { DEMO_SCRIPTS, getScriptById, matchReply } from './tutor-demos.js';
+import * as store from './tutor-store.js';
+
+const MOVE_LABELS = {
+  diagnose: '诊断定位', probe: '启发追问', hint: '阶梯提示',
+  rectify: '误解纠偏', confirm: '阶段确认', summarize: '总结归纳',
+};
+const STYLE_OPTIONS = [
+  { value: 'socratic', label: '苏格拉底' },
+  { value: 'analogy', label: '生活类比' },
+  { value: 'rigorous', label: '严谨推导' },
+  { value: 'concise', label: '极简要点' },
+  { value: 'balanced', label: '平衡' },
+];
+
+export function mountTutorModule(rootEl, hooks = {}) {
+  rootEl.classList.add('tutor-root');
+  let currentScript = null;
+  let llmBusy = false;
+
+  function render() {
+    const st = store.getState();
+    const sess = store.getActiveSession();
+    rootEl.innerHTML = buildLayout(st, sess);
+    bindEvents(st, sess);
+    renderMath();
+    scrollChat();
+  }
+
+  function buildLayout(st, sess) {
+    return `
+      <div class="tutor-layout">
+        <aside class="tutor-left">
+          <div class="tutor-left-header">
+            <h2 class="tutor-logo">🎓 循证导师</h2>
+            <button class="tutor-btn-icon" data-action="toggle-left" title="收起面板">◀</button>
+          </div>
+          ${buildModeSwitch(st)}
+          ${st.mode === 'demo' ? buildScriptPicker(st) : buildFreeTopicForm(st)}
+          ${buildSessionList(st)}
+          ${sess ? buildGoalsPanel(sess) : ''}
+          ${buildStyleSelector(st)}
+          ${buildGuardToggle(st)}
+          ${sess ? buildContextPanel(sess) : ''}
+          <div class="tutor-credits">
+            <small>教学策略参考 <a href="https://github.com/Li-Evan/BloomTutor" target="_blank" rel="noopener">BloomTutor</a> (MIT) ·
+            <a href="https://github.com/jsalsman/EduChat" target="_blank" rel="noopener">EduChat</a> (MIT) ·
+            <a href="https://github.com/eth-nlped/mathdial" target="_blank" rel="noopener">MathDial</a> (CC-BY-4.0)</small>
+          </div>
+        </aside>
+        <main class="tutor-right">
+          ${sess ? buildChatArea(sess, st) : buildWelcome(st)}
+        </main>
+      </div>`;
+  }
+
+  function buildModeSwitch(st) {
+    return `<div class="tutor-mode-switch">
+      <button class="tutor-mode-btn ${st.mode === 'demo' ? 'active' : ''}" data-mode="demo">免 Key 互动体验</button>
+      <button class="tutor-mode-btn ${st.mode === 'free' ? 'active' : ''}" data-mode="free">自由课题 & 我的材料</button>
+    </div>`;
+  }
+
+  function buildScriptPicker(st) {
+    return `<div class="tutor-script-picker">
+      <h3>选择剧本</h3>
+      ${DEMO_SCRIPTS.map(s => `
+        <button class="tutor-script-card ${st.activeSessionId && store.getActiveSession()?.scriptId === s.id ? 'active' : ''}" data-script="${s.id}">
+          <span class="tutor-script-icon">${s.icon}</span>
+          <span class="tutor-script-info">
+            <strong>${s.title}</strong>
+            <small>${s.courseName}</small>
+          </span>
+        </button>`).join('')}
+    </div>`;
+  }
+
+  function buildFreeTopicForm(st) {
+    return `<div class="tutor-free-form">
+      <h3>自由课题</h3>
+      <input class="tutor-input" data-field="topic" placeholder="输入学习主题，如：傅里叶变换的直觉" />
+      <textarea class="tutor-textarea" data-field="material" placeholder="粘贴你的材料/题目（可选）" rows="3"></textarea>
+      <button class="tutor-btn-primary" data-action="start-free">开始引导学习</button>
+      ${!hooks.getLlmConfig?.() ? '<p class="tutor-hint-text">💡 未检测到模型配置，将使用免 Key 互动剧本体验</p>' : ''}
+    </div>`;
+  }
+
+  function buildSessionList(st) {
+    const list = store.getSessionList();
+    if (!list.length) return '';
+    return `<div class="tutor-sessions">
+      <h3>学习会话</h3>
+      ${list.map(s => `
+        <div class="tutor-session-item ${s.id === st.activeSessionId ? 'active' : ''}" data-session="${s.id}">
+          <span class="tutor-session-title">${s.title}</span>
+          <span class="tutor-session-progress">${Math.round(s.progress * 100)}%</span>
+          <button class="tutor-btn-icon tutor-session-del" data-del-session="${s.id}" title="删除">×</button>
+        </div>`).join('')}
+    </div>`;
+  }
+
+  function buildGoalsPanel(sess) {
+    if (!sess.goals.length) return '';
+    const done = sess.completedGoalIds.length;
+    const total = sess.goals.length;
+    const pct = total ? Math.round(done / total * 100) : 0;
+    return `<div class="tutor-goals">
+      <h3>学习目标 <span class="tutor-progress-label">${done}/${total}</span></h3>
+      <div class="tutor-progress-bar"><div class="tutor-progress-fill" style="width:${pct}%"></div></div>
+      <ul class="tutor-goal-list">
+        ${sess.goals.map(g => `
+          <li class="tutor-goal-item ${sess.completedGoalIds.includes(g.id) ? 'done' : ''}">
+            <span class="tutor-check">${sess.completedGoalIds.includes(g.id) ? '☑' : '☐'}</span>
+            <span>${g.label}</span>
+          </li>`).join('')}
+      </ul>
+    </div>`;
+  }
+
+  function buildStyleSelector(st) {
+    return `<div class="tutor-style-selector">
+      <h3>教学风格</h3>
+      <div class="tutor-style-options">
+        ${STYLE_OPTIONS.map(o => `
+          <button class="tutor-style-btn ${st.teachingStyle === o.value ? 'active' : ''}" data-style="${o.value}">${o.label}</button>`).join('')}
+      </div>
+    </div>`;
+  }
+
+  function buildGuardToggle(st) {
+    return `<div class="tutor-guard">
+      <label class="tutor-toggle-label">
+        <span>🛡️ 防直接给答案</span>
+        <input type="checkbox" class="tutor-toggle" data-action="guard" ${st.guardNoSpoiler ? 'checked' : ''} />
+        <span class="tutor-toggle-slider"></span>
+      </label>
+    </div>`;
+  }
+
+  function buildContextPanel(sess) {
+    const paragraphs = parseContext(sess.context);
+    return `<details class="tutor-context-panel" ${sess.context ? 'open' : ''}>
+      <summary>📎 挂载参考依据 ${paragraphs.length ? `(${paragraphs.length} 段)` : ''}</summary>
+      <textarea class="tutor-textarea" data-field="context" placeholder="粘贴讲义段落或题目背景，空行分段自动标 [P1][P2]..." rows="4">${escHtml(sess.context)}</textarea>
+      ${paragraphs.length ? `<div class="tutor-context-preview">${paragraphs.map((p, i) => `<div class="tutor-para"><span class="tutor-para-tag">[P${i + 1}]</span> ${escHtml(p)}</div>`).join('')}</div>` : ''}
+    </details>`;
+  }
+
+  function buildWelcome(st) {
+    return `<div class="tutor-welcome">
+      <div class="tutor-welcome-icon">🎓</div>
+      <h2>循证辅助学习 · AI 导师</h2>
+      <p>选择左侧剧本开始免 Key 互动体验，或切换到「自由课题」使用真实模型。</p>
+      <p class="tutor-hint-text">支持跨模块唤起：刷题模块传入错题 → 自动开启针对性引导会话</p>
+      <div class="tutor-welcome-features">
+        <span>🧠 苏格拉底式追问</span>
+        <span>🪜 阶梯提示</span>
+        <span>🛡️ 防泄题护栏</span>
+        <span>📎 循证引用</span>
+      </div>
+    </div>`;
+  }
+
+  function buildChatArea(sess, st) {
+    const script = sess.scriptId ? getScriptById(sess.scriptId) : null;
+    const stage = script?.stages[sess.currentStageIndex] || null;
+    const isDone = script && sess.currentStageIndex >= script.stages.length;
+    return `
+      <div class="tutor-chat-header">
+        <button class="tutor-btn-icon tutor-back-btn" data-action="toggle-left" title="展开面板">☰</button>
+        <div class="tutor-chat-title">
+          <strong>${escHtml(sess.title)}</strong>
+          ${sess.courseName ? `<small>${escHtml(sess.courseName)}</small>` : ''}
+        </div>
+        ${sess.sourceModule ? `<span class="tutor-source-badge">来自: ${escHtml(sess.sourceModule)}</span>` : ''}
+      </div>
+      <div class="tutor-messages" id="tutor-messages">
+        ${sess.messages.map(m => buildMessage(m)).join('')}
+        ${isDone ? buildDoneCard(sess, script) : ''}
+        ${llmBusy ? '<div class="tutor-msg tutor-msg-tutor"><div class="tutor-typing">导师思考中<span class="tutor-dots">...</span></div></div>' : ''}
+      </div>
+      ${!isDone ? buildQuickActions(sess, st, stage) : buildDoneActions(sess, script)}
+      ${!isDone ? buildInputArea(sess, stage) : ''}`;
+  }
+
+  function buildMessage(m) {
+    const isTutor = m.role === 'tutor';
+    const badge = m.badge || MOVE_LABELS[m.move] || '';
+    return `<div class="tutor-msg ${isTutor ? 'tutor-msg-tutor' : 'tutor-msg-user'}">
+      ${isTutor && badge ? `<div class="tutor-move-badge tutor-move-${m.move || 'probe'}">${badge}</div>` : ''}
+      <div class="tutor-msg-body">${isTutor ? renderRichText(m.text) : escHtml(m.text)}</div>
+      ${m.citationRefs?.length ? `<div class="tutor-citations">${m.citationRefs.map(r => `<span class="tutor-cite-tag">[${r}]</span>`).join('')}</div>` : ''}
+    </div>`;
+  }
+
+  function buildDoneCard(sess, script) {
+    if (!script?.reviewCard) return '';
+    const rc = script.reviewCard;
+    return `<div class="tutor-done-card">
+      <div class="tutor-done-icon">🎉</div>
+      <h3>全部目标达成！</h3>
+      <div class="tutor-review-preview">
+        <strong>${escHtml(rc.title)}</strong>
+        <p>${renderRichText(rc.front)}</p>
+      </div>
+    </div>`;
+  }
+
+  function buildQuickActions(sess, st, stage) {
+    return `<div class="tutor-quick-actions">
+      <button class="tutor-action-btn" data-action="hint">🪜 给一步提示</button>
+      <button class="tutor-action-btn" data-action="analogy">🔄 换个类比讲</button>
+      <button class="tutor-action-btn" data-action="rephrase">🗣️ 用我的话复述</button>
+      <button class="tutor-action-btn" data-action="review-card">📇 生成复习卡</button>
+    </div>`;
+  }
+
+  function buildDoneActions(sess, script) {
+    return `<div class="tutor-quick-actions">
+      <button class="tutor-btn-primary" data-action="save-card">💾 保存复习卡</button>
+      <button class="tutor-action-btn" data-action="restart">🔄 重新学习</button>
+    </div>`;
+  }
+
+  function buildInputArea(sess, stage) {
+    const script = sess.scriptId ? getScriptById(sess.scriptId) : null;
+    const capsules = stage?.quickReplies || [];
+    return `<div class="tutor-input-area">
+      ${capsules.length ? `<div class="tutor-capsules">
+        ${capsules.map((qr, i) => `<button class="tutor-capsule ${qr.correct ? 'correct' : 'wrong'}" data-capsule="${i}">${escHtml(qr.text)}</button>`).join('')}
+      </div>` : ''}
+      <div class="tutor-input-row">
+        <input class="tutor-input tutor-chat-input" data-field="user-input" placeholder="输入你的思考..." />
+        <button class="tutor-btn-send" data-action="send">发送</button>
+      </div>
+    </div>`;
+  }
+
+  function bindEvents(st, sess) {
+    rootEl.querySelectorAll('[data-mode]').forEach(btn => {
+      btn.onclick = () => { store.setMode(btn.dataset.mode); render(); };
+    });
+    rootEl.querySelectorAll('[data-script]').forEach(btn => {
+      btn.onclick = () => startScript(btn.dataset.script);
+    });
+    rootEl.querySelectorAll('[data-style]').forEach(btn => {
+      btn.onclick = () => { store.setTeachingStyle(btn.dataset.style); render(); };
+    });
+    rootEl.querySelectorAll('[data-session]').forEach(el => {
+      el.onclick = (e) => {
+        if (e.target.closest('[data-del-session]')) return;
+        store.setActiveSession(el.dataset.session);
+        render();
+      };
+    });
+    rootEl.querySelectorAll('[data-del-session]').forEach(btn => {
+      btn.onclick = (e) => { e.stopPropagation(); store.deleteSession(btn.dataset.delSession); render(); };
+    });
+    const guardEl = rootEl.querySelector('[data-action="guard"]');
+    if (guardEl) guardEl.onchange = () => { store.setGuardNoSpoiler(guardEl.checked); };
+
+    rootEl.querySelectorAll('[data-action="toggle-left"]').forEach(btn => {
+      btn.onclick = () => { rootEl.querySelector('.tutor-layout')?.classList.toggle('left-collapsed'); };
+    });
+
+    const startFreeBtn = rootEl.querySelector('[data-action="start-free"]');
+    if (startFreeBtn) startFreeBtn.onclick = () => startFreeTopic();
+
+    const contextEl = rootEl.querySelector('[data-field="context"]');
+    if (contextEl && sess) {
+      contextEl.onchange = () => { store.setContext(sess.id, contextEl.value); render(); };
+    }
+
+    rootEl.querySelectorAll('[data-action="hint"]').forEach(btn => { btn.onclick = () => giveHint(sess); });
+    rootEl.querySelectorAll('[data-action="analogy"]').forEach(btn => { btn.onclick = () => requestAnalogy(sess); });
+    rootEl.querySelectorAll('[data-action="rephrase"]').forEach(btn => { btn.onclick = () => requestRephrase(sess); });
+    rootEl.querySelectorAll('[data-action="review-card"]').forEach(btn => { btn.onclick = () => generateReviewCard(sess); });
+    rootEl.querySelectorAll('[data-action="save-card"]').forEach(btn => { btn.onclick = () => saveReviewCard(sess); });
+    rootEl.querySelectorAll('[data-action="restart"]').forEach(btn => { btn.onclick = () => restartScript(sess); });
+
+    rootEl.querySelectorAll('[data-capsule]').forEach(btn => {
+      btn.onclick = () => {
+        const script = sess?.scriptId ? getScriptById(sess.scriptId) : null;
+        const stage = script?.stages[sess.currentStageIndex];
+        if (!stage) return;
+        const qr = stage.quickReplies[+btn.dataset.capsule];
+        if (qr) handleStudentReply(sess, qr.text, qr);
+      };
+    });
+
+    const sendBtn = rootEl.querySelector('[data-action="send"]');
+    const inputEl = rootEl.querySelector('[data-field="user-input"]');
+    if (sendBtn && inputEl) {
+      sendBtn.onclick = () => { if (inputEl.value.trim()) { handleFreeInput(sess, inputEl.value.trim()); inputEl.value = ''; } };
+      inputEl.onkeydown = (e) => { if (e.key === 'Enter' && inputEl.value.trim()) { handleFreeInput(sess, inputEl.value.trim()); inputEl.value = ''; } };
+    }
+  }
+
+  function startScript(scriptId) {
+    const script = getScriptById(scriptId);
+    if (!script) return;
+    currentScript = script;
+    const sess = store.createSession({
+      scriptId: script.id,
+      title: script.title,
+      topic: script.title,
+      courseName: script.courseName,
+      context: script.context || '',
+    });
+    store.setGoals(sess.id, script.goals);
+    const firstStage = script.stages[0];
+    store.addMessage(sess.id, { role: 'tutor', text: firstStage.tutorText, move: firstStage.move, badge: firstStage.badge });
+    render();
+  }
+
+  function startFreeTopic() {
+    const topicEl = rootEl.querySelector('[data-field="topic"]');
+    const materialEl = rootEl.querySelector('[data-field="material"]');
+    const topic = topicEl?.value?.trim() || '自由课题';
+    const material = materialEl?.value?.trim() || '';
+    const llmConfig = hooks.getLlmConfig?.();
+    if (!llmConfig) {
+      store.setMode('demo');
+      render();
+      return;
+    }
+    const sess = store.createSession({ title: topic, topic, material, courseName: '' });
+    store.setGoals(sess.id, [
+      { id: 'fg1', label: '理解核心概念' },
+      { id: 'fg2', label: '能用自己的话解释' },
+      { id: 'fg3', label: '应用到新情境' },
+    ]);
+    store.addMessage(sess.id, { role: 'tutor', text: `好的，我们来学习「${topic}」。先告诉我：你对这个主题目前了解多少？有没有具体的困惑点？`, move: 'diagnose', badge: '诊断定位' });
+    render();
+    if (material) callLlmTurn(sess, '（学生挂载了材料，请基于材料开始诊断）');
+  }
+
+  function handleStudentReply(sess, text, matchedQR) {
+    store.addMessage(sess.id, { role: 'user', text });
+    const script = getScriptById(sess.scriptId);
+    const stage = script?.stages[sess.currentStageIndex];
+    if (!stage) return;
+
+    if (matchedQR && matchedQR.correct) {
+      store.completeGoals(sess.id, stage.onCorrect.completeGoals);
+      store.addMessage(sess.id, { role: 'tutor', text: '✅ 正确！' + (stage.onCorrect.nextStage === 'done' ? ' 全部目标达成！' : ''), move: 'confirm', badge: '阶段确认' });
+      if (stage.onCorrect.nextStage === 'done') {
+        store.advanceStage(sess.id);
+      } else {
+        store.advanceStage(sess.id);
+        const next = script.stages[sess.currentStageIndex];
+        if (next) {
+          setTimeout(() => {
+            store.addMessage(sess.id, { role: 'tutor', text: next.tutorText, move: next.move, badge: next.badge });
+            render();
+          }, 400);
+        }
+      }
+    } else {
+      store.incrementStuck(sess.id);
+      const wrongReply = stage.onWrong;
+      store.addMessage(sess.id, {
+        role: 'tutor', text: wrongReply.reply,
+        move: wrongReply.move, badge: wrongReply.badge,
+        citationRefs: wrongReply.citationRefs || [],
+      });
+      if (sess.stuckCount >= 2 && stage.hints.length) {
+        store.addMessage(sess.id, { role: 'tutor', text: '🪜 结构化思路拆解：\n' + stage.hints.join('\n'), move: 'hint', badge: '阶梯提示' });
+      }
+    }
+    render();
+  }
+
+  function handleFreeInput(sess, text) {
+    store.addMessage(sess.id, { role: 'user', text });
+    const script = sess.scriptId ? getScriptById(sess.scriptId) : null;
+    if (script) {
+      const stage = script.stages[sess.currentStageIndex];
+      if (stage) {
+        const matched = matchReply(stage, text);
+        if (matched) { handleStudentReply(sess, text, matched); return; }
+        store.incrementStuck(sess.id);
+        store.addMessage(sess.id, { role: 'tutor', text: stage.onWrong.reply, move: 'rectify', badge: '误解纠偏', citationRefs: stage.onWrong.citationRefs || [] });
+        render();
+        return;
+      }
+    }
+    callLlmTurn(sess, text);
+  }
+
+  async function callLlmTurn(sess, userText) {
+    const llmConfig = hooks.getLlmConfig?.();
+    if (!llmConfig) return;
+    llmBusy = true;
+    render();
+    try {
+      const st = store.getState();
+      const res = await fetch('/api/tutor/turn', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: sess.messages.map(m => ({ role: m.role === 'tutor' ? 'assistant' : 'user', content: m.text })),
+          userText,
+          topic: sess.topic,
+          material: sess.material,
+          hiddenAnswer: sess.hiddenAnswer,
+          context: sess.context,
+          goals: sess.goals,
+          completedGoalIds: sess.completedGoalIds,
+          teachingStyle: st.teachingStyle,
+          guardNoSpoiler: st.guardNoSpoiler,
+          stuckCount: sess.stuckCount,
+          llmConfig,
+        }),
+      });
+      const data = await res.json();
+      store.addMessage(sess.id, {
+        role: 'tutor', text: data.reply,
+        move: data.pedagogicalMove, badge: MOVE_LABELS[data.pedagogicalMove] || '',
+        citationRefs: data.citationRefs || [],
+      });
+      if (data.completedGoalIds?.length) store.completeGoals(sess.id, data.completedGoalIds);
+      if (data.suggestedReplies?.length) {
+        sess._suggestedReplies = data.suggestedReplies;
+      }
+    } catch (e) {
+      store.addMessage(sess.id, { role: 'tutor', text: '⚠️ 模型请求失败，请检查配置或切换到免 Key 体验模式。', move: 'hint', badge: '提示' });
+    }
+    llmBusy = false;
+    render();
+  }
+
+  function giveHint(sess) {
+    const script = sess.scriptId ? getScriptById(sess.scriptId) : null;
+    const stage = script?.stages[sess.currentStageIndex];
+    if (stage?.hints) {
+      store.incrementHint(sess.id);
+      const level = Math.min(sess.hintLevel, stage.hints.length);
+      const hintText = stage.hints.slice(0, level).join('\n');
+      store.addMessage(sess.id, { role: 'tutor', text: hintText, move: 'hint', badge: '阶梯提示' });
+    } else {
+      store.addMessage(sess.id, { role: 'tutor', text: '试着把问题拆成更小的子问题：第一步你需要确认什么？', move: 'hint', badge: '阶梯提示' });
+    }
+    render();
+  }
+
+  function requestAnalogy(sess) {
+    const script = sess.scriptId ? getScriptById(sess.scriptId) : null;
+    const stage = script?.stages[sess.currentStageIndex];
+    const analogies = {
+      'math-limit': '想象两辆车赛跑：底数"趋1"是一辆快到终点的车，指数"趋∞"是无限加速。谁先到？取对数就像把赛道拉直，让速度差变成距离差来比较。',
+      'research-control': '班级平均分提高 ≠ 每个同学都进步了。就像"中国人均收入增长"不代表你工资涨了——群体统计和个体体验是两回事。',
+      'english-vocab': 'adapt 像变色龙调整自己适应环境；adopt 像领养一个孩子（接受外物）；adept 像老师傅手艺熟练（形容词）。',
+    };
+    const text = analogies[sess.scriptId] || '试着用生活中熟悉的场景来类比这个概念：什么现象和它有相似的结构？';
+    store.addMessage(sess.id, { role: 'tutor', text: '🔄 类比视角：\n' + text, move: 'probe', badge: '启发追问' });
+    render();
+  }
+
+  function requestRephrase(sess) {
+    store.addMessage(sess.id, { role: 'tutor', text: '🗣️ 请用你自己的话复述目前学到的核心要点（一两句话即可）。我来检验你的理解是否到位。', move: 'probe', badge: '启发追问' });
+    render();
+  }
+
+  function generateReviewCard(sess) {
+    const script = sess.scriptId ? getScriptById(sess.scriptId) : null;
+    const rc = script?.reviewCard;
+    if (rc) {
+      store.addMessage(sess.id, { role: 'tutor', text: `📇 复习卡已生成：\n**${rc.title}**\n\nQ: ${rc.front}\n\nA: ${rc.back}`, move: 'summarize', badge: '总结归纳' });
+    } else {
+      store.addMessage(sess.id, { role: 'tutor', text: '📇 请告诉我你想把哪些要点存入复习卡，我帮你整理成 Q&A 格式。', move: 'summarize', badge: '总结归纳' });
+    }
+    render();
+  }
+
+  function saveReviewCard(sess) {
+    const script = sess.scriptId ? getScriptById(sess.scriptId) : null;
+    const rc = script?.reviewCard;
+    const card = rc ? { ...rc, courseName: sess.courseName, sessionId: sess.id, savedAt: Date.now() }
+      : { title: sess.title, front: sess.topic, back: sess.messages.filter(m => m.role === 'tutor').map(m => m.text).join('\n').slice(0, 500), tags: [sess.courseName], courseName: sess.courseName, sessionId: sess.id, savedAt: Date.now() };
+    if (hooks.onSaveReviewCard) {
+      hooks.onSaveReviewCard(card);
+      store.addMessage(sess.id, { role: 'tutor', text: '💾 复习卡已保存到统一复习卡库！', move: 'confirm', badge: '阶段确认' });
+    } else {
+      const cards = JSON.parse(localStorage.getItem('tutor-review-cards') || '[]');
+      cards.push(card);
+      localStorage.setItem('tutor-review-cards', JSON.stringify(cards));
+      store.addMessage(sess.id, { role: 'tutor', text: '💾 复习卡已保存到本地！（接入主工作台后将同步到统一复习卡库）', move: 'confirm', badge: '阶段确认' });
+    }
+    render();
+  }
+
+  function restartScript(sess) {
+    if (!sess.scriptId) return;
+    store.deleteSession(sess.id);
+    startScript(sess.scriptId);
+  }
+
+  function openWithContext(payload) {
+    const { sourceModule, title, topic, material, question, hiddenAnswer, courseName, context } = payload;
+    const sess = store.createSession({ sourceModule, title: title || topic || '跨模块引导', topic, material, question, hiddenAnswer, courseName, context });
+    store.setGoals(sess.id, [
+      { id: 'xg1', label: '定位错误根因' },
+      { id: 'xg2', label: '理解正确思路' },
+      { id: 'xg3', label: '独立复述解法' },
+    ]);
+    const llmConfig = hooks.getLlmConfig?.();
+    const openingText = question
+      ? `我收到了来自「${sourceModule || '其他模块'}」的一道题目。让我来引导你思考：\n\n${question}\n\n先别急着看答案——告诉我你的第一步思路是什么？`
+      : `来自「${sourceModule || '其他模块'}」的学习任务：${topic || title}。你对这个内容目前有什么困惑？`;
+    store.addMessage(sess.id, { role: 'tutor', text: openingText, move: 'diagnose', badge: '诊断定位' });
+    store.setMode('free');
+    render();
+    if (llmConfig && (material || question)) callLlmTurn(sess, openingText);
+  }
+
+  function renderMath() {
+    if (window.katex && window.renderMathInElement) {
+      const msgEl = rootEl.querySelector('#tutor-messages');
+      if (msgEl) {
+        window.renderMathInElement(msgEl, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false },
+          ],
+          throwOnError: false,
+        });
+      }
+    }
+  }
+
+  function scrollChat() {
+    const el = rootEl.querySelector('#tutor-messages');
+    if (el) el.scrollTop = el.scrollHeight;
+  }
+
+  function renderRichText(text) {
+    let html = escHtml(text);
+    html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    html = html.replace(/\n/g, '<br>');
+    html = html.replace(/\[P(\d+)\]/g, '<span class="tutor-cite-inline">[P$1]</span>');
+    html = html.replace(/\$\$(.+?)\$\$/gs, (_, m) => `$$${m}$$`);
+    html = html.replace(/\$(.+?)\$/g, (_, m) => `$${m}$`);
+    return html;
+  }
+
+  function parseContext(text) {
+    if (!text) return [];
+    return text.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
+  }
+
+  function escHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  store.subscribe(() => {});
+  render();
+
+  return { openWithContext, refresh: render };
+}

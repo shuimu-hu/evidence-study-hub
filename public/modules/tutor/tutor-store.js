@@ -1,0 +1,183 @@
+/**
+ * tutor-store.js — 引导学习会话状态管理 + localStorage 持久化
+ */
+
+const STORAGE_KEY = 'tutor-module-state';
+
+const DEFAULT_STATE = {
+  sessions: [],
+  activeSessionId: null,
+  mode: 'demo',
+  teachingStyle: 'socratic',
+  guardNoSpoiler: true,
+  theme: 'dark',
+};
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return { ...DEFAULT_STATE, ...JSON.parse(raw) };
+  } catch (e) { /* ignore */ }
+  return { ...DEFAULT_STATE };
+}
+
+function save(state) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (e) { /* quota exceeded - silently skip */ }
+}
+
+let state = load();
+const listeners = new Set();
+
+function notify() {
+  save(state);
+  listeners.forEach(fn => fn(state));
+}
+
+export function subscribe(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+export function getState() {
+  return state;
+}
+
+export function setTheme(theme) {
+  state.theme = theme;
+  notify();
+}
+
+export function setMode(mode) {
+  state.mode = mode;
+  notify();
+}
+
+export function setTeachingStyle(style) {
+  state.teachingStyle = style;
+  notify();
+}
+
+export function setGuardNoSpoiler(val) {
+  state.guardNoSpoiler = val;
+  notify();
+}
+
+export function createSession({ scriptId, title, topic, material, question, hiddenAnswer, courseName, sourceModule, context }) {
+  const session = {
+    id: 'sess_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+    scriptId: scriptId || null,
+    title: title || topic || '自由课题',
+    topic: topic || '',
+    material: material || '',
+    question: question || '',
+    hiddenAnswer: hiddenAnswer || '',
+    courseName: courseName || '',
+    sourceModule: sourceModule || null,
+    context: context || '',
+    goals: [],
+    completedGoalIds: [],
+    messages: [],
+    currentStageIndex: 0,
+    hintLevel: 0,
+    stuckCount: 0,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+  state.sessions.unshift(session);
+  state.activeSessionId = session.id;
+  notify();
+  return session;
+}
+
+export function getActiveSession() {
+  return state.sessions.find(s => s.id === state.activeSessionId) || null;
+}
+
+export function setActiveSession(id) {
+  state.activeSessionId = id;
+  notify();
+}
+
+export function deleteSession(id) {
+  state.sessions = state.sessions.filter(s => s.id !== id);
+  if (state.activeSessionId === id) {
+    state.activeSessionId = state.sessions[0]?.id || null;
+  }
+  notify();
+}
+
+export function updateSession(id, patch) {
+  const sess = state.sessions.find(s => s.id === id);
+  if (!sess) return;
+  Object.assign(sess, patch, { updatedAt: Date.now() });
+  notify();
+}
+
+export function addMessage(sessionId, msg) {
+  const sess = state.sessions.find(s => s.id === sessionId);
+  if (!sess) return;
+  sess.messages.push({ ...msg, ts: Date.now() });
+  sess.updatedAt = Date.now();
+  notify();
+}
+
+export function completeGoals(sessionId, goalIds) {
+  const sess = state.sessions.find(s => s.id === sessionId);
+  if (!sess) return;
+  const set = new Set(sess.completedGoalIds);
+  goalIds.forEach(id => set.add(id));
+  sess.completedGoalIds = [...set];
+  sess.updatedAt = Date.now();
+  notify();
+}
+
+export function setGoals(sessionId, goals) {
+  const sess = state.sessions.find(s => s.id === sessionId);
+  if (!sess) return;
+  sess.goals = goals;
+  notify();
+}
+
+export function advanceStage(sessionId) {
+  const sess = state.sessions.find(s => s.id === sessionId);
+  if (!sess) return;
+  sess.currentStageIndex++;
+  sess.hintLevel = 0;
+  sess.stuckCount = 0;
+  sess.updatedAt = Date.now();
+  notify();
+}
+
+export function incrementHint(sessionId) {
+  const sess = state.sessions.find(s => s.id === sessionId);
+  if (!sess) return;
+  sess.hintLevel = Math.min(sess.hintLevel + 1, 2);
+  notify();
+}
+
+export function incrementStuck(sessionId) {
+  const sess = state.sessions.find(s => s.id === sessionId);
+  if (!sess) return;
+  sess.stuckCount++;
+  notify();
+}
+
+export function setContext(sessionId, context) {
+  const sess = state.sessions.find(s => s.id === sessionId);
+  if (!sess) return;
+  sess.context = context;
+  notify();
+}
+
+export function getSessionList() {
+  return state.sessions.map(s => ({
+    id: s.id,
+    title: s.title,
+    courseName: s.courseName,
+    scriptId: s.scriptId,
+    progress: s.goals.length ? s.completedGoalIds.length / s.goals.length : 0,
+    updatedAt: s.updatedAt,
+  }));
+}

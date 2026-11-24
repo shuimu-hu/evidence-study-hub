@@ -1,0 +1,16 @@
+node_modules/
+.env
+.env.local
+.env.*.local
+.DS_Store
+Thumbs.db
+
+# 自动化验收临时截图与结果产物
+tests/artifacts/
+desktop-*.png
+ipad-*.png
+r2-*.png
+r3-*.png
+r4-*.png
+r5-*.png
+result*.json

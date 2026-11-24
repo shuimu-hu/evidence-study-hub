@@ -1,0 +1,140 @@
+// 统一本地存储层：模型配置 / 课表 / 复习卡 / 检索对话 / 主题。
+// 后续「辅助学习 / 循证刷题」通过 courses 与 reviewCards 按课程关联复用。
+const listeners = new Map();
+
+export function subscribe(event, fn) {
+  if (!listeners.has(event)) listeners.set(event, new Set());
+  listeners.get(event).add(fn);
+  return () => listeners.get(event).delete(fn);
+}
+
+export function emit(event, data) {
+  for (const fn of listeners.get(event) || []) fn(data);
+}
+
+function read(key, fallback) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key));
+    return value ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function write(key, value) {
+  localStorage.setItem(key, JSON.stringify(value));
+}
+
+// ---- 主题 ----
+export function getTheme() {
+  return localStorage.getItem('theme') === 'light' ? 'light' : 'dark';
+}
+export function setTheme(theme) {
+  localStorage.setItem('theme', theme);
+}
+
+// ---- 模型配置 ----
+let profiles = read('llmProfiles', []);
+if (!Array.isArray(profiles)) profiles = [];
+let activeId = localStorage.getItem('llmActiveId') || null;
+if (!profiles.some(p => p.id === activeId)) activeId = profiles[0]?.id || null;
+
+export function getProfiles() { return profiles; }
+export function getActiveId() { return activeId; }
+export function activeProfile() { return profiles.find(p => p.id === activeId) || null; }
+export function llmReady() {
+  const p = activeProfile();
+  return !!(p && p.baseUrl && p.apiKey && p.model);
+}
+export function setActiveId(id) {
+  activeId = id;
+  persistProfiles();
+}
+export function upsertProfile(profile) {
+  const existing = profiles.find(p => p.id === profile.id);
+  if (existing) Object.assign(existing, profile);
+  else profiles.push(profile);
+  activeId = profile.id;
+  persistProfiles();
+}
+export function removeProfile(id) {
+  profiles = profiles.filter(p => p.id !== id);
+  if (activeId === id) activeId = profiles[0]?.id || null;
+  persistProfiles();
+}
+export function updateActiveThinking(thinking) {
+  const p = activeProfile();
+  if (!p) return;
+  p.thinking = thinking;
+  persistProfiles();
+}
+function persistProfiles() {
+  write('llmProfiles', profiles);
+  localStorage.setItem('llmActiveId', activeId || '');
+  emit('profiles');
+}
+
+export function getTavilyKey() { return localStorage.getItem('tavilyKey') || ''; }
+export function setTavilyKey(key) {
+  if (key) localStorage.setItem('tavilyKey', key);
+  else localStorage.removeItem('tavilyKey');
+}
+
+// 发给 /api/analyze 的模型配置（不含 thinking 等无关字段）
+export function analyzeLlmConfig() {
+  const p = activeProfile();
+  if (!p || !p.baseUrl || !p.model) return undefined;
+  return { baseUrl: p.baseUrl, apiKey: p.apiKey || '', model: p.model };
+}
+
+// ---- 课表 ----
+export const DEFAULT_PERIODS = [
+  ['08:00', '08:45'], ['08:55', '09:40'], ['10:00', '10:45'], ['10:55', '11:40'],
+  ['14:00', '14:45'], ['14:55', '15:40'], ['16:00', '16:45'], ['16:55', '17:40'],
+  ['19:00', '19:45'], ['19:55', '20:40'], ['20:50', '21:35'], ['21:45', '22:30'],
+].map(([start, end]) => ({ start, end }));
+
+let schedule = read('schedule', null);
+if (!schedule || !Array.isArray(schedule.periods) || !Array.isArray(schedule.courses)) {
+  schedule = { periods: DEFAULT_PERIODS.map(p => ({ ...p })), courses: [] };
+}
+export function getSchedule() { return schedule; }
+export function getCourses() { return schedule.courses; }
+export function saveSchedule() {
+  write('schedule', schedule);
+  emit('courses');
+}
+
+// ---- 复习卡（依据核查写入，辅助学习/刷题复用） ----
+let reviewCards = read('reviewCards', null);
+if (!Array.isArray(reviewCards)) {
+  const legacy = read('group-meeting-coach.cards.v1', []);
+  reviewCards = Array.isArray(legacy) ? legacy.map((card, i) => ({
+    id: `legacy-${i}`, createdAt: null, courseId: null, module: 'verify', ...card,
+  })) : [];
+}
+export function getReviewCards() { return reviewCards; }
+export function addReviewCard(card) {
+  const entry = {
+    id: 'card-' + Date.now() + Math.random().toString(36).slice(2, 6),
+    createdAt: new Date().toISOString(),
+    courseId: null,
+    module: 'verify',
+    ...card,
+  };
+  reviewCards = [entry, ...reviewCards];
+  write('reviewCards', reviewCards);
+  emit('reviewCards');
+  return entry;
+}
+export function removeReviewCard(id) {
+  reviewCards = reviewCards.filter(c => c.id !== id);
+  write('reviewCards', reviewCards);
+  emit('reviewCards');
+}
+
+// ---- 检索对话 ----
+let chats = read('chats', []);
+if (!Array.isArray(chats)) chats = [];
+export function getChats() { return chats; }
+export function saveChats() { write('chats', chats); }

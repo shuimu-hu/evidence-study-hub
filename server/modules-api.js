@@ -1,0 +1,428 @@
+/**
+ * modules-api.js — 三模块可选 AI 路由合并（自 quiz/vocab/tutor 各自 server.mjs 平移，零新增依赖）
+ *   POST /api/quiz/generate、/api/quiz/hint       （quiz-module）
+ *   POST /api/vocab/assist、/api/writing/evaluate （vocab-module）
+ *   POST /api/tutor/turn、/api/tutor/summarize    （tutor-module）
+ * 密钥纪律：API Key 仅透传转发给上游模型，不落盘、不写日志。
+ *
+ * 写作评分提示词设计参考 MIT 许可的 CET6-Full-Process-Learning
+ * (https://github.com/HCLEMINI/CET6-Full-Process-Learning, Copyright (c) 2025 Kecoya)
+ * 详见 public/modules/vocab/assets/THIRD_PARTY_LICENSES.md
+ *
+ * 教学策略致谢（仅借鉴思想，未搬运代码）：BloomTutor (MIT)、EduChat (MIT)、MathDial (CC-BY-4.0)。
+ */
+
+/* ================= quiz-module：/api/quiz/* ================= */
+
+function quizValidLlm(llm) {
+  return llm && typeof llm.baseUrl === 'string' && /^https?:\/\//.test(llm.baseUrl)
+    && typeof llm.apiKey === 'string' && llm.apiKey.length > 0
+    && typeof llm.model === 'string' && llm.model.length > 0;
+}
+
+async function quizChat(llm, messages, { temperature = 0.4, maxTokens = 2600 } = {}) {
+  const base = llm.baseUrl.replace(/\/+$/, '');
+  const url = /\/chat\/completions$/.test(base) ? base : base + '/chat/completions';
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 110000);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${llm.apiKey}` },
+      signal: ctrl.signal,
+      body: JSON.stringify({ model: llm.model, messages, temperature, max_tokens: maxTokens })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = data?.error?.message || data?.message || `上游模型服务返回 HTTP ${res.status}`;
+      throw new Error(msg);
+    }
+    const content = data?.choices?.[0]?.message?.content;
+    if (typeof content !== 'string' || !content.trim()) throw new Error('模型未返回有效内容');
+    return content.trim();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function extractJsonArray(text) {
+  let t = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  const start = t.indexOf('[');
+  const end = t.lastIndexOf(']');
+  if (start >= 0 && end > start) t = t.slice(start, end + 1);
+  return JSON.parse(t);
+}
+
+const GENERATE_SYS = `你是高校学习工作台的出题引擎。根据用户提供的讲义/复习卡内容，生成高质量客观练习题。
+严格只输出一个 JSON 数组（不要 markdown 代码块、不要解释文字），每个元素格式：
+{"type":"single|multi|judge","stem":"题干","options":["选项A文本","选项B文本",...],"answer":"B" 或 ["A","C"] 或 true/false,"explanation":"逐项解析，说明正确项为何正确、干扰项为何错误","source":"AI 生成（基于用户提供讲义）","chapter":"知识点章节名"}
+要求：
+- single 为单选（options 4 个，answer 为单个字母）；multi 为多选（options 4-5 个，answer 为字母数组，至少 2 个正确）；judge 为判断（无 options，answer 为 true/false）。
+- 题目必须紧扣讲义内容，干扰项要 plausible；explanation 必须给出依据，体现循证风格。
+- 判断题不要出「显然正确」的送分句，要考查易混淆点。`;
+
+const HINT_SYS = `你是苏格拉底式学习教练。学生正在做一道题，请你只给「一步提示」：
+- 指出思考方向、关键定义或第一步变形，帮助学生自己推进；
+- 严禁直接给出最终答案、完整解法或选项字母；
+- 中文回答，2-4 句话，语气鼓励、简洁；
+- 若学生已作答且错误，可点出其思路中第一个偏差，但仍不剧透答案。`;
+
+function quizFriendlyError(e) {
+  if (e?.name === 'AbortError') return '模型请求超时，请重试。';
+  const code = e?.cause?.code || '';
+  if (e?.message === 'fetch failed' || code) {
+    if (code === 'ECONNREFUSED') return '无法连接模型服务（baseUrl 拒绝连接），请检查配置。';
+    if (code === 'ENOTFOUND') return '模型服务域名无法解析，请检查 baseUrl。';
+    if (code === 'CERT_HAS_EXPIRED' || code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE') return '模型服务 TLS 证书校验失败。';
+    return '无法连接模型服务，请检查 baseUrl 与网络。';
+  }
+  return e?.message || '未知错误';
+}
+
+async function quizGenerate(req, res) {
+  const { llm, text, count = 5, types = ['single', 'judge'], difficulty = '进阶' } = req.body || {};
+  if (!quizValidLlm(llm)) return res.status(400).json({ error: '缺少有效模型配置（baseUrl / apiKey / model）。请在主工作台配置后重试。' });
+  if (typeof text !== 'string' || !text.trim()) return res.status(400).json({ error: '讲义内容为空。' });
+  const n = Math.min(Math.max(parseInt(count, 10) || 5, 1), 12);
+  const allow = (Array.isArray(types) ? types : []).filter(t => ['single', 'multi', 'judge'].includes(t));
+  if (!allow.length) return res.status(400).json({ error: '请至少选择一种题型。' });
+  try {
+    const content = await quizChat(llm, [
+      { role: 'system', content: GENERATE_SYS },
+      { role: 'user', content: `难度：${difficulty}\n题数：${n}\n题型范围：${allow.join('、')}\n\n讲义内容：\n${text.slice(0, 12000)}` }
+    ], { temperature: 0.5, maxTokens: 3800 });
+    let questions;
+    try { questions = extractJsonArray(content); } catch { return res.status(502).json({ error: '模型输出不是合法 JSON 数组，请重试。' }); }
+    if (!Array.isArray(questions) || !questions.length) return res.status(502).json({ error: '模型未生成有效题目，请重试。' });
+    res.json({ questions: questions.slice(0, n) });
+  } catch (e) {
+    res.status(502).json({ error: quizFriendlyError(e) });
+  }
+}
+
+async function quizHint(req, res) {
+  const { llm, question, myAnswer } = req.body || {};
+  if (!quizValidLlm(llm)) return res.status(400).json({ error: '缺少有效模型配置（baseUrl / apiKey / model）。请在主工作台配置后重试。' });
+  if (!question || typeof question.stem !== 'string') return res.status(400).json({ error: '缺少题目内容。' });
+  const opts = Array.isArray(question.options) ? question.options.map(o => `${o.key}. ${o.text}`).join('\n') : '';
+  try {
+    const hint = await quizChat(llm, [
+      { role: 'system', content: HINT_SYS },
+      { role: 'user', content: `题型：${question.kind || '未知'}\n章节：${question.chapter || ''}\n题干：${question.stem.slice(0, 4000)}\n${opts ? '选项：\n' + opts + '\n' : ''}学生作答：${String(myAnswer || '（未作答）').slice(0, 1500)}\n\n请给一步提示。` }
+    ], { temperature: 0.5, maxTokens: 500 });
+    res.json({ hint });
+  } catch (e) {
+    res.status(502).json({ error: quizFriendlyError(e) });
+  }
+}
+
+/* ================= vocab-module：/api/vocab/assist、/api/writing/evaluate ================= */
+
+function vocabResolveLlm(bodyLlm) {
+  const baseUrl = (bodyLlm?.baseUrl || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
+  const apiKey = bodyLlm?.apiKey || process.env.OPENAI_API_KEY || '';
+  const model = bodyLlm?.model || process.env.OPENAI_MODEL || '';
+  if (!apiKey || !model) return null;
+  return { baseUrl, apiKey, model };
+}
+
+async function vocabChat(llm, system, user, { json = false, timeoutMs = 90000 } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${llm.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${llm.apiKey}` },
+      body: JSON.stringify({
+        model: llm.model,
+        temperature: json ? 0.2 : 0.6,
+        ...(json ? { response_format: { type: 'json_object' } } : {}),
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user },
+        ],
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      let msg = `模型接口 HTTP ${res.status}`;
+      try { msg = JSON.parse(text)?.error?.message || msg; } catch { /* 保留默认 */ }
+      throw new Error(msg);
+    }
+    const data = await res.json();
+    const content = data?.choices?.[0]?.message?.content;
+    if (!content) throw new Error('模型返回为空');
+    return content;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const NO_LLM_MSG = '未配置模型：请在工作台「模型配置」中填写 OpenAI 兼容接口，或设置服务端环境变量 OPENAI_API_KEY / OPENAI_MODEL。未配置不影响词卡、背诵与字数自查功能。';
+
+/* 14 档考纲写作评分系统提示词（设计参考 MIT: system_evaluate_writing.txt，Copyright (c) 2025 Kecoya） */
+const WRITING_SYSTEM = `你是中国大学英语四、六级(CET-4/CET-6)与考研英语(一/二)「写作题」评分专家。学习者刚按题干写了一篇作文。CET 按《全国大学英语四、六级考试大纲》写作评分档次（14/11/8/5/2 档）；考研按大纲评分标准（小作文应用文/通知约 100 词，大作文图画/图表 160–200 词）。从切题、结构连贯、词汇、语法、词数五方面综合评判，并逐句挑出最值得修改的句子给出红绿对照精批。
+
+严格只输出一个 JSON 对象：
+{
+  "score": 0到100的整数(90-100≈14档优秀, 80-89≈11档良好, 60-79≈8档中等, 40-59≈5档, <40≈2档),
+  "level": "优秀|良好|中等|需加强",
+  "task_achievement": "内容切题与论点展开点评(中文,1-2句)",
+  "coherence": "结构与连贯性点评(中文,1-2句)",
+  "vocab": "词汇丰富度与准确性点评(中文,1-2句)",
+  "grammar": "语法与句式多样性点评(中文,1-2句)",
+  "word_count": 学习者作文英文词数(整数, 你来统计),
+  "strengths": ["亮点(中文,可多条)"],
+  "errors": ["典型错误或不足(中文,可多条)"],
+  "sentence_edits": [{"original":"学习者原文中值得修改的完整英文句子(原样摘录)","issue":"问题诊断(中文,1句,指出语法/用词/表达问题)","improved":"改进后的完整英文句子(地道、符合考试语域)"}],
+  "feedback": "中文,2-4条可执行的提升建议,用换行分隔"
+}
+
+sentence_edits 给 3–5 条（作文极短或几乎无错时可少于 3 条），优先挑语法错误、中式表达与可升级句式；original 必须逐字来自学习者作文，improved 必须是完整句子。
+评分依据：切题度与论据充分性、结构清晰连贯、词汇丰富准确、语法正确与句式多样、词数达标(以用户消息中给出的级别要求为准)。跑题、词数严重不足、语言支离破碎、大量基础语法错误时 score 应较低(≤50)；作文为空或几乎无有效内容时 score 应很低(≤20)。只输出 JSON，不要任何解释或前后缀文字。`;
+
+function vocabErrorReply(res, err) {
+  const msg = err?.name === 'AbortError' ? '模型请求超时' : (err?.message || '服务器内部错误');
+  res.status(500).json({ error: msg });
+}
+
+const WRITING_LEVEL_RANGES = {
+  'CET-4': '120–180 词（考纲要求不少于 120 词）',
+  'CET-6': '150–200 词（考纲要求不少于 150 词）',
+  '考研小作文': '80–120 词（应用文/通知，约 100 词）',
+  '考研大作文': '160–200 词（图画/图表作文，英语一不少于 160 词）',
+};
+
+async function writingEvaluate(req, res) {
+  try {
+    const body = req.body || {};
+    const text = String(body.text || '').slice(0, 8000);
+    const level = WRITING_LEVEL_RANGES[body.level] ? body.level : 'CET-6';
+    const title = String(body.title || '').slice(0, 200);
+    if (!text.trim()) return res.status(400).json({ error: '作文内容为空' });
+    const llm = vocabResolveLlm(body.llm);
+    if (!llm) return res.status(503).json({ error: NO_LLM_MSG });
+    const range = WRITING_LEVEL_RANGES[level];
+    const user = `考试级别：${level}\n题目：${title || '（自由仿写）'}\n词数要求：${range}\n\n学习者作文：\n${text}`;
+    const content = await vocabChat(llm, WRITING_SYSTEM, user, { json: true });
+    let parsed;
+    try {
+      parsed = JSON.parse(content.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim());
+    } catch {
+      throw new Error('模型未返回合法 JSON 评分结果');
+    }
+    if (typeof parsed.score !== 'number') throw new Error('评分结果缺少 score 字段');
+    parsed.score = Math.max(0, Math.min(100, Math.round(parsed.score)));
+    parsed.sentence_edits = (Array.isArray(parsed.sentence_edits) ? parsed.sentence_edits : [])
+      .filter(e => e && typeof e.original === 'string' && typeof e.improved === 'string' && e.original.trim() && e.improved.trim())
+      .slice(0, 5)
+      .map(e => ({ original: e.original.slice(0, 600), issue: String(e.issue || '').slice(0, 300), improved: e.improved.slice(0, 600) }));
+    res.json(parsed);
+  } catch (err) {
+    vocabErrorReply(res, err);
+  }
+}
+
+const ASSIST_SYSTEM = '你是「四六级学习工作台」的辅助学习导师，用简体中文回答，简洁、可执行、不超过 300 字。不要输出任何密钥或无关内容。';
+
+async function vocabAssist(req, res) {
+  try {
+    const body = req.body || {};
+    const llm = vocabResolveLlm(body.llm);
+    if (!llm) return res.status(503).json({ error: NO_LLM_MSG });
+    let user;
+    if (body.type === 'word') {
+      const word = String(body.word || '').slice(0, 60);
+      if (!word) return res.status(400).json({ error: '缺少 word 字段' });
+      const trans = Array.isArray(body.trans)
+        ? body.trans.slice(0, 6).map((t) => `${t.pos || ''} ${t.meaning || ''}`.trim()).join('；')
+        : '';
+      user = `请辨析四六级单词「${word}」：给出核心词义（词库释义：${trans || '无'}）、常见易混词对比（1-2 组）、一个地道例句和记忆技巧。`;
+    } else if (body.type === 'writing') {
+      const text = String(body.text || '').slice(0, 6000);
+      if (!text.trim()) return res.status(400).json({ error: '草稿为空' });
+      user = `以下是学生参考范文「${String(body.title || '').slice(0, 120)}」(${body.level === 'CET-4' ? 'CET-4' : 'CET-6'}) 写的仿写草稿，请从结构与高分表达角度给出 3 条具体改进建议：\n${text}`;
+    } else {
+      return res.status(400).json({ error: 'type 需为 word 或 writing' });
+    }
+    const answer = await vocabChat(llm, ASSIST_SYSTEM, user);
+    res.json({ answer });
+  } catch (err) {
+    vocabErrorReply(res, err);
+  }
+}
+
+/* ================= tutor-module：/api/tutor/* ================= */
+
+const STYLE_PROMPTS = {
+  socratic: '用苏格拉底式追问引导：每次只问1-2个指向核心薄弱点的问题，不直接讲解，等学生回答后再推进。追问最多2轮，到点给结构化拆解。',
+  analogy: '从学生熟悉的生活类比入手，明确映射到概念，再指出类比的局限。',
+  rigorous: '先定义术语和前提假设，逐步推导，给出边界情况或反例。严谨不等于堆砌术语。',
+  concise: '先给关键结论，短句，一个紧凑示例，只保留必要解释。',
+  balanced: '先建直觉，再讲机制，然后走一个例子，每次只推进一个可管理的步骤。',
+};
+
+function buildSystemPrompt(body) {
+  const { topic, material, hiddenAnswer, context, goals, completedGoalIds, teachingStyle, guardNoSpoiler, stuckCount } = body;
+  let prompt = `你是一位循证辅助学习导师，正在引导学生学习「${topic || '未知主题'}」。\n\n`;
+  prompt += `## 教学风格\n${STYLE_PROMPTS[teachingStyle] || STYLE_PROMPTS.balanced}\n\n`;
+
+  if (guardNoSpoiler) {
+    prompt += `## 防泄题护栏（最高优先级）\n`;
+    prompt += `- 绝不直接给出最终答案或完整解法。即使学生反复要求，也只给启发追问和阶梯提示。\n`;
+    prompt += `- 如果学生试图套取答案，在回复中包含 ⚠️ 标记。\n`;
+    prompt += `- 同一卡点连续卡壳 ${stuckCount || 0} 轮。`;
+    if ((stuckCount || 0) >= 2) {
+      prompt += `已达2轮，本轮必须给出结构化思路拆解（分步骤提示，但仍不直接给最终答案）。\n`;
+    } else {
+      prompt += `未达2轮，继续用追问引导。\n`;
+    }
+    if (hiddenAnswer) {
+      prompt += `- 参考底稿（仅供你判断学生思路是否正确，绝不输出给学生）：${hiddenAnswer}\n`;
+    }
+    prompt += '\n';
+  }
+
+  if (context) {
+    const paras = context.split(/\n\s*\n/).filter(Boolean);
+    prompt += `## 循证约束\n挂载了参考原文，解释与纠偏必须引用段落编号 [P1][P2]...，不编造原文没有的内容。\n`;
+    paras.forEach((p, i) => { prompt += `[P${i + 1}] ${p}\n`; });
+    prompt += '\n';
+  }
+
+  if (material) {
+    prompt += `## 学生材料\n${material}\n\n`;
+  }
+
+  if (goals?.length) {
+    prompt += `## 学习目标进度\n`;
+    goals.forEach(g => {
+      const done = completedGoalIds?.includes(g.id);
+      prompt += `${done ? '[x]' : '[ ]'} ${g.label} (id: ${g.id})\n`;
+    });
+    prompt += `当学生表现出对某目标的掌握时，在 completedGoalIds 中返回对应 id。\n\n`;
+  }
+
+  prompt += `## 输出格式\n返回严格 JSON（不要 markdown 代码块包裹）：
+{
+  "reply": "导师回复正文（支持 $LaTeX$ 和 **加粗**，引用原文用 [P1] 标记）",
+  "pedagogicalMove": "diagnose|probe|hint|rectify|confirm|summarize",
+  "completedGoalIds": ["本轮确认掌握的目标id"],
+  "suggestedReplies": ["2-3个学生可能的快捷回复"],
+  "hintAvailable": "下一步可给的提示内容",
+  "citationRefs": ["引用的段落编号如P1"]
+}
+只输出 JSON，不要其他文字。`;
+
+  return prompt;
+}
+
+async function tutorTurn(body) {
+  const { llmConfig, messages, userText } = body;
+  if (!llmConfig?.apiKey || !llmConfig?.baseUrl) {
+    return { reply: '未配置模型，请使用免 Key 互动体验模式。', pedagogicalMove: 'hint', completedGoalIds: [], suggestedReplies: [], hintAvailable: '', citationRefs: [] };
+  }
+
+  const systemPrompt = buildSystemPrompt(body);
+  const apiMessages = [
+    { role: 'system', content: systemPrompt },
+    ...(messages || []).slice(-12),
+    { role: 'user', content: userText },
+  ];
+
+  const baseUrl = llmConfig.baseUrl.replace(/\/$/, '');
+  const url = `${baseUrl}/chat/completions`;
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${llmConfig.apiKey}`,
+    },
+    body: JSON.stringify({
+      model: llmConfig.model || 'gpt-4o-mini',
+      messages: apiMessages,
+      temperature: 0.7,
+      max_tokens: 1500,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`LLM API ${res.status}: ${errText.slice(0, 200)}`);
+  }
+
+  const data = await res.json();
+  const raw = data.choices?.[0]?.message?.content || '';
+
+  try {
+    const cleaned = raw.replace(/^```json?\s*\n?/i, '').replace(/\n?```\s*$/i, '').trim();
+    const parsed = JSON.parse(cleaned);
+    return {
+      reply: parsed.reply || raw,
+      pedagogicalMove: parsed.pedagogicalMove || 'probe',
+      completedGoalIds: parsed.completedGoalIds || [],
+      suggestedReplies: parsed.suggestedReplies || [],
+      hintAvailable: parsed.hintAvailable || '',
+      citationRefs: parsed.citationRefs || [],
+    };
+  } catch {
+    return { reply: raw, pedagogicalMove: 'probe', completedGoalIds: [], suggestedReplies: [], hintAvailable: '', citationRefs: [] };
+  }
+}
+
+async function tutorSummarize(body) {
+  const { messages, topic, llmConfig } = body;
+  if (!llmConfig?.apiKey || !llmConfig?.baseUrl) {
+    const tutorMsgs = (messages || []).filter(m => m.role === 'assistant').map(m => m.content).join('\n');
+    return { title: topic || '学习总结', front: `关于「${topic}」的核心要点是什么？`, back: tutorMsgs.slice(0, 600), tags: [topic] };
+  }
+
+  const baseUrl = llmConfig.baseUrl.replace(/\/$/, '');
+  const res = await fetch(`${baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${llmConfig.apiKey}` },
+    body: JSON.stringify({
+      model: llmConfig.model || 'gpt-4o-mini',
+      messages: [
+        { role: 'system', content: '根据对话生成一张复习卡。返回JSON: {"title":"...","front":"问题","back":"答案要点","tags":["..."]}。只输出JSON。' },
+        { role: 'user', content: `主题：${topic}\n对话摘要：${(messages || []).slice(-8).map(m => m.content).join('\n').slice(0, 2000)}` },
+      ],
+      temperature: 0.5,
+      max_tokens: 800,
+    }),
+  });
+
+  const data = await res.json();
+  const raw = data.choices?.[0]?.message?.content || '';
+  try {
+    const cleaned = raw.replace(/^```json?\s*\n?/i, '').replace(/\n?```\s*$/i, '').trim();
+    return JSON.parse(cleaned);
+  } catch {
+    return { title: topic, front: topic, back: raw.slice(0, 500), tags: [topic] };
+  }
+}
+
+/* ================= 挂载 ================= */
+
+export function mountModulesApi(app) {
+  app.post('/api/quiz/generate', quizGenerate);
+  app.post('/api/quiz/hint', quizHint);
+  app.post('/api/vocab/assist', vocabAssist);
+  app.post('/api/writing/evaluate', writingEvaluate);
+  app.post('/api/tutor/turn', async (req, res) => {
+    try {
+      res.json(await tutorTurn(req.body || {}));
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+  app.post('/api/tutor/summarize', async (req, res) => {
+    try {
+      res.json(await tutorSummarize(req.body || {}));
+    } catch (e) {
+      res.status(500).json({ error: e.message });
+    }
+  });
+}

@@ -1,0 +1,231 @@
+// 新模块胶水层：辅助学习 / 循证刷题 / 英语词卡的懒挂载、跨模块联动与统一复习卡弹窗
+import { byId, el } from '../dom.js';
+import * as store from '../store.js';
+import { mountTutorModule } from '../../modules/tutor/tutor-view.js';
+import { mountVocabModule } from '../../modules/vocab/vocab-view.js';
+import { installWordLookup } from '../../modules/vocab/word-lookup.js';
+
+let hubRef = null;
+let tutorHandle = null;
+let vocabHandle = null;
+let quizApi = null;
+let quizMountPromise = null;
+
+const getLlmConfig = () => store.analyzeLlmConfig() || null;
+
+// ---- 联动①：跨模块唤起辅助学习 ----
+export function askTutor(payload) {
+  hubRef.showView('learn');
+  tutorHandle?.openWithContext(payload);
+}
+
+function quizAskTutor(p) {
+  askTutor({
+    sourceModule: 'quiz-module',
+    title: p.draftSummary ? `草稿陪练：${p.bank || p.kind || '题目'}` : `错题引导：${p.bank || p.kind || '题目'}`,
+    topic: p.kind || p.bank || '',
+    question: p.stem,
+    hiddenAnswer: p.answer,
+    context: p.draftSummary ? `学生草稿：${p.draftSummary}` : undefined,
+    material: [
+      p.draftSummary && `学生草稿：${p.draftSummary}`,
+      p.explanation,
+      p.myAnswer && `学生作答：${p.myAnswer}`,
+      p.source && `出处：${p.source}`,
+    ].filter(Boolean).join('\n\n'),
+  });
+}
+
+function vocabAskTutor(p) {
+  if (p.type === 'word') {
+    const trans = (p.trans || []).map(t => `${t.pos ? t.pos + '. ' : ''}${t.meaning}`).join('；');
+    const phrases = (p.phrases || []).map(ph => `${ph.en} → ${ph.zh}`).join('；');
+    askTutor({
+      sourceModule: 'vocab-module',
+      title: `词义辨析：${p.word}`,
+      topic: p.word,
+      question: `请帮我辨析单词「${p.word}」：核心词义、易混词对比与地道用法。`,
+      material: [
+        `词库释义：${trans || '无'}`,
+        phrases && `常见短语：${phrases}`,
+        p.book && `词书：${p.book}`,
+      ].filter(Boolean).join('\n'),
+    });
+  } else {
+    askTutor({
+      sourceModule: 'vocab-module',
+      title: `作文辅导：${p.title || '仿写'}`,
+      topic: p.title || '四六级写作',
+      question: `这是我按「${p.title || '范文'}」（${p.level || 'CET-6'}）写的仿写草稿（约 ${p.wordCount || 0} 词），请从结构与高分表达角度引导我改进。`,
+      material: `级别：${p.level || 'CET-6'}\n\n${p.text || ''}`,
+    });
+  }
+}
+
+// ---- 懒挂载（首次进入视图时初始化，离开不卸载，状态不丢失） ----
+function ensureLearn() {
+  if (tutorHandle) return;
+  tutorHandle = mountTutorModule(byId('learnSlot'), {
+    get courses() { return store.getCourses(); },
+    getLlmConfig,
+    onSaveReviewCard(card) {
+      try {
+        store.addReviewCard({
+          module: 'tutor',
+          source: card.courseName ? `辅助学习 · ${card.courseName}` : '辅助学习',
+          ...card,
+        });
+      } catch { /* 存储不可用时不阻断对话 */ }
+    },
+  });
+}
+
+function ensurePractice() {
+  if (quizApi || quizMountPromise) return quizMountPromise;
+  const slot = byId('practiceSlot');
+  slot.textContent = '模块加载中…';
+  quizMountPromise = (async () => {
+    try {
+      const { mountQuizModule } = await import('../../modules/quiz/quiz-view.js');
+      quizApi = await mountQuizModule(slot, {
+        assetsBase: '/modules/quiz/assets/',
+        get courses() { return store.getCourses(); },
+        getLlmConfig,
+        onSaveReviewCard(card) {
+          store.addReviewCard({
+            module: 'quiz',
+            title: [card.bank, card.type || card.kind].filter(Boolean).join(' · '),
+            front: card.stem,
+            back: `参考答案：${card.answer}\n\n解析：${card.explanation || '（无）'}${card.myAnswer ? `\n\n我的作答：${card.myAnswer}` : ''}${card.causes?.length ? `\n\n错因：${card.causes.join('、')}` : ''}${card.reviewNote ? `\n复盘笔记：${card.reviewNote}` : ''}`,
+            source: card.source || card.bank || '循证刷题',
+            tags: card.tags || [],
+          });
+        },
+        onAskTutor: quizAskTutor,
+      });
+    } catch (err) {
+      slot.textContent = '';
+      slot.append(el('p', `刷题模块加载失败：${err.message}`, 'note'));
+      quizMountPromise = null;
+    }
+  })();
+  return quizMountPromise;
+}
+
+function ensureVocab() {
+  if (vocabHandle) return;
+  vocabHandle = mountVocabModule(byId('vocabSlot'), {
+    getLlmConfig,
+    onSaveReviewCard(card) {
+      try {
+        store.addReviewCard({
+          module: 'vocab',
+          title: card.source === 'vocab-writing' ? '黄金句型' : '词卡',
+          ...card,
+        });
+      } catch { /* 存储不可用时模块自带本地兜底提示 */ }
+    },
+    onAskTutor: vocabAskTutor,
+  });
+}
+
+// ---- 联动③：统一复习卡弹窗（核查争点卡 + 多源问答卡） ----
+const MODULE_LABELS = { verify: '依据核查', quiz: '循证刷题', vocab: '英语词卡', tutor: '辅助学习' };
+const CARD_DELIMS = [
+  { left: '\\[', right: '\\]', display: true },
+  { left: '$$', right: '$$', display: true },
+  { left: '\\(', right: '\\)', display: false },
+  { left: '$', right: '$', display: false },
+];
+
+function typesetCards(node) {
+  if (!window.renderMathInElement) return;
+  try {
+    window.renderMathInElement(node, { delimiters: CARD_DELIMS, throwOnError: false, strict: 'ignore', trust: false });
+  } catch { /* 公式渲染失败不阻断展示 */ }
+}
+
+function renderVerifyCard(card) {
+  const details = el('details', undefined, 'review-card');
+  details.append(el('summary', card.front), el('p', card.source, 'note'), el('p', card.claim));
+  for (const issue of card.issues || []) {
+    const block = el('div');
+    block.append(el('p', `${issue.claim} · ${issue.label}。 ${issue.reason}`));
+    for (const { label, quote } of issue.citations || []) {
+      block.append(el('p', `${label} · “${quote}”`, 'note'));
+    }
+    details.append(block);
+  }
+  return details;
+}
+
+function renderQaCard(card) {
+  const details = el('details', undefined, 'review-card qa-card');
+  const summary = el('summary');
+  summary.append(el('span', card.front || card.title || '复习卡', 'qa-front'));
+  summary.append(el('span', MODULE_LABELS[card.module] || '复习卡', 'rc-badge rc-' + (card.module || 'other')));
+  details.append(summary);
+  if (card.title && card.title !== card.front) details.append(el('p', card.title, 'qa-title'));
+  if (card.back) details.append(el('p', card.back, 'qa-back'));
+  const tags = (card.tags || []).filter(Boolean);
+  if (tags.length) {
+    const row = el('div', undefined, 'qa-tags');
+    tags.forEach(t => row.append(el('span', String(t), 'qa-tag')));
+    details.append(row);
+  }
+  if (card.source) details.append(el('p', `来源：${card.source}`, 'note'));
+  const del = el('button', '删除这张卡', 'rc-del');
+  del.type = 'button';
+  del.addEventListener('click', () => store.removeReviewCard(card.id));
+  details.append(del);
+  return details;
+}
+
+function renderCardList() {
+  const list = byId('card-list');
+  list.replaceChildren();
+  const cards = store.getReviewCards();
+  if (!cards.length) {
+    list.append(el('p', '还没有复习卡。在依据核查、循证刷题、英语词卡或辅助学习里保存一张试试。', 'empty'));
+    return;
+  }
+  for (const card of cards) {
+    list.append(Array.isArray(card.issues) ? renderVerifyCard(card) : renderQaCard(card));
+  }
+  typesetCards(list);
+}
+
+export function openReviewCardsDialog() {
+  renderCardList();
+  const dialog = byId('cards-dialog');
+  if (!dialog.open) dialog.showModal();
+}
+
+function syncTopCardCount() {
+  byId('topCardCount').textContent = String(store.getReviewCards().length);
+}
+
+// ---- 初始化：视图生命周期 + 联动②划词查词 + 角标同步 ----
+export function initModules(hub) {
+  hubRef = hub;
+
+  for (const id of ['view-search', 'view-verify', 'view-practice', 'view-learn']) {
+    installWordLookup(byId(id));
+  }
+
+  store.subscribe('courses', () => {
+    quizApi?.refresh();
+    tutorHandle?.refresh();
+  });
+  store.subscribe('reviewCards', () => {
+    syncTopCardCount();
+    if (byId('cards-dialog').open) renderCardList();
+  });
+  syncTopCardCount();
+
+  return {
+    learn: { onShow: ensureLearn },
+    practice: { onShow: () => { void ensurePractice(); } },
+    vocab: { onShow: ensureVocab },
+  };
+}

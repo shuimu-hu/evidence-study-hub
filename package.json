@@ -1,0 +1,25 @@
+{
+  "name": "evidence-study-hub",
+  "version": "0.2.0",
+  "private": true,
+  "description": "循证学习工作台：一手检索 · 依据核查 · 本周课表（辅助学习 / 循证刷题预留）",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "cheerio": "^1.2.0",
+    "express": "^5.3.0",
+    "jsdom": "^31.0.1",
+    "pdfjs-dist": "6.5.438",
+    "unpdf": "^1.9.1"
+  },
+  "devDependencies": {
+    "katex": "^0.19.1",
+    "puppeteer-core": "^25.18.1"
+  }
+}

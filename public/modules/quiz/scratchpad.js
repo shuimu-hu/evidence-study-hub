@@ -1,0 +1,679 @@
+/**
+ * scratchpad.js — 循证刷题 · 多页翻页手写草稿纸（独立 ES Module）
+ *
+ * 面向平板 / iPad / 触控笔：Pointer Events + 二次贝塞尔平滑 + 压感线宽 + 防手掌误触。
+ * 笔画以轻量矢量数组按题目 uid 持久化到 localStorage（键：evidenceQuiz.scratchpad.v1），
+ * 最近 40 题 LRU + 总容量保护，切题自动加载对应草稿，互不串页。
+ *
+ * 用法：
+ *   import { mountScratchpad } from './scratchpad.js';
+ *   const pad = mountScratchpad({ onChange(info) {} });
+ *   pad.setQuestion(uid, label);  pad.toggle();  pad.pageCount(uid);  pad.destroy();
+ *
+ * 样式严格限定在 .qz-pad 命名空间（scratchpad.css），深/浅色跟随 body.light。
+ */
+
+const STORE_KEY = 'evidenceQuiz.scratchpad.v1';
+const MAX_ITEMS = 40;               // 最近 40 题 LRU
+const MAX_CHARS = 2_000_000;        // 序列化容量保护（约 2MB）
+const LOGICAL_W = 1000;             // 笔画统一存储的逻辑坐标宽度，跨尺寸等比还原
+const SIZES = [2.4, 4.2, 7];        // 细 / 中 / 粗（逻辑像素）
+const COLORS = ['ink', 'blue', 'red', 'hl'];
+const PATTERNS = ['blank', 'grid', 'lines', 'axes'];
+const LAYOUTS = ['side', 'bottom', 'float'];
+
+function ensurePadCss() {
+  if (document.querySelector('link[data-qz-pad-css]')) return;
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = new URL('scratchpad.css', import.meta.url).href;
+  link.dataset.qzPadCss = '1';
+  document.head.append(link);
+}
+
+function h(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') n.className = v;
+    else if (k === 'text') n.textContent = v;
+    else if (k.startsWith('on') && typeof v === 'function') n.addEventListener(k.slice(2).toLowerCase(), v);
+    else n.setAttribute(k, v === true ? '' : String(v));
+  }
+  for (const kid of kids.flat()) {
+    if (kid == null || kid === false) continue;
+    n.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return n;
+}
+
+const isLight = () => document.body.classList.contains('light');
+
+function resolveColor(token) {
+  const light = isLight();
+  switch (token) {
+    case 'blue': return light ? '#2456c4' : '#6ea8fe';
+    case 'red': return light ? '#cf3a30' : '#ff6b6b';
+    case 'hl': return light ? '#f2c518' : '#ffd83d';
+    default: return light ? '#262a20' : '#e9eae3';   // ink：黑/白自适应主色
+  }
+}
+
+function paperColor() { return isLight() ? '#fcfbf3' : '#101510'; }
+function patternColor() { return isLight() ? 'rgba(96, 112, 70, .18)' : 'rgba(160, 190, 140, .12)'; }
+function axisColor() { return isLight() ? 'rgba(96, 112, 70, .55)' : 'rgba(160, 190, 140, .5)'; }
+
+/* ---------- 持久化（LRU + 容量保护） ---------- */
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return { v: 1, prefs: {}, items: {} };
+    const d = JSON.parse(raw);
+    if (!d || typeof d !== 'object' || !d.items) throw new Error('bad shape');
+    return { v: 1, prefs: d.prefs || {}, items: d.items || {} };
+  } catch {
+    return { v: 1, prefs: {}, items: {} };
+  }
+}
+
+export function mountScratchpad(hooks = {}) {
+  ensurePadCss();
+  const data = loadData();
+  const prefs = {
+    color: COLORS.includes(data.prefs.color) ? data.prefs.color : 'ink',
+    size: [0, 1, 2].includes(data.prefs.size) ? data.prefs.size : 1,
+    eraser: false,
+    penOnly: data.prefs.penOnly !== false,
+    pattern: PATTERNS.includes(data.prefs.pattern) ? data.prefs.pattern : 'grid',
+    layout: LAYOUTS.includes(data.prefs.layout) ? data.prefs.layout : 'side'
+  };
+
+  /* ---------- 运行状态 ---------- */
+  const R = {
+    uid: null, label: '', page: 0,
+    open: false, min: false,
+    undo: [], redo: [],
+    stroke: null, pointerId: null,
+    floatPos: null, saveTimer: null
+  };
+
+  const item = (uid = R.uid, create = false) => {
+    if (!uid) return null;
+    let it = data.items[uid];
+    if (!it && create) {
+      it = data.items[uid] = { t: Date.now(), i: 0, p: [{ s: [] }] };
+    }
+    if (it && (!Array.isArray(it.p) || !it.p.length)) it.p = [{ s: [] }];
+    return it || null;
+  };
+  const pages = () => item()?.p || [{ s: [] }];
+  const pageObj = () => {
+    const p = pages();
+    R.page = Math.min(Math.max(R.page, 0), p.length - 1);
+    return p[R.page];
+  };
+  const contentPages = uid => {
+    const it = item(uid);
+    return it ? it.p.filter(pg => pg.s && pg.s.length).length : 0;
+  };
+
+  /** 草稿摘要：页数 / 有笔迹页数 / 各页笔画数，供跨模块联动（不含答案） */
+  function summary(uid = R.uid) {
+    const it = item(uid);
+    if (!it) return { pages: 0, contentPages: 0, strokes: [] };
+    const strokes = it.p.map(pg => (pg.s || []).length);
+    return { pages: it.p.length, contentPages: strokes.filter(n => n > 0).length, strokes };
+  }
+
+  function emitChange() {
+    if (typeof hooks.onChange === 'function') {
+      try { hooks.onChange({ uid: R.uid, pages: contentPages(R.uid) }); } catch { /* 宿主回调异常不阻断书写 */ }
+    }
+  }
+
+  function persistNow() {
+    clearTimeout(R.saveTimer); R.saveTimer = null;
+    data.prefs = { color: prefs.color, size: prefs.size, penOnly: prefs.penOnly, pattern: prefs.pattern, layout: prefs.layout };
+    const entries = Object.entries(data.items).sort((a, b) => (b[1].t || 0) - (a[1].t || 0));
+    for (const [uid] of entries.slice(MAX_ITEMS)) delete data.items[uid];
+    let json = JSON.stringify(data);
+    while (json.length > MAX_CHARS) {
+      const rest = Object.entries(data.items).sort((a, b) => (a[1].t || 0) - (b[1].t || 0));
+      if (rest.length <= 1) break;
+      delete data.items[rest[0][0]];
+      json = JSON.stringify(data);
+    }
+    try {
+      localStorage.setItem(STORE_KEY, json);
+    } catch {
+      // 存储配额不足：逐题淘汰最旧草稿后重试
+      const rest = Object.entries(data.items).sort((a, b) => (a[1].t || 0) - (b[1].t || 0));
+      for (const [uid] of rest) {
+        if (uid === R.uid) continue;
+        delete data.items[uid];
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); return; } catch { /* 继续淘汰 */ }
+      }
+    }
+  }
+  const scheduleSave = () => { clearTimeout(R.saveTimer); R.saveTimer = setTimeout(persistNow, 350); };
+
+  /* ---------- DOM 骨架 ---------- */
+  const qlabel = h('span', { class: 'qz-pad-qlabel', text: '未选题' });
+  const layoutBtns = LAYOUTS.map(l => h('button', {
+    class: 'qz-pad-seg-btn', 'data-l': l,
+    title: l === 'side' ? '右侧分屏（窄屏自动变为底部抽屉）' : l === 'bottom' ? '底部抽屉分屏' : '半透明浮层，可拖动、可最小化',
+    text: l === 'side' ? '⫿ 侧栏' : l === 'bottom' ? '⬒ 底部' : '❐ 浮层',
+    onclick: () => setLayout(l)
+  }));
+  const btnMin = h('button', { class: 'qz-pad-icon', title: '最小化为悬浮笔', onclick: () => setMin(true) }, '—');
+  const btnClose = h('button', { class: 'qz-pad-icon', title: '收起草稿纸（D）', onclick: () => setOpen(false) }, '✕');
+  const head = h('div', { class: 'qz-pad-head' },
+    h('span', { class: 'qz-pad-title' }, '✎ 草稿纸'), qlabel,
+    h('span', { class: 'qz-pad-sp' }),
+    h('div', { class: 'qz-pad-seg', role: 'group', 'aria-label': '布局切换' }, ...layoutBtns),
+    btnMin, btnClose);
+
+  const swatches = COLORS.map(c => h('button', {
+    class: 'qz-pad-swatch c-' + c, 'data-c': c,
+    title: c === 'ink' ? '主色墨迹（深/浅色自适应）' : c === 'blue' ? '蓝色笔' : c === 'red' ? '红色笔' : '荧光黄高亮笔',
+    'aria-label': c === 'ink' ? '主色墨迹' : c === 'blue' ? '蓝色笔' : c === 'red' ? '红色笔' : '荧光高亮笔',
+    onclick: () => { prefs.color = c; prefs.eraser = false; syncTools(); scheduleSave(); }
+  }));
+  const sizeBtns = SIZES.map((_, i) => h('button', {
+    class: 'qz-pad-size', 'data-s': String(i),
+    title: ['细笔', '中笔', '粗笔'][i],
+    onclick: () => { prefs.size = i; prefs.eraser = false; syncTools(); scheduleSave(); }
+  }, h('i')));
+  const btnEraser = h('button', { class: 'qz-pad-tool', title: '橡皮擦（擦除笔画）', onclick: () => { prefs.eraser = !prefs.eraser; syncTools(); scheduleSave(); } }, '⌫ 橡皮');
+  const btnUndo = h('button', { class: 'qz-pad-tool', title: '撤销上一笔', onclick: undo }, '↺ 撤销');
+  const btnRedo = h('button', { class: 'qz-pad-tool', title: '重做', onclick: redo }, '↻ 重做');
+  const btnPenOnly = h('button', { class: 'qz-pad-tool toggle', title: '开启后忽略手指触摸，仅响应手写笔与鼠标，防止手掌误触', onclick: () => { prefs.penOnly = !prefs.penOnly; syncTools(); scheduleSave(); } }, '✍ 仅手写笔');
+  const selPattern = h('select', { class: 'qz-pad-select', title: '纸张底纹', 'aria-label': '纸张底纹', onchange: () => { prefs.pattern = selPattern.value; syncPaper(); scheduleSave(); } },
+    h('option', { value: 'blank', text: '空白纸' }),
+    h('option', { value: 'grid', text: '演算方格' }),
+    h('option', { value: 'lines', text: '横线纸' }),
+    h('option', { value: 'axes', text: '坐标系' }));
+  const btnExport = h('button', { class: 'qz-pad-tool', title: '导出当前页为 PNG 图片', onclick: exportPng }, '⤓ PNG');
+  const btnLearn = h('button', {
+    class: 'qz-pad-tool learn',
+    title: '把当前题干与草稿页摘要带入「辅助学习」引导追问（不含答案与解析）',
+    onclick: () => {
+      if (!R.uid || typeof hooks.onLearnWithDraft !== 'function') return;
+      hooks.onLearnWithDraft({ uid: R.uid, label: R.label, summary: summary(R.uid) });
+    }
+  }, '◈ 带本题与草稿去辅助学习');
+
+  const tools = h('div', { class: 'qz-pad-tools' },
+    h('div', { class: 'qz-pad-group' }, ...swatches),
+    h('div', { class: 'qz-pad-group' }, ...sizeBtns),
+    h('div', { class: 'qz-pad-group' }, btnEraser, btnUndo, btnRedo),
+    h('div', { class: 'qz-pad-group' }, btnPenOnly, selPattern, btnExport),
+    h('div', { class: 'qz-pad-group' }, btnLearn));
+
+  const canvas = h('canvas', { class: 'qz-pad-canvas' });
+  const hint = h('div', { class: 'qz-pad-hint' },
+    h('b', { text: '✎' }),
+    h('span', { text: '在此手写演算 · 支持压感与多页翻页' }),
+    h('small', { text: '草稿按题号自动保存，切题 / 刷新不丢' }));
+  const paper = h('div', { class: 'qz-pad-paper' }, canvas, hint);
+
+  const btnPrevPg = h('button', { class: 'qz-pad-pg-nav', title: '上一页', onclick: () => gotoPage(R.page - 1) }, '‹');
+  const pgLabel = h('span', { class: 'qz-pad-pg-label', text: '1 / 1' });
+  const btnNextPg = h('button', { class: 'qz-pad-pg-nav', title: '下一页', onclick: () => gotoPage(R.page + 1) }, '›');
+  const btnAddPg = h('button', { class: 'qz-pad-tool', title: '新建一页草稿', onclick: addPage }, '＋ 新建页');
+  const btnDelPg = h('button', { class: 'qz-pad-tool danger', title: '删除当前页', onclick: e => armConfirm(e.currentTarget, '确认删除?', deletePage) }, '✕ 删除页');
+  const btnClearPg = h('button', { class: 'qz-pad-tool danger', title: '清空当前页全部笔画（可撤销）', onclick: e => armConfirm(e.currentTarget, '确认清空?', clearPage) }, '⌫ 清空页');
+  const pagesBar = h('div', { class: 'qz-pad-pages' },
+    btnPrevPg, pgLabel, btnNextPg,
+    h('span', { class: 'qz-pad-sep' }),
+    btnAddPg, btnDelPg, btnClearPg);
+
+  const pill = h('button', { class: 'qz-pad-pill', title: '展开草稿纸', onclick: () => setMin(false) }, '✎ 草稿');
+  const root = h('aside', { class: 'qz-pad', 'aria-label': '手写草稿纸' },
+    h('div', { class: 'qz-pad-panel' }, head, tools, paper, pagesBar), pill);
+  document.body.append(root);
+
+  /* ---------- 画布引擎 ---------- */
+  const ctx = canvas.getContext('2d');
+  const base = document.createElement('canvas');   // 已提交笔画的离屏缓存
+  const bctx = base.getContext('2d');
+  let cssW = 0, cssH = 0, dpr = 1, scale = 1;
+
+  function resize() {
+    const rect = paper.getBoundingClientRect();
+    if (rect.width < 4 || rect.height < 4) return;
+    cssW = rect.width; cssH = rect.height;
+    dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    scale = cssW / LOGICAL_W;
+    const w = Math.round(cssW * dpr), hh = Math.round(cssH * dpr);
+    if (canvas.width !== w || canvas.height !== hh) {
+      canvas.width = w; canvas.height = hh;
+      base.width = w; base.height = hh;
+    }
+    rebuildBase();
+    render();
+  }
+
+  function setTransform(c) { c.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0); }
+
+  function strokeWidth(st, p) {
+    if (st.t === 'eraser') return st.w * 8;
+    if (st.t === 'hl') return st.w * 6;
+    return Math.max(.4, st.w * (.35 + 1.3 * p));
+  }
+
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+
+  function paintStroke(c, st, from = 1, tail = false) {
+    const pts = st.pts;
+    if (!pts.length) return;
+    c.save();
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    c.globalCompositeOperation = st.t === 'eraser' ? 'destination-out' : 'source-over';
+    c.strokeStyle = c.fillStyle = resolveColor(st.c);
+    c.globalAlpha = st.t === 'hl' ? .48 : 1;
+    if (pts.length === 1) {
+      c.beginPath();
+      c.arc(pts[0][0], pts[0][1], strokeWidth(st, pts[0][2]) / 2, 0, Math.PI * 2);
+      c.fill(); c.restore(); return;
+    }
+    if (st.t === 'hl' && from <= 1) {
+      // 高亮笔整笔一笔画：单路径均匀半透明，避免分段叠色
+      c.lineWidth = strokeWidth(st, .5);
+      c.beginPath();
+      c.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length - 1; i++) {
+        const m = mid(pts[i], pts[i + 1]);
+        c.quadraticCurveTo(pts[i][0], pts[i][1], m[0], m[1]);
+      }
+      const last = pts[pts.length - 1];
+      c.lineTo(last[0], last[1]);
+      c.stroke(); c.restore(); return;
+    }
+    if (from <= 1) {
+      const m = mid(pts[0], pts[1]);
+      c.lineWidth = strokeWidth(st, (pts[0][2] + pts[1][2]) / 2);
+      c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); c.lineTo(m[0], m[1]); c.stroke();
+    }
+    for (let i = Math.max(2, from); i < pts.length; i++) {
+      const m1 = mid(pts[i - 2], pts[i - 1]), m2 = mid(pts[i - 1], pts[i]);
+      c.lineWidth = strokeWidth(st, (pts[i - 1][2] + pts[i][2]) / 2);
+      c.beginPath();
+      c.moveTo(m1[0], m1[1]);
+      c.quadraticCurveTo(pts[i - 1][0], pts[i - 1][1], m2[0], m2[1]);
+      c.stroke();
+    }
+    if (tail && pts.length > 1) {
+      const n = pts.length, m = mid(pts[n - 2], pts[n - 1]);
+      c.lineWidth = strokeWidth(st, pts[n - 1][2]);
+      c.beginPath(); c.moveTo(m[0], m[1]); c.lineTo(pts[n - 1][0], pts[n - 1][1]); c.stroke();
+    }
+    c.restore();
+  }
+
+  function rebuildBase() {
+    bctx.setTransform(1, 0, 0, 1, 0, 0);
+    bctx.clearRect(0, 0, base.width, base.height);
+    setTransform(bctx);
+    for (const st of pageObj().s) paintStroke(bctx, st, 1, true);
+  }
+
+  function render() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(base, 0, 0);
+    if (R.stroke) { setTransform(ctx); paintStroke(ctx, R.stroke, 1, true); }
+    syncHint();
+  }
+
+  function syncHint() {
+    hint.classList.toggle('show', !pageObj().s.length && !R.stroke);
+  }
+
+  /* ---------- 手写输入 ---------- */
+  function logicalPoint(e) {
+    const rect = canvas.getBoundingClientRect();
+    const p = e.pointerType === 'pen' ? (e.pressure > 0 ? e.pressure : .5) : (e.pressure > 0 && e.pressure !== .5 ? e.pressure : .5);
+    return [
+      Math.round((e.clientX - rect.left) / scale * 10) / 10,
+      Math.round((e.clientY - rect.top) / scale * 10) / 10,
+      Math.round(p * 100) / 100
+    ];
+  }
+
+  function onDown(e) {
+    if (!R.uid || R.pointerId != null) return;
+    if (prefs.penOnly && e.pointerType === 'touch') return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    R.pointerId = e.pointerId;
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* 旧浏览器忽略 */ }
+    const it = item(R.uid, true);
+    it.t = Date.now();
+    R.stroke = {
+      t: prefs.eraser ? 'eraser' : prefs.color === 'hl' ? 'hl' : 'pen',
+      c: prefs.color, w: SIZES[prefs.size], pts: [logicalPoint(e)]
+    };
+    render();
+  }
+
+  function onMove(e) {
+    if (R.pointerId !== e.pointerId || !R.stroke) return;
+    e.preventDefault();
+    let evs = [e];
+    try {
+      const list = e.getCoalescedEvents && e.getCoalescedEvents();
+      if (list && list.length) evs = list;
+    } catch { /* ignore */ }
+    const pts = R.stroke.pts;
+    let added = 0;
+    for (const ev of evs) {
+      const pt = logicalPoint(ev);
+      const last = pts[pts.length - 1];
+      if (Math.abs(pt[0] - last[0]) < .7 && Math.abs(pt[1] - last[1]) < .7) continue;
+      pts.push(pt); added++;
+    }
+    if (!added) return;
+    if (R.stroke.t === 'hl') {
+      render();   // 高亮整笔重绘，保证均匀半透明
+    } else {
+      setTransform(ctx);
+      paintStroke(ctx, R.stroke, Math.max(1, pts.length - added), false);
+    }
+  }
+
+  function onUp(e) {
+    if (R.pointerId !== e.pointerId || !R.stroke) return;
+    R.pointerId = null;
+    const st = R.stroke;
+    R.stroke = null;
+    pageObj().s.push(st);
+    R.undo.push({ k: 'add', st });
+    R.redo = [];
+    setTransform(bctx);
+    paintStroke(bctx, st, 1, true);
+    render(); syncTools();
+    scheduleSave(); emitChange();
+  }
+
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointercancel', onUp);
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  /* ---------- 撤销 / 重做 / 页操作 ---------- */
+  function undo() {
+    const op = R.undo.pop();
+    if (!op) return;
+    const s = pageObj().s;
+    if (op.k === 'add') s.pop();
+    else if (op.k === 'clear') s.push(...op.prev);
+    R.redo.push(op);
+    rebuildBase(); render(); syncTools();
+    scheduleSave(); emitChange();
+  }
+
+  function redo() {
+    const op = R.redo.pop();
+    if (!op) return;
+    const s = pageObj().s;
+    if (op.k === 'add') s.push(op.st);
+    else if (op.k === 'clear') s.length = 0;
+    R.undo.push(op);
+    rebuildBase(); render(); syncTools();
+    scheduleSave(); emitChange();
+  }
+
+  function gotoPage(i) {
+    const p = pages();
+    if (i < 0 || i >= p.length || i === R.page) return;
+    R.page = i;
+    const it = item(); if (it) it.i = i;
+    R.undo = []; R.redo = [];
+    rebuildBase(); render(); syncTools();
+    scheduleSave();
+  }
+
+  function addPage() {
+    if (!R.uid) return;
+    const it = item(R.uid, true);
+    it.t = Date.now();
+    it.p.push({ s: [] });
+    it.i = R.page = it.p.length - 1;
+    R.undo = []; R.redo = [];
+    rebuildBase(); render(); syncTools();
+    scheduleSave(); emitChange();
+  }
+
+  function deletePage() {
+    if (!R.uid) return;
+    const it = item(); if (!it) return;
+    if (it.p.length <= 1) { clearPage(); return; }
+    it.p.splice(R.page, 1);
+    R.page = Math.min(R.page, it.p.length - 1);
+    it.i = R.page;
+    R.undo = []; R.redo = [];
+    rebuildBase(); render(); syncTools();
+    scheduleSave(); emitChange();
+  }
+
+  function clearPage() {
+    const s = pageObj().s;
+    if (!s.length) return;
+    R.undo.push({ k: 'clear', prev: s.slice() });
+    R.redo = [];
+    s.length = 0;
+    rebuildBase(); render(); syncTools();
+    scheduleSave(); emitChange();
+  }
+
+  function armConfirm(btn, label, fn) {
+    if (btn.classList.contains('arm')) {
+      btn.classList.remove('arm');
+      btn.textContent = btn.dataset.label;
+      fn();
+      return;
+    }
+    btn.dataset.label = btn.textContent;
+    btn.textContent = label;
+    btn.classList.add('arm');
+    setTimeout(() => {
+      if (!btn.isConnected) return;
+      btn.classList.remove('arm');
+      btn.textContent = btn.dataset.label;
+    }, 2400);
+  }
+
+  /* ---------- 导出 PNG ---------- */
+  function exportPng() {
+    if (!R.uid) return;
+    const out = document.createElement('canvas');
+    const ex = Math.min(window.devicePixelRatio || 1, 2.5);
+    out.width = Math.round(cssW * ex); out.height = Math.round(cssH * ex);
+    const c = out.getContext('2d');
+    c.fillStyle = paperColor();
+    c.fillRect(0, 0, out.width, out.height);
+    c.strokeStyle = patternColor(); c.lineWidth = Math.max(1, ex);
+    c.beginPath();
+    if (prefs.pattern === 'grid') {
+      for (let x = 28 * ex; x < out.width; x += 28 * ex) { c.moveTo(x, 0); c.lineTo(x, out.height); }
+      for (let y = 28 * ex; y < out.height; y += 28 * ex) { c.moveTo(0, y); c.lineTo(out.width, y); }
+    } else if (prefs.pattern === 'lines') {
+      for (let y = 32 * ex; y < out.height; y += 32 * ex) { c.moveTo(0, y); c.lineTo(out.width, y); }
+    } else if (prefs.pattern === 'axes') {
+      for (let x = 28 * ex; x < out.width; x += 28 * ex) { c.moveTo(x, 0); c.lineTo(x, out.height); }
+      for (let y = 28 * ex; y < out.height; y += 28 * ex) { c.moveTo(0, y); c.lineTo(out.width, y); }
+    }
+    c.stroke();
+    if (prefs.pattern === 'axes') {
+      const cx = Math.round(out.width / 2), cy = Math.round(out.height / 2);
+      c.strokeStyle = axisColor(); c.lineWidth = Math.max(1.5, 1.5 * ex);
+      c.beginPath();
+      c.moveTo(cx, 0); c.lineTo(cx, out.height);
+      c.moveTo(0, cy); c.lineTo(out.width, cy);
+      c.stroke();
+      c.fillStyle = axisColor();
+      const a = 7 * ex;
+      c.beginPath(); c.moveTo(out.width - 2, cy); c.lineTo(out.width - 2 - a, cy - a * .5); c.lineTo(out.width - 2 - a, cy + a * .5); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(cx, 2); c.lineTo(cx - a * .5, 2 + a); c.lineTo(cx + a * .5, 2 + a); c.closePath(); c.fill();
+      c.font = `${12 * ex}px ${'-apple-system, sans-serif'}`;
+      c.fillText('x', out.width - 14 * ex, cy + 16 * ex);
+      c.fillText('y', cx + 8 * ex, 14 * ex);
+      c.fillText('O', cx - 14 * ex, cy + 16 * ex);
+    }
+    c.setTransform(ex * scale, 0, 0, ex * scale, 0, 0);
+    for (const st of pageObj().s) paintStroke(c, st, 1, true);
+    out.toBlob(blob => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = h('a', { href: url, download: `草稿-第${(R.label.match(/\d+/) || ['?'])[0]}题-页${R.page + 1}.png` });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }, 'image/png');
+  }
+
+  /* ---------- 布局 / 显隐 ---------- */
+  function syncBodyClass() {
+    const b = document.body;
+    b.classList.toggle('qz-pad-open', R.open && !R.min);
+    for (const l of LAYOUTS) b.classList.toggle('qz-pad-l-' + l, R.open && !R.min && prefs.layout === l);
+  }
+
+  function setLayout(l) {
+    prefs.layout = l;
+    if (l !== 'float') R.min = false;
+    syncLayout(); scheduleSave();
+    requestAnimationFrame(resize);
+  }
+
+  function syncLayout() {
+    root.dataset.layout = prefs.layout;
+    root.classList.toggle('open', R.open);
+    root.classList.toggle('min', R.min);
+    btnMin.style.display = prefs.layout === 'float' ? '' : 'none';
+    layoutBtns.forEach(b => b.classList.toggle('on', b.dataset.l === prefs.layout));
+    if (prefs.layout === 'float' && R.floatPos) {
+      root.style.left = R.floatPos.x + 'px';
+      root.style.top = R.floatPos.y + 'px';
+      root.style.right = 'auto'; root.style.bottom = 'auto';
+    } else {
+      root.style.left = root.style.top = root.style.right = root.style.bottom = '';
+    }
+    syncBodyClass();
+  }
+
+  function setOpen(open) {
+    if (open && !R.uid) return;
+    R.open = open;
+    if (!open) R.min = false;
+    syncLayout(); syncTools();
+    if (open) requestAnimationFrame(resize);
+    emitChange();
+  }
+
+  function setMin(min) {
+    R.min = min;
+    syncLayout();
+    if (!min) requestAnimationFrame(resize);
+  }
+
+  /* 浮层拖动 */
+  let dragId = null, dragOff = null;
+  head.addEventListener('pointerdown', e => {
+    if (prefs.layout !== 'float' || e.target.closest('button, select')) return;
+    dragId = e.pointerId;
+    const rect = root.getBoundingClientRect();
+    dragOff = [e.clientX - rect.left, e.clientY - rect.top];
+    try { head.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    e.preventDefault();
+  });
+  head.addEventListener('pointermove', e => {
+    if (dragId !== e.pointerId || !dragOff) return;
+    const rect = root.getBoundingClientRect();
+    const x = Math.min(Math.max(e.clientX - dragOff[0], 4), window.innerWidth - rect.width - 4);
+    const y = Math.min(Math.max(e.clientY - dragOff[1], 4), window.innerHeight - 48);
+    R.floatPos = { x, y };
+    root.style.left = x + 'px'; root.style.top = y + 'px';
+    root.style.right = 'auto'; root.style.bottom = 'auto';
+  });
+  const endDrag = e => { if (dragId === e.pointerId) { dragId = null; dragOff = null; } };
+  head.addEventListener('pointerup', endDrag);
+  head.addEventListener('pointercancel', endDrag);
+
+  /* ---------- UI 同步 ---------- */
+  function syncTools() {
+    swatches.forEach(b => b.classList.toggle('on', !prefs.eraser && b.dataset.c === prefs.color));
+    sizeBtns.forEach(b => b.classList.toggle('on', !prefs.eraser && b.dataset.s === String(prefs.size)));
+    btnEraser.classList.toggle('on', prefs.eraser);
+    btnPenOnly.classList.toggle('on', prefs.penOnly);
+    btnPenOnly.setAttribute('aria-pressed', String(prefs.penOnly));
+    btnUndo.disabled = !R.undo.length;
+    btnRedo.disabled = !R.redo.length;
+    const p = pages();
+    pgLabel.textContent = `${R.page + 1} / ${p.length}`;
+    btnPrevPg.disabled = R.page <= 0;
+    btnNextPg.disabled = R.page >= p.length - 1;
+    btnClearPg.disabled = !pageObj().s.length;
+    btnLearn.disabled = !R.uid;
+    canvas.style.cursor = prefs.eraser ? 'cell' : 'crosshair';
+    qlabel.textContent = R.label || '未选题';
+    pill.textContent = '✎ 草稿' + (contentPages(R.uid) ? ` · ${contentPages(R.uid)}页` : '');
+  }
+
+  function syncPaper() {
+    paper.dataset.pattern = prefs.pattern;
+    selPattern.value = prefs.pattern;
+  }
+
+  /* ---------- 题目切换 ---------- */
+  function setQuestion(uid, label) {
+    if (uid === R.uid) {
+      R.label = label || '';
+      qlabel.textContent = R.label || '未选题';
+      return;
+    }
+    if (R.stroke) { R.stroke = null; R.pointerId = null; }
+    persistNow();
+    R.uid = uid; R.label = label || '';
+    const it = item(uid);
+    if (it) it.t = Date.now();
+    R.page = it ? Math.min(it.i || 0, it.p.length - 1) : 0;
+    R.undo = []; R.redo = [];
+    rebuildBase(); render(); syncTools();
+    emitChange();
+  }
+
+  /* ---------- 主题 / 尺寸 / 生命周期 ---------- */
+  const themeObs = new MutationObserver(() => { rebuildBase(); render(); });
+  themeObs.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+  const ro = new ResizeObserver(() => { if (R.open && !R.min) resize(); });
+  ro.observe(paper);
+
+  const flush = () => { if (R.saveTimer) persistNow(); };
+  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', flush);
+
+  syncPaper(); syncLayout(); syncTools();
+
+  return {
+    el: root,
+    isOpen: () => R.open && !R.min,
+    open: () => setOpen(true),
+    close: () => setOpen(false),
+    toggle: () => setOpen(!(R.open && !R.min)),
+    setQuestion,
+    pageCount: uid => contentPages(uid),
+    summary,
+    destroy() {
+      flush();
+      themeObs.disconnect(); ro.disconnect();
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', flush);
+      for (const l of LAYOUTS) document.body.classList.remove('qz-pad-l-' + l);
+      document.body.classList.remove('qz-pad-open');
+      root.remove();
+    }
+  };
+}

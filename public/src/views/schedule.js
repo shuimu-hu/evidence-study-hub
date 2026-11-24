@@ -1,0 +1,356 @@
+// 模块 4：本周课表（课程增删改、拖拽调课、自定义作息，统一数据层持久化）
+import { byId, el } from '../dom.js';
+import * as store from '../store.js';
+
+const DAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+const PALETTE = ['#5b8ff9', '#61c9a8', '#d4a72c', '#e8684a', '#6dc8ec', '#9270ca', '#e58c42', '#269a99', '#dd82ad', '#7262fd'];
+const RH = 64;
+
+export function initSchedule(hub) {
+  const sched = store.getSchedule();
+  const saveSched = () => store.saveSchedule();
+  const ttGrid = byId('ttGrid');
+  const ttScroll = document.querySelector('.tt-scroll');
+  const courseOverlay = byId('courseOverlay');
+  const settingsOverlay = byId('settingsOverlay');
+  const todayIdx = (new Date().getDay() + 6) % 7;
+  byId('ttDate').textContent = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
+
+  function renderSummary() {
+    const hours = sched.courses.reduce((sum, c) => sum + (c.end - c.start + 1), 0);
+    byId('ttSummary').textContent = `${sched.courses.length} 门课程 · 每周 ${hours} 节`;
+  }
+
+  function renderSchedule() {
+    closePeriodEditor();
+    renderSummary();
+    ttGrid.replaceChildren();
+    const n = sched.periods.length;
+    ttGrid.appendChild(el('div', undefined, 'tt-corner'));
+    DAYS.forEach((d, i) => {
+      ttGrid.appendChild(el('div', d + (i === todayIdx ? ' · 今天' : ''), 'tt-day' + (i === todayIdx ? ' today' : '')));
+    });
+    const times = el('div', undefined, 'tt-times');
+    sched.periods.forEach((p, i) => {
+      const t = el('div', undefined, 'tt-time');
+      t.dataset.index = i;
+      t.title = '点击编辑时间';
+      t.tabIndex = 0;
+      t.addEventListener('click', (e) => { e.stopPropagation(); openPeriodEditor(i, t); });
+      t.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPeriodEditor(i, t); } });
+      t.append(el('b', String(i + 1)), el('span', p.start), el('span', p.end));
+      times.appendChild(t);
+    });
+    ttGrid.appendChild(times);
+    for (let d = 0; d < 7; d++) {
+      const col = el('div', undefined, 'tt-col' + (d === todayIdx ? ' today' : ''));
+      for (let p = 1; p <= n; p++) {
+        const cell = el('div', undefined, 'tt-cell');
+        cell.dataset.day = d + 1;
+        cell.dataset.period = p;
+        cell.title = '点击添加课程';
+        cell.addEventListener('click', () => openCourseModal(null, d + 1, p));
+        col.appendChild(cell);
+      }
+      sched.courses.filter(c => c.day === d + 1).forEach(c => {
+        const card = el('div', undefined, 'tt-course');
+        card.dataset.id = c.id;
+        card.style.backgroundColor = c.color;
+        card.style.top = ((c.start - 1) * RH + 2) + 'px';
+        card.style.height = ((c.end - c.start + 1) * RH - 5) + 'px';
+        card.appendChild(el('div', c.name, 'n'));
+        const sub = [c.location, c.teacher].filter(Boolean).join(' · ');
+        if (sub) card.appendChild(el('div', sub, 'loc'));
+        card.addEventListener('click', (e) => { e.stopPropagation(); openCourseModal(c); });
+        card.addEventListener('pointerdown', (e) => startCourseDrag(e, c, card));
+        col.appendChild(card);
+      });
+      ttGrid.appendChild(col);
+    }
+  }
+
+  // ---- 课程拖拽 ----
+  let drag = null, suppressClick = false, cancelActiveDrag = null;
+  document.addEventListener('click', (e) => {
+    if (suppressClick) { suppressClick = false; e.stopPropagation(); e.preventDefault(); }
+  }, true);
+
+  function startCourseDrag(e, course, card) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (drag) return;
+    const startX = e.clientX, startY = e.clientY;
+    const rect = card.getBoundingClientRect();
+    const offX = startX - rect.left, offY = startY - rect.top;
+    const dur = course.end - course.start + 1;
+    const cols = [...ttGrid.querySelectorAll('.tt-col')];
+    let ghost = null, preview = null, target = null, raf = 0;
+
+    const computeTarget = (x, y) => {
+      for (let i = 0; i < cols.length; i++) {
+        const r = cols[i].getBoundingClientRect();
+        if (x >= r.left && x <= r.right) {
+          const n = sched.periods.length;
+          const start = Math.max(1, Math.min(n - dur + 1, Math.floor((y - r.top) / RH) + 1));
+          return { day: i + 1, start, col: cols[i] };
+        }
+      }
+      return null;
+    };
+    const update = () => {
+      ghost.style.left = (drag.x - offX) + 'px';
+      ghost.style.top = (drag.y - offY) + 'px';
+      target = computeTarget(drag.x, drag.y);
+      if (!target) { if (preview) { preview.remove(); preview = null; } return; }
+      if (!preview) { preview = el('div', undefined, 'tt-drop-preview'); }
+      if (preview.parentNode !== target.col) target.col.appendChild(preview);
+      preview.style.top = ((target.start - 1) * RH + 2) + 'px';
+      preview.style.height = (dur * RH - 5) + 'px';
+    };
+    const tick = () => {
+      if (!drag || !ghost) return;
+      const r = ttScroll.getBoundingClientRect();
+      let dx = 0, dy = 0;
+      if (drag.y < r.top + 44) dy = -10; else if (drag.y > r.bottom - 44) dy = 10;
+      if (drag.x < r.left + 44) dx = -10; else if (drag.x > r.right - 44) dx = 10;
+      if (dx || dy) { ttScroll.scrollTop += dy; ttScroll.scrollLeft += dx; update(); }
+      raf = requestAnimationFrame(tick);
+    };
+    const onMove = (ev) => {
+      if (!drag) return;
+      drag.x = ev.clientX; drag.y = ev.clientY;
+      if (!ghost && Math.hypot(drag.x - startX, drag.y - startY) > 5) {
+        ghost = card.cloneNode(true);
+        ghost.classList.add('tt-ghost');
+        ghost.style.width = rect.width + 'px';
+        ghost.style.height = rect.height + 'px';
+        document.body.appendChild(ghost);
+        card.classList.add('dragging');
+        document.body.classList.add('course-dragging');
+        drag.moved = true;
+        raf = requestAnimationFrame(tick);
+      }
+      if (ghost) update();
+    };
+    const finish = (apply) => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      document.removeEventListener('keydown', onKey, true);
+      if (ghost) ghost.remove();
+      if (preview) preview.remove();
+      card.classList.remove('dragging');
+      document.body.classList.remove('course-dragging');
+      const t = target, moved = drag.moved;
+      drag = null;
+      cancelActiveDrag = null;
+      if (!moved) return;
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 300);
+      if (apply && t && (t.day !== course.day || t.start !== course.start)) {
+        const end = t.start + dur - 1;
+        const clash = sched.courses.find(c => c.id !== course.id && c.day === t.day && c.start <= end && c.end >= t.start);
+        if (!clash || confirm('该时段已有「' + clash.name + '」，仍要放置吗？')) {
+          course.day = t.day; course.start = t.start; course.end = end;
+          saveSched();
+        }
+      }
+      renderSchedule();
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    const onKey = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); finish(false); } };
+    drag = { x: startX, y: startY, moved: false };
+    cancelActiveDrag = () => finish(false);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    document.addEventListener('keydown', onKey, true);
+  }
+
+  // ---- 节次时间编辑 ----
+  let periodEditor = null;
+  function closePeriodEditor() {
+    if (!periodEditor) return;
+    periodEditor.remove();
+    periodEditor = null;
+  }
+  function openPeriodEditor(i, cell) {
+    closePeriodEditor();
+    const p = sched.periods[i];
+    const box = el('div', undefined, 'tt-time-editor');
+    box.innerHTML = '<div class="pe-row"><span>开始</span><input type="time" aria-label="开始时间"></div><div class="pe-row"><span>结束</span><input type="time" aria-label="结束时间"></div><div class="pe-actions"><button type="button" data-act="cancel">取消</button><button type="button" class="primary" data-act="save">保存</button></div>';
+    box.addEventListener('click', (e) => e.stopPropagation());
+    const [startInput, endInput] = box.querySelectorAll('input');
+    startInput.value = p.start;
+    endInput.value = p.end;
+    const commit = () => {
+      if (!startInput.value || !endInput.value) { alert('请填写开始和结束时间'); return; }
+      sched.periods[i] = { start: startInput.value, end: endInput.value };
+      saveSched();
+      renderSchedule();
+    };
+    box.querySelector('[data-act="cancel"]').addEventListener('click', closePeriodEditor);
+    box.querySelector('[data-act="save"]').addEventListener('click', commit);
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); commit(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePeriodEditor(); }
+    });
+    cell.appendChild(box);
+    periodEditor = box;
+    startInput.focus();
+  }
+  document.addEventListener('click', () => { if (!hub.downInside('.tt-time-editor')) closePeriodEditor(); });
+
+  // ---- 课程弹窗 ----
+  let editingId = null, pickedColor = PALETTE[0];
+  const fDay = byId('fDay'), fStart = byId('fStart'), fEnd = byId('fEnd'), fColors = byId('fColors');
+
+  function fillSelect(sel, options, value) {
+    sel.replaceChildren();
+    options.forEach(([v, label]) => {
+      const o = document.createElement('option');
+      o.value = v; o.textContent = label;
+      sel.appendChild(o);
+    });
+    sel.value = value;
+  }
+  function renderSwatches() {
+    fColors.replaceChildren();
+    PALETTE.forEach(color => {
+      const s = el('button', undefined, 'swatch' + (color === pickedColor ? ' sel' : ''));
+      s.type = 'button';
+      s.style.background = color;
+      s.title = '选择课程颜色';
+      s.setAttribute('aria-label', '选择颜色 ' + color);
+      s.addEventListener('click', () => { pickedColor = color; renderSwatches(); });
+      fColors.appendChild(s);
+    });
+  }
+  function openCourseModal(course, day, period) {
+    editingId = course ? course.id : null;
+    byId('courseModalTitle').textContent = course ? '编辑课程' : '添加课程';
+    byId('fDelete').style.display = course ? '' : 'none';
+    byId('fName').value = course ? course.name : '';
+    byId('fTeacher').value = course ? course.teacher : '';
+    byId('fLocation').value = course ? course.location : '';
+    const n = sched.periods.length;
+    const periodOpts = sched.periods.map((p, i) => [i + 1, '第' + (i + 1) + '节 (' + p.start + '-' + p.end + ')']);
+    fillSelect(fDay, DAYS.map((d, i) => [i + 1, d]), course ? course.day : (day || todayIdx + 1));
+    fillSelect(fStart, periodOpts, course ? course.start : (period || 1));
+    fillSelect(fEnd, periodOpts, course ? course.end : Math.min((period || 1) + 1, n));
+    pickedColor = course ? course.color : PALETTE[sched.courses.length % PALETTE.length];
+    renderSwatches();
+    courseOverlay.classList.add('open');
+    setTimeout(() => byId('fName').focus(), 120);
+  }
+  byId('fCancel').addEventListener('click', hub.closeModals);
+  byId('fSave').addEventListener('click', () => {
+    const name = byId('fName').value.trim();
+    if (!name) { alert('请填写课程名称'); return; }
+    const start = +fStart.value, end = +fEnd.value;
+    if (end < start) { alert('结束节次不能早于开始节次'); return; }
+    const day = +fDay.value;
+    const clash = sched.courses.find(c => c.id !== editingId && c.day === day && c.start <= end && c.end >= start);
+    if (clash && !confirm('该时段已有「' + clash.name + '」，仍要保存吗？')) return;
+    const data = { name, teacher: byId('fTeacher').value.trim(), location: byId('fLocation').value.trim(), day, start, end, color: pickedColor };
+    if (editingId) Object.assign(sched.courses.find(c => c.id === editingId), data);
+    else sched.courses.push({ id: Date.now(), ...data });
+    saveSched(); renderSchedule(); hub.closeModals();
+  });
+  byId('fDelete').addEventListener('click', () => {
+    sched.courses = sched.courses.filter(c => c.id !== editingId);
+    saveSched(); renderSchedule(); hub.closeModals();
+  });
+  byId('ttAddBtn').addEventListener('click', () => openCourseModal(null));
+
+  // ---- 作息设置 ----
+  const periodRows = byId('periodRows'), fPeriodCount = byId('fPeriodCount');
+  function renderPeriodRows(n, existing) {
+    periodRows.replaceChildren();
+    for (let i = 0; i < n; i++) {
+      const p = existing[i] || { start: '08:00', end: '08:45' };
+      const row = el('div', undefined, 'period-row');
+      const s = document.createElement('input'); s.type = 'time'; s.value = p.start; s.setAttribute('aria-label', '第' + (i + 1) + '节开始时间');
+      const e = document.createElement('input'); e.type = 'time'; e.value = p.end; e.setAttribute('aria-label', '第' + (i + 1) + '节结束时间');
+      row.append(el('span', '第' + (i + 1) + '节'), s, e);
+      periodRows.appendChild(row);
+    }
+  }
+  byId('ttSettingsBtn').addEventListener('click', () => {
+    fPeriodCount.value = sched.periods.length;
+    renderPeriodRows(sched.periods.length, sched.periods);
+    settingsOverlay.classList.add('open');
+  });
+  fPeriodCount.addEventListener('change', () => {
+    const n = Math.max(4, Math.min(16, +fPeriodCount.value || 12));
+    fPeriodCount.value = n;
+    const currentPeriods = [...periodRows.querySelectorAll('.period-row')].map(r => ({ start: r.children[1].value, end: r.children[2].value }));
+    renderPeriodRows(n, currentPeriods);
+  });
+  byId('sCancel').addEventListener('click', hub.closeModals);
+  byId('sReset').addEventListener('click', () => {
+    const maxUsed = sched.courses.reduce((m, c) => Math.max(m, c.end), 0);
+    if (maxUsed > store.DEFAULT_PERIODS.length) {
+      alert('第' + maxUsed + '节仍有课程，无法恢复默认的 ' + store.DEFAULT_PERIODS.length + ' 节作息。请先调整相关课程。');
+      return;
+    }
+    sched.periods = store.DEFAULT_PERIODS.map(p => ({ ...p }));
+    saveSched();
+    fPeriodCount.value = sched.periods.length;
+    renderPeriodRows(sched.periods.length, sched.periods);
+    renderSchedule();
+  });
+  byId('sSave').addEventListener('click', () => {
+    const rows = [...periodRows.querySelectorAll('.period-row')];
+    const periods = rows.map(r => ({ start: r.children[1].value || '08:00', end: r.children[2].value || '08:45' }));
+    const maxUsed = sched.courses.reduce((m, c) => Math.max(m, c.end), 0);
+    if (periods.length < maxUsed) {
+      alert('第' + maxUsed + '节仍有课程，不能减少到 ' + periods.length + ' 节。请先调整相关课程。');
+      return;
+    }
+    sched.periods = periods;
+    saveSched(); renderSchedule(); hub.closeModals();
+  });
+
+  // ---- 右键菜单 ----
+  function onContextMenu(e) {
+    if (drag) return true;
+    const x = e.clientX, y = e.clientY;
+    const courseEl = e.target.closest('.tt-course');
+    if (courseEl) {
+      const c = sched.courses.find(k => k.id === +courseEl.dataset.id);
+      if (c) {
+        hub.openCtx(x, y, c.name, [
+          { icon: hub.ICONS.edit, label: '编辑课程', run: () => openCourseModal(c) },
+          { icon: hub.ICONS.trash, label: '删除课程', danger: true, run: () => { sched.courses = sched.courses.filter(k => k.id !== c.id); saveSched(); renderSchedule(); } },
+        ]);
+        return true;
+      }
+    }
+    const cellEl = e.target.closest('.tt-cell');
+    if (cellEl) {
+      const day = +cellEl.dataset.day, period = +cellEl.dataset.period;
+      hub.openCtx(x, y, DAYS[day - 1] + ' · 第' + period + '节', [
+        { icon: hub.ICONS.plus, label: '在此添加课程', run: () => openCourseModal(null, day, period) },
+      ]);
+      return true;
+    }
+    const timeEl = e.target.closest('.tt-time');
+    if (timeEl) {
+      const i = +timeEl.dataset.index;
+      hub.openCtx(x, y, '第' + (i + 1) + '节 · ' + sched.periods[i].start + '-' + sched.periods[i].end, [
+        { icon: hub.ICONS.clock, label: '编辑节次时间', run: () => openPeriodEditor(i, timeEl) },
+      ]);
+      return true;
+    }
+    return false;
+  }
+
+  renderSchedule();
+  return {
+    onShow: renderSchedule,
+    onLeave() { closePeriodEditor(); if (cancelActiveDrag) cancelActiveDrag(); },
+    onContextMenu,
+  };
+}

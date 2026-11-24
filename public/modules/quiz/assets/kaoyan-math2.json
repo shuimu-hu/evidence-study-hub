@@ -1,0 +1,228 @@
+{
+  "name": "考研数学（二）真题库",
+  "description": "2024 年全国硕士研究生招生考试数学（二）完整真题。原素材仅含题干，答案与逐步解析由本库依据标准解法补撰并逐题验算。",
+  "questions": [
+    {
+      "id": 1, "type": "single", "typeLabel": "单选题", "no": "1", "score": 5,
+      "paper": "2024年数学（二）", "chapter": "函数、极限、连续", "chNo": 1,
+      "source": "2024年考研数学（二）·第1题",
+      "stem": "函数 \\(f(x)=|x|^{\\frac{1}{(1-x)(x-2)}}\\) 的第一类间断点的个数为",
+      "options": ["3", "2", "1", "0"],
+      "answer": "C",
+      "explanation": "可能的间断点为 \\(x=0,1,2\\)。\n\\(x=0\\)：指数趋于 \\(\\frac{1}{1\\times(-2)}=-\\frac{1}{2}\\)，\\(f(x)\\sim|x|^{-1/2}\\to+\\infty\\)，第二类。\n\\(x=1\\)：\\(\\ln f(x)=\\frac{\\ln|x|}{(1-x)(x-2)}\\)，由 \\(\\ln|x|\\sim x-1\\) 得极限 \\(\\frac{x-1}{(1-x)(x-2)}=-\\frac{1}{x-2}\\to 1\\)，故 \\(f(x)\\to e\\)（两侧相同），为可去间断点，属第一类。\n\\(x=2\\)：\\(\\ln|x|\\to\\ln 2>0\\)，分母 \\((1-x)(x-2)\\to 0\\) 且左正右负，左极限 \\(+\\infty\\)、右极限 0，第二类。\n故第一类间断点仅 1 个。选 C。"
+    },
+    {
+      "id": 2, "type": "single", "typeLabel": "单选题", "no": "2", "score": 5,
+      "paper": "2024年数学（二）", "chapter": "一元函数微分学", "chNo": 2,
+      "source": "2024年考研数学（二）·第2题",
+      "stem": "已知 \\(\\begin{cases}x=1+t^3\\\\ y=e^{t^2}\\end{cases}\\) 确定函数 \\(y=f(x)\\)，则 \\(\\lim_{x\\to+\\infty}x\\left[f\\left(2+\\frac{2}{x}\\right)-f(2)\\right]=\\)",
+      "options": ["\\(2e\\)", "\\(\\frac{4}{3}e\\)", "\\(\\frac{2}{3}e\\)", "\\(\\frac{e}{3}\\)"],
+      "answer": "B",
+      "explanation": "令 \\(h=\\frac{2}{x}\\to 0^+\\)，原式 \\(=2\\lim_{h\\to0^+}\\frac{f(2+h)-f(2)}{h}=2f'(2)\\)。\n\\(x=2\\) 对应 \\(t=1\\)。参数方程求导：\\(\\frac{\\mathrm{d}y}{\\mathrm{d}x}=\\frac{2t e^{t^2}}{3t^2}=\\frac{2e^{t^2}}{3t}\\)，在 \\(t=1\\) 处为 \\(\\frac{2e}{3}\\)。\n故极限 \\(=2\\times\\frac{2e}{3}=\\frac{4e}{3}\\)。选 B。"
+    },
+    {
+      "id": 3, "type": "single", "typeLabel": "单选题", "no": "3", "score": 5,
+      "paper": "2024年数学（二）", "chapter": "一元函数积分学", "chNo": 3,
+      "source": "2024年考研数学（二）·第3题",
+      "stem": "已知 \\(f(x)=\\int_0^{\\sin x}\\sin t^3\\,\\mathrm{d}t\\)，\\(g(x)=\\int_0^x f(t)\\,\\mathrm{d}t\\)，则",
+      "options": [
+        "\\(f(x)\\) 为奇函数，\\(g(x)\\) 为奇函数",
+        "\\(f(x)\\) 为奇函数，\\(g(x)\\) 为偶函数",
+        "\\(f(x)\\) 为偶函数，\\(g(x)\\) 为偶函数",
+        "\\(f(x)\\) 为偶函数，\\(g(x)\\) 为奇函数"
+      ],
+      "answer": "D",
+      "explanation": "\\(\\sin t^3\\) 为奇函数，其变上限积分 \\(F(u)=\\int_0^u\\sin t^3\\,\\mathrm{d}t\\) 为偶函数（奇函数的原函数中过原点者为偶函数）。\n\\(f(x)=F(\\sin x)\\)：偶函数与奇函数复合为偶函数。\n\\(g(x)=\\int_0^x f(t)\\,\\mathrm{d}t\\)：偶函数的变上限积分为奇函数。选 D。"
+    },
+    {
+      "id": 4, "type": "single", "typeLabel": "单选题", "no": "4", "score": 5,
+      "paper": "2024年数学（二）", "chapter": "函数、极限、连续", "chNo": 1,
+      "source": "2024年考研数学（二）·第4题",
+      "stem": "已知数列 \\(\\{a_n\\}\\ (a_n\\neq 0)\\)，若数列 \\(\\{a_n\\}\\) 发散，则",
+      "options": [
+        "\\(\\left\\{a_n+\\frac{1}{a_n}\\right\\}\\) 发散",
+        "\\(\\left\\{a_n-\\frac{1}{a_n}\\right\\}\\) 发散",
+        "\\(\\left\\{e^{a_n}+\\frac{1}{e^{a_n}}\\right\\}\\) 发散",
+        "\\(\\left\\{e^{a_n}-\\frac{1}{e^{a_n}}\\right\\}\\) 发散"
+      ],
+      "answer": "D",
+      "explanation": "A 反例：\\(a_n\\) 交替取 \\(2,\\frac{1}{2}\\)，则 \\(a_n+\\frac{1}{a_n}=\\frac{5}{2}\\) 收敛。\nB 反例：\\(a_n=(-1)^n\\)，则 \\(a_n-\\frac{1}{a_n}=0\\) 收敛。\nC 反例：\\(a_n=(-1)^n c\\)，则 \\(e^{a_n}+e^{-a_n}=2\\cosh c\\) 收敛。\nD 正确：\\(\\varphi(t)=e^t-e^{-t}=2\\sinh t\\) 严格单调增加且反函数连续，若 \\(\\varphi(a_n)\\) 收敛则 \\(a_n=\\varphi^{-1}(\\varphi(a_n))\\) 收敛，逆否即得 \\(\\{a_n\\}\\) 发散时 \\(\\{\\varphi(a_n)\\}\\) 发散。选 D。"
+    },
+    {
+      "id": 5, "type": "single", "typeLabel": "单选题", "no": "5", "score": 5,
+      "paper": "2024年数学（二）", "chapter": "多元函数微分学", "chNo": 4,
+      "source": "2024年考研数学（二）·第5题",
+      "stem": "已知函数 \\(f(x,y)=\\begin{cases}(x^2+y^2)\\sin\\frac{1}{xy}, & xy\\neq 0,\\\\ 0, & xy=0,\\end{cases}\\) 则在点 \\((0,0)\\) 处",
+      "options": [
+        "\\(\\frac{\\partial f}{\\partial x}\\) 连续，\\(f(x,y)\\) 可微",
+        "\\(\\frac{\\partial f}{\\partial x}\\) 连续，\\(f(x,y)\\) 不可微",
+        "\\(\\frac{\\partial f}{\\partial x}\\) 不连续，\\(f(x,y)\\) 可微",
+        "\\(\\frac{\\partial f}{\\partial x}\\) 不连续，\\(f(x,y)\\) 不可微"
+      ],
+      "answer": "C",
+      "explanation": "偏导数：\\(f_x(0,0)=\\lim_{h\\to0}\\frac{f(h,0)-0}{h}=0\\)（\\(y=0\\) 时 \\(f\\equiv0\\)），同理 \\(f_y(0,0)=0\\)。\n可微性：\\(|f(x,y)-0-0\\cdot x-0\\cdot y|\\le x^2+y^2=o(\\rho)\\)，故可微。\n连续性：\\(xy\\neq0\\) 时 \\(f_x=2x\\sin\\frac{1}{xy}-\\frac{x^2+y^2}{x^2y}\\cos\\frac{1}{xy}\\)，沿 \\(y=x\\) 第二项为 \\(-\\frac{2}{x}\\cos\\frac{1}{x^2}\\)，无界，故 \\(f_x\\) 在 \\((0,0)\\) 不连续。选 C。"
+    },
+    {
+      "id": 6, "type": "single", "typeLabel": "单选题", "no": "6", "score": 5,
+      "paper": "2024年数学（二）", "chapter": "多元函数积分学", "chNo": 5,
+      "source": "2024年考研数学（二）·第6题",
+      "stem": "设 \\(f(x,y)\\) 是连续函数，则 \\(\\int_{\\frac{\\pi}{6}}^{\\frac{\\pi}{2}}\\mathrm{d}x\\int_{\\sin x}^{1} f(x,y)\\,\\mathrm{d}y=\\)",
+      "options": [
+        "\\(\\int_{\\frac{1}{2}}^{1}\\mathrm{d}y\\int_{\\frac{\\pi}{6}}^{\\arcsin y} f(x,y)\\,\\mathrm{d}x\\)",
+        "\\(\\int_{\\frac{1}{2}}^{1}\\mathrm{d}y\\int_{\\arcsin y}^{\\frac{\\pi}{2}} f(x,y)\\,\\mathrm{d}x\\)",
+        "\\(\\int_0^{\\frac{1}{2}}\\mathrm{d}y\\int_{\\frac{\\pi}{6}}^{\\arcsin y} f(x,y)\\,\\mathrm{d}x\\)",
+        "\\(\\int_0^{\\frac{1}{2}}\\mathrm{d}y\\int_{\\arcsin y}^{\\frac{\\pi}{2}} f(x,y)\\,\\mathrm{d}x\\)"
+      ],
+      "answer": "A",
+      "explanation": "区域 \\(D:\\ \\frac{\\pi}{6}\\le x\\le\\frac{\\pi}{2},\\ \\sin x\\le y\\le 1\\)。\\(y\\) 的范围 \\([\\sin\\frac{\\pi}{6},1]=[\\frac{1}{2},1]\\)；在 \\([\\frac{\\pi}{6},\\frac{\\pi}{2}]\\) 上 \\(\\sin\\) 单调增，\\(\\sin x\\le y\\Leftrightarrow x\\le\\arcsin y\\)，故 \\(\\frac{\\pi}{6}\\le x\\le\\arcsin y\\)。选 A。"
+    },
+    {
+      "id": 7, "type": "single", "typeLabel": "单选题", "no": "7", "score": 5,
+      "paper": "2024年数学（二）", "chapter": "一元函数积分学", "chNo": 3,
+      "source": "2024年考研数学（二）·第7题",
+      "stem": "设非负函数 \\(f(x)\\) 在 \\([0,+\\infty)\\) 上连续，给定以下三个命题：\n（1）若 \\(\\int_0^{+\\infty}f^2(x)\\,\\mathrm{d}x\\) 收敛，则 \\(\\int_0^{+\\infty}f(x)\\,\\mathrm{d}x\\) 收敛；\n（2）若存在 \\(p>1\\)，使极限 \\(\\lim_{x\\to+\\infty}x^p f(x)\\) 存在，则 \\(\\int_0^{+\\infty}f(x)\\,\\mathrm{d}x\\) 收敛；\n（3）若 \\(\\int_0^{+\\infty}f(x)\\,\\mathrm{d}x\\) 收敛，则存在 \\(p>1\\)，使极限 \\(\\lim_{x\\to+\\infty}x^p f(x)\\) 存在。\n其中正确的个数为",
+      "options": ["0", "1", "2", "3"],
+      "answer": "B",
+      "explanation": "（1）错：\\(f(x)=\\frac{1}{1+x}\\)，\\(\\int f^2\\) 收敛而 \\(\\int f\\) 发散。\n（2）对：极限存在（有限）⇒ 充分大 \\(x\\) 处 \\(f(x)\\le\\frac{M}{x^p}\\)，\\(p>1\\) 由比较判别法收敛。\n（3）错：尖峰反例——在 \\(x=n\\) 处放高 \\(n\\)、底宽 \\(n^{-3}\\) 的三角形尖峰（其余为 0），\\(\\int f\\sim\\sum\\frac{1}{2n^2}\\) 收敛，但对任意 \\(p>1\\)，峰顶处 \\(x^p f(x)\\sim n^{p+1}\\to\\infty\\)，极限不存在。\n仅 1 个正确。选 B。"
+    },
+    {
+      "id": 8, "type": "single", "typeLabel": "单选题", "no": "8", "score": 5,
+      "paper": "2024年数学（二）", "chapter": "行列式与矩阵", "chNo": 8,
+      "source": "2024年考研数学（二）·第8题",
+      "stem": "设 \\(A\\) 为 3 阶矩阵，\\(P=\\begin{pmatrix}1&0&0\\\\0&1&0\\\\1&0&1\\end{pmatrix}\\)，若 \\(P^{\\mathrm T}AP^2=\\begin{pmatrix}a+2c&0&c\\\\0&b&0\\\\2c&0&c\\end{pmatrix}\\)，则矩阵 \\(A\\) 为",
+      "options": [
+        "\\(\\begin{pmatrix}c&0&0\\\\0&a&0\\\\0&0&b\\end{pmatrix}\\)",
+        "\\(\\begin{pmatrix}b&0&0\\\\0&c&0\\\\0&0&a\\end{pmatrix}\\)",
+        "\\(\\begin{pmatrix}a&0&0\\\\0&b&0\\\\0&0&c\\end{pmatrix}\\)",
+        "\\(\\begin{pmatrix}c&0&0\\\\0&b&0\\\\0&0&a\\end{pmatrix}\\)"
+      ],
+      "answer": "C",
+      "explanation": "\\(P^2=\\begin{pmatrix}1&0&0\\\\0&1&0\\\\2&0&1\\end{pmatrix}\\)。\\(AP^2\\) 的列为 \\(c_1+2c_3,\\ c_2,\\ c_3\\)（\\(c_i\\) 为 \\(A\\) 的列）；左乘 \\(P^{\\mathrm T}\\) 使行变为 \\(r_1+r_3,\\ r_2,\\ r_3\\)。\n逐元素对照：\\((3,3)\\) 元 \\(=r_3\\cdot c_3=c\\)；\\((3,1)\\) 元 \\(=r_3\\cdot c_1+2c=2c\\Rightarrow r_3\\cdot c_1=0\\)；\\((2,2)\\) 元 \\(=r_2\\cdot c_2=b\\)；\\((1,1)\\) 元 \\(=r_1\\cdot c_1+2r_1\\cdot c_3+r_3\\cdot c_1+2c=a+2c\\)，结合其余零元得 \\(r_1\\cdot c_1=a\\)，交叉项全为 0。\n故 \\(A=\\mathrm{diag}(a,b,c)\\)。选 C。"
+    },
+    {
+      "id": 9, "type": "single", "typeLabel": "单选题", "no": "9", "score": 5,
+      "paper": "2024年数学（二）", "chapter": "行列式与矩阵", "chNo": 8,
+      "source": "2024年考研数学（二）·第9题",
+      "stem": "设 \\(A\\) 为四阶矩阵，\\(A^{*}\\) 为 \\(A\\) 的伴随矩阵，若 \\(A(A-A^{*})=0\\) 且 \\(A\\neq A^{*}\\)，则 \\(r(A)\\) 的可能取值为",
+      "options": ["0 或 1", "1 或 3", "2 或 3", "1 或 2"],
+      "answer": "D",
+      "explanation": "条件即 \\(A^2=AA^{*}=|A|E\\)。\n\\(r=4\\)：\\(A^{*}=|A|A^{-1}\\)，代入得 \\(A=A^{*}\\)，矛盾。\n\\(r=3\\)：\\(|A|=0\\) ⇒ \\(A^2=0\\)，但 \\(A^2=0\\) 时 \\(\\mathrm{im}\\,A\\subseteq\\ker A\\) ⇒ \\(r\\le 4-r\\) ⇒ \\(r\\le2\\)，矛盾。\n\\(r=2\\) 或 \\(1\\)：此时 \\(A^{*}=0\\)，条件化为 \\(A^2=0\\) 且 \\(A\\neq0\\)，幂零矩阵可实现（如 \\(\\begin{pmatrix}0&1\\\\0&0\\end{pmatrix}\\) 的直和补零）。\n\\(r=0\\)：\\(A=0=A^{*}\\)，矛盾。故 \\(r\\in\\{1,2\\}\\)。选 D。"
+    },
+    {
+      "id": 10, "type": "single", "typeLabel": "单选题", "no": "10", "score": 5,
+      "paper": "2024年数学（二）", "chapter": "特征值与二次型", "chNo": 10,
+      "source": "2024年考研数学（二）·第10题",
+      "stem": "设 \\(A,B\\) 均为 2 阶矩阵，且 \\(AB=BA\\)，则“\\(A\\) 有两个不相等的特征值”是“\\(B\\) 可对角化”的",
+      "options": ["充要条件", "充分非必要条件", "必要非充分条件", "既非充分又非必要条件"],
+      "answer": "B",
+      "explanation": "充分性：\\(A\\) 特征值互异 ⇒ 有两个 1 维特征子空间；\\(AB=BA\\) 使 \\(B\\) 保持每个特征子空间不变，故 \\(A\\) 的特征向量也是 \\(B\\) 的特征向量，\\(B\\) 在同一基下对角化。\n非必要性：取 \\(A=E\\)（特征值相等），\\(B=\\begin{pmatrix}1&0\\\\0&2\\end{pmatrix}\\) 可对角化且与 \\(A\\) 交换。选 B。"
+    },
+    {
+      "id": 11, "type": "subjective", "typeLabel": "填空题", "no": "11", "score": 5,
+      "paper": "2024年数学（二）", "chapter": "一元函数微分学", "chNo": 2,
+      "source": "2024年考研数学（二）·第11题",
+      "stem": "曲线 \\(y^2=x\\) 在点 \\((0,0)\\) 处的曲率圆方程为 ______。",
+      "answer": ["\\(\\left(x-\\frac{1}{2}\\right)^2+y^2=\\frac{1}{4}\\)"],
+      "explanation": "视 \\(x=y^2\\)：\\(x'=2y\\)，\\(x''=2\\)，在 \\(y=0\\) 处曲率 \\(\\kappa=\\frac{|x''|}{(1+x'^2)^{3/2}}=2\\)，曲率半径 \\(R=\\frac{1}{2}\\)。\n该点切线为 \\(y\\) 轴，法线沿 \\(x\\) 轴指向凹侧（\\(+x\\)），曲率中心 \\(\\left(\\frac{1}{2},0\\right)\\)，曲率圆 \\(\\left(x-\\frac{1}{2}\\right)^2+y^2=\\frac{1}{4}\\)。"
+    },
+    {
+      "id": 12, "type": "subjective", "typeLabel": "填空题", "no": "12", "score": 5,
+      "paper": "2024年数学（二）", "chapter": "多元函数微分学", "chNo": 4,
+      "source": "2024年考研数学（二）·第12题",
+      "stem": "函数 \\(f(x,y)=2x^3-9x^2-6y^4+12x+24y\\) 的极值点是 ______。",
+      "answer": ["\\((1,1)\\)（极大值点）"],
+      "explanation": "\\(f_x=6x^2-18x+12=6(x-1)(x-2)\\)，\\(f_y=-24y^3+24=24(1-y^3)\\)，驻点 \\((1,1)\\) 与 \\((2,1)\\)。\n\\(f_{xx}=12x-18\\)，\\(f_{yy}=-72y^2\\)，\\(f_{xy}=0\\)。\n\\((1,1)\\)：\\(AC-B^2=(-6)(-72)=432>0\\) 且 \\(A=-6<0\\) ⇒ 极大值点；\\((2,1)\\)：\\(AC-B^2=6\\times(-72)<0\\) ⇒ 非极值。故极值点为 \\((1,1)\\)。"
+    },
+    {
+      "id": 13, "type": "subjective", "typeLabel": "填空题", "no": "13", "score": 5,
+      "paper": "2024年数学（二）", "chapter": "常微分方程", "chNo": 7,
+      "source": "2024年考研数学（二）·第13题",
+      "stem": "微分方程 \\(y'=\\frac{1}{(x+y)^2}\\) 满足 \\(y(1)=0\\) 的解为 ______。",
+      "answer": ["\\(x=\\tan\\left(y+\\frac{\\pi}{4}\\right)-y\\)"],
+      "explanation": "反解 \\(\\frac{\\mathrm{d}x}{\\mathrm{d}y}=(x+y)^2\\)，令 \\(u=x+y\\)：\\(\\frac{\\mathrm{d}u}{\\mathrm{d}y}=1+u^2\\)，\\(\\arctan u=y+C\\)。\n代入 \\(x=1,y=0\\)：\\(C=\\frac{\\pi}{4}\\)，故 \\(x=\\tan\\left(y+\\frac{\\pi}{4}\\right)-y\\)。"
+    },
+    {
+      "id": 14, "type": "subjective", "typeLabel": "填空题", "no": "14", "score": 5,
+      "paper": "2024年数学（二）", "chapter": "一元函数微分学", "chNo": 2,
+      "source": "2024年考研数学（二）·第14题",
+      "stem": "已知函数 \\(f(x)=(e^x+1)x^2\\)，则 \\(f^{(5)}(1)=\\) ______。",
+      "answer": ["\\(31e\\)"],
+      "explanation": "莱布尼茨公式：\\((e^x x^2)^{(5)}=\\sum_{k=0}^{5}\\binom{5}{k}(e^x)^{(5-k)}(x^2)^{(k)}=e^x\\left(x^2+5\\cdot2x+10\\cdot2\\right)=e^x(x^2+10x+20)\\)；\\((x^2)^{(5)}=0\\)。\n代入 \\(x=1\\)：\\(e(1+10+20)=31e\\)。"
+    },
+    {
+      "id": 15, "type": "subjective", "typeLabel": "填空题", "no": "15", "score": 5,
+      "paper": "2024年数学（二）", "chapter": "一元函数积分学", "chNo": 3,
+      "source": "2024年考研数学（二）·第15题",
+      "stem": "某物体以速度 \\(v(t)=t+k\\sin\\pi t\\) 做直线运动，若它从 \\(t=0\\) 到 \\(t=3\\) 的时间段内平均速度是 \\(\\frac{5}{2}\\)，则 \\(k=\\) ______。",
+      "answer": ["\\(\\frac{3\\pi}{2}\\)"],
+      "explanation": "平均速度 \\(=\\frac{1}{3}\\int_0^3(t+k\\sin\\pi t)\\,\\mathrm{d}t=\\frac{1}{3}\\left[\\frac{t^2}{2}-\\frac{k\\cos\\pi t}{\\pi}\\right]_0^3=\\frac{1}{3}\\left(\\frac{9}{2}+\\frac{2k}{\\pi}\\right)=\\frac{5}{2}\\)。\n解得 \\(\\frac{2k}{3\\pi}=1\\)，\\(k=\\frac{3\\pi}{2}\\)。"
+    },
+    {
+      "id": 16, "type": "subjective", "typeLabel": "填空题", "no": "16", "score": 5,
+      "paper": "2024年数学（二）", "chapter": "向量与线性方程组", "chNo": 9,
+      "source": "2024年考研数学（二）·第16题",
+      "stem": "设向量 \\(\\boldsymbol{\\alpha}_1=\\begin{pmatrix}a\\\\1\\\\-1\\\\1\\end{pmatrix}\\)，\\(\\boldsymbol{\\alpha}_2=\\begin{pmatrix}1\\\\1\\\\b\\\\a\\end{pmatrix}\\)，\\(\\boldsymbol{\\alpha}_3=\\begin{pmatrix}1\\\\a\\\\-1\\\\1\\end{pmatrix}\\)，若 \\(\\boldsymbol{\\alpha}_1,\\boldsymbol{\\alpha}_2,\\boldsymbol{\\alpha}_3\\) 线性相关，且其中任意两个向量均线性无关，则 \\(ab=\\) ______。",
+      "answer": ["\\(-4\\)"],
+      "explanation": "\\(a=1\\) 时 \\(\\boldsymbol{\\alpha}_1=\\boldsymbol{\\alpha}_3\\) 与条件矛盾，故 \\(a\\neq1\\)，\\(\\boldsymbol{\\alpha}_1,\\boldsymbol{\\alpha}_3\\) 无关，设 \\(\\boldsymbol{\\alpha}_2=k_1\\boldsymbol{\\alpha}_1+k_2\\boldsymbol{\\alpha}_3\\)。\n第 3、4 分量：\\(b=-(k_1+k_2)=-a\\)；第 1、2 分量相减得 \\((a-1)(k_1-k_2)=0\\Rightarrow k_1=k_2=\\frac{1}{a+1}\\)；再由 \\(k_1+k_2=a\\) 得 \\(a^2+a-2=0\\)，\\(a=-2\\)，\\(b=2\\)，\\(ab=-4\\)。"
+    },
+    {
+      "id": 17, "type": "subjective", "typeLabel": "解答题", "no": "17", "score": 10,
+      "paper": "2024年数学（二）", "chapter": "多元函数积分学", "chNo": 5,
+      "source": "2024年考研数学（二）·第17题",
+      "stem": "设区域 \\(D\\) 是第一象限内的有界区域，由 \\(xy=\\frac{1}{3}\\)，\\(xy=3\\)，\\(y=\\frac{1}{3}x\\)，\\(y=3x\\) 围成，计算 \\(\\iint_D (1+x-y)\\,\\mathrm{d}x\\mathrm{d}y\\)。",
+      "answer": ["\\(\\frac{8}{3}\\ln 3\\)"],
+      "explanation": "区域关于 \\(x,y\\) 互换对称（\\(xy\\) 不变，\\(y=\\frac{x}{3}\\leftrightarrow y=3x\\)），故 \\(\\iint_D x\\,\\mathrm{d}\\sigma=\\iint_D y\\,\\mathrm{d}\\sigma\\)，原式 \\(=\\iint_D 1\\,\\mathrm{d}\\sigma=\\text{面积}(D)\\)。\n令 \\(u=xy,\\ v=\\frac{y}{x}\\)，则 \\(u,v\\in[\\frac{1}{3},3]\\)，\\(\\frac{\\partial(u,v)}{\\partial(x,y)}=\\frac{2y}{x}=2v\\)，\\(\\mathrm{d}x\\mathrm{d}y=\\frac{\\mathrm{d}u\\mathrm{d}v}{2v}\\)。\n$$S=\\int_{1/3}^{3}\\int_{1/3}^{3}\\frac{1}{2v}\\,\\mathrm{d}u\\mathrm{d}v=\\frac{8}{3}\\cdot\\frac{1}{2}\\ln v\\Big|_{1/3}^{3}=\\frac{8}{3}\\ln 3$$"
+    },
+    {
+      "id": 18, "type": "subjective", "typeLabel": "解答题", "no": "18", "score": 12,
+      "paper": "2024年数学（二）", "chapter": "常微分方程", "chNo": 7,
+      "source": "2024年考研数学（二）·第18题",
+      "note": "原扫描件方程误作 xy''+xy'-9y=0；按欧拉方程标准形式 x²y''+xy'-9y=0 清洗（否则 x=e^t 不能化为常系数）。",
+      "stem": "设 \\(y=y(x)\\) 满足方程 \\(x^2y''+xy'-9y=0\\)，且 \\(y\\big|_{x=1}=2\\)，\\(y'\\big|_{x=1}=6\\)。\n（1）利用变换 \\(x=e^t\\) 化简方程，并求 \\(y=y(x)\\) 的表达式；\n（2）求 \\(\\int_1^2 y(x)\\sqrt{4-x^2}\\,\\mathrm{d}x\\)。",
+      "answer": [
+        "\\(y=2x^3\\)",
+        "\\(\\frac{22\\sqrt{3}}{5}\\)"
+      ],
+      "explanation": "（1）\\(x=e^t\\) 时 \\(xy'=\\frac{\\mathrm{d}y}{\\mathrm{d}t}\\)，\\(x^2y''=\\frac{\\mathrm{d}^2y}{\\mathrm{d}t^2}-\\frac{\\mathrm{d}y}{\\mathrm{d}t}\\)，方程化为 \\(\\frac{\\mathrm{d}^2y}{\\mathrm{d}t^2}-9y=0\\)，通解 \\(y=C_1e^{3t}+C_2e^{-3t}=C_1x^3+C_2x^{-3}\\)。\n\\(y(1)=C_1+C_2=2\\)，\\(y'(1)=3C_1-3C_2=6\\) ⇒ \\(C_1=2,\\ C_2=0\\)，\\(y=2x^3\\)。\n（2）令 \\(u=4-x^2\\)，\\(x\\,\\mathrm{d}x=-\\frac{1}{2}\\mathrm{d}u\\)：\n$$\\int_1^2 2x^3\\sqrt{4-x^2}\\,\\mathrm{d}x=\\int_3^0 (u-4)\\sqrt{u}\\,\\mathrm{d}u=\\left[\\frac{2}{5}u^{5/2}-\\frac{8}{3}u^{3/2}\\right]_3^0\\times(-1)=\\frac{22\\sqrt{3}}{5}$$"
+    },
+    {
+      "id": 19, "type": "subjective", "typeLabel": "解答题", "no": "19", "score": 12,
+      "paper": "2024年数学（二）", "chapter": "一元函数积分学", "chNo": 3,
+      "source": "2024年考研数学（二）·第19题",
+      "stem": "已知 \\(t>0\\)，曲线 \\(y=\\sqrt{x}\\,e^{-x}\\) 与 \\(x=t\\)，\\(x=2t\\) 及 \\(x\\) 轴所围平面图形绕 \\(x\\) 轴旋转所得旋转体体积为 \\(V(t)\\)，求 \\(V(t)\\) 的最大值。",
+      "answer": ["\\(V_{\\max}=\\frac{(3+4\\ln 2)\\pi}{64}\\)，在 \\(t=\\ln 2\\) 处取得"],
+      "explanation": "$$V(t)=\\pi\\int_t^{2t}x e^{-2x}\\,\\mathrm{d}x=\\pi\\left[\\left(\\frac{t}{2}+\\frac{1}{4}\\right)e^{-2t}-\\left(t+\\frac{1}{4}\\right)e^{-4t}\\right]$$\n求导：\\(V'(t)=\\pi\\left[-t e^{-2t}+4t e^{-4t}\\right]=\\pi t e^{-4t}(4-e^{2t})\\)。\n\\(0<t<\\ln 2\\) 时 \\(V'>0\\)，\\(t>\\ln 2\\) 时 \\(V'<0\\)，故 \\(t=\\ln 2\\) 为最大值点。\n代入 \\(e^{-2t}=\\frac{1}{4},\\ e^{-4t}=\\frac{1}{16}\\)：\\(V=\\pi\\left[\\frac{\\ln 2}{8}+\\frac{1}{16}-\\frac{\\ln 2}{16}-\\frac{1}{64}\\right]=\\frac{(3+4\\ln 2)\\pi}{64}\\)。"
+    },
+    {
+      "id": 20, "type": "subjective", "typeLabel": "解答题", "no": "20", "score": 12,
+      "paper": "2024年数学（二）", "chapter": "多元函数微分学", "chNo": 4,
+      "source": "2024年考研数学（二）·第20题",
+      "stem": "设 \\(f(u,v)\\) 具有二阶连续偏导数，\\(g(x,y)=f(2x+y,\\,3x-y)\\)，且 \\(\\frac{\\partial^2 g}{\\partial x^2}+\\frac{\\partial^2 g}{\\partial x\\partial y}-6\\frac{\\partial^2 g}{\\partial y^2}=1\\)。\n（1）求 \\(\\frac{\\partial^2 f}{\\partial u\\partial v}\\)；\n（2）若 \\(\\frac{\\partial f(u,0)}{\\partial u}=ue^{-u}\\)，且 \\(f(0,v)=\\frac{1}{50}v^2-1\\)，求 \\(f(u,v)\\) 的表达式。",
+      "answer": [
+        "\\(\\frac{\\partial^2 f}{\\partial u\\partial v}=\\frac{1}{25}\\)",
+        "\\(f(u,v)=-(u+1)e^{-u}+\\frac{uv}{25}+\\frac{v^2}{50}\\)"
+      ],
+      "explanation": "（1）\\(g_{xx}=4f_{uu}+12f_{uv}+9f_{vv}\\)，\\(g_{xy}=2f_{uu}+f_{uv}-3f_{vv}\\)，\\(g_{yy}=f_{uu}-2f_{uv}+f_{vv}\\)。\n组合系数：\\(f_{uu}:4+2-6=0\\)，\\(f_{uv}:12+1+12=25\\)，\\(f_{vv}:9-3-6=0\\)，故 \\(25f_{uv}=1\\)，\\(f_{uv}=\\frac{1}{25}\\)。\n（2）对 \\(v\\) 积分：\\(f_u(u,v)=f_u(u,0)+\\frac{v}{25}=ue^{-u}+\\frac{v}{25}\\)。\n再对 \\(u\\) 积分：\\(f(u,v)=-(u+1)e^{-u}+\\frac{uv}{25}+C(v)\\)；由 \\(f(0,v)=-1+C(v)=\\frac{v^2}{50}-1\\) 得 \\(C(v)=\\frac{v^2}{50}\\)。"
+    },
+    {
+      "id": 21, "type": "subjective", "typeLabel": "解答题", "no": "21", "score": 12,
+      "paper": "2024年数学（二）", "chapter": "一元函数微分学", "chNo": 2,
+      "source": "2024年考研数学（二）·第21题",
+      "stem": "设函数 \\(f(x)\\) 具有二阶导数，\\(f'(0)=f'(1)\\)，\\(|f''(x)|\\le 1\\)。证明：\n① 当 \\(x\\in(0,1)\\) 时，\\(|f(x)-f(0)(1-x)-f(1)x|\\le \\frac{x(1-x)}{2}\\)；\n② \\(\\left|\\int_0^1 f(x)\\,\\mathrm{d}x-\\frac{f(0)+f(1)}{2}\\right|\\le \\frac{1}{12}\\)。",
+      "answer": ["证明见解析（泰勒公式 + 积分估计）。"],
+      "explanation": "① 在 \\(x\\) 处泰勒展开：\\(f(0)=f(x)-xf'(x)+\\frac{f''(\\xi_1)}{2}x^2\\)，\\(f(1)=f(x)+(1-x)f'(x)+\\frac{f''(\\xi_2)}{2}(1-x)^2\\)。分别乘 \\((1-x)\\) 与 \\(x\\) 相加，一阶项消去：\n$$f(x)-f(0)(1-x)-f(1)x=-\\frac{x(1-x)}{2}\\left[f''(\\xi_1)x+f''(\\xi_2)(1-x)\\right]$$\n取绝对值并用 \\(|f''|\\le1\\) 即得 ①。\n② 对 ① 积分：\\(\\left|\\int_0^1 f-\\frac{f(0)+f(1)}{2}\\right|\\le\\frac{1}{2}\\int_0^1 x(1-x)\\,\\mathrm{d}x=\\frac{1}{2}\\cdot\\frac{1}{6}=\\frac{1}{12}\\)。证毕。"
+    },
+    {
+      "id": 22, "type": "subjective", "typeLabel": "解答题", "no": "22", "score": 12,
+      "paper": "2024年数学（二）", "chapter": "特征值与二次型", "chNo": 10,
+      "source": "2024年考研数学（二）·第22题",
+      "note": "原扫描件含水印与残句，已清洗：条件为 Ax=0 的解都是 Bᵀx=0 的解，但两方程组不同解（解集不相同）。",
+      "stem": "设矩阵 \\(A=\\begin{pmatrix}0&1&a\\\\1&0&1\\end{pmatrix}\\)，\\(B=\\begin{pmatrix}1&1\\\\1&1\\\\b&2\\end{pmatrix}\\)，二次型 \\(f(x_1,x_2,x_3)=\\boldsymbol{x}^{\\mathrm T}BA\\boldsymbol{x}\\)。已知方程组 \\(A\\boldsymbol{x}=\\boldsymbol{0}\\) 的解都是 \\(B^{\\mathrm T}\\boldsymbol{x}=\\boldsymbol{0}\\) 的解，但两个方程组不同解。\n（1）求 \\(a,b\\) 的值；\n（2）求正交矩阵 \\(Q\\)，使正交变换 \\(\\boldsymbol{x}=Q\\boldsymbol{y}\\) 将 \\(f\\) 化为标准形。",
+      "answer": [
+        "\\(a=1,\\ b=2\\)",
+        "\\(Q=\\begin{pmatrix}\\frac{1}{\\sqrt6}&\\frac{1}{\\sqrt2}&\\frac{1}{\\sqrt3}\\\\ \\frac{1}{\\sqrt6}&-\\frac{1}{\\sqrt2}&\\frac{1}{\\sqrt3}\\\\ \\frac{2}{\\sqrt6}&0&-\\frac{1}{\\sqrt3}\\end{pmatrix}\\)，标准形 \\(f=6y_1^2\\)"
+      ],
+      "explanation": "（1）\\(r(A)=2\\) ⇒ \\(Ax=0\\) 解空间 1 维；解集包含于 \\(B^{\\mathrm T}x=0\\) 解集且不相等 ⇒ 后者维数 2 ⇒ \\(r(B^{\\mathrm T})=1\\) ⇒ \\(b=2\\)。此时 \\(B^{\\mathrm T}x=0\\) 即 \\(x_1+x_2+2x_3=0\\)。\n\\(Ax=0\\) 的通解 \\(\\boldsymbol{x}=k(-1,-a,1)^{\\mathrm T}\\)，代入得 \\(-1-a+2=0\\) ⇒ \\(a=1\\)。\n（2）\\(BA=\\begin{pmatrix}1&1&2\\\\1&1&2\\\\2&2&4\\end{pmatrix}=\\boldsymbol{v}\\boldsymbol{v}^{\\mathrm T}\\)，\\(\\boldsymbol{v}=(1,1,2)^{\\mathrm T}\\)，已对称，即二次型矩阵。特征值 \\(6,0,0\\)。\n取 \\(\\boldsymbol{v}\\) 方向单位向量 \\(\\frac{1}{\\sqrt6}(1,1,2)^{\\mathrm T}\\)，及零空间正交单位基 \\(\\frac{1}{\\sqrt2}(1,-1,0)^{\\mathrm T}\\)、\\(\\frac{1}{\\sqrt3}(1,1,-1)^{\\mathrm T}\\) 作列得 \\(Q\\)，标准形 \\(f=6y_1^2\\)。"
+    }
+  ]
+}
