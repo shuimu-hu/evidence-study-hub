@@ -75,8 +75,9 @@ export function initVerify(hub) {
   let pdfLoad;
   let pdfDoc = null;   // 当前载入 PDF 的内存句柄（不进 localStorage），供「查看原页」Canvas 对照
   let cardMessage = '';
-  const draft = { items: [], running: false, stopped: false, controller: null, text: '', capNote: '' };
+  const draft = { items: [], running: false, stopped: false, controller: null, text: '', capNote: '', source: 'paste', candidates: [], importNote: '', maxSelect: 15 };
   let draftSeq = 0;
+  let draftImport = null;
 
   function releasePdfDoc() {
     if (!pdfDoc) return;
@@ -262,7 +263,7 @@ export function initVerify(hub) {
     byId('draft-box').hidden = !isBatch;
     byId('save-material').hidden = !(live.paragraphs.length && !live.materialDirty);
     byId('mode-description').textContent = isBatch
-      ? '整篇批量体检：自动拆句，逐句召回原文并核查，汇总看板一键导出。'
+      ? '整篇批量体检：粘贴或导入整篇论文，本地免 Key 抽句打分，逐句召回原文核查，汇总看板一键导出。'
       : '左栏拖入或粘贴原文，右栏填入汇报句，逐句判定并溯源原段。';
     let modelLabel;
     const profile = store.activeProfile();
@@ -280,6 +281,190 @@ export function initVerify(hub) {
     byId('draft-progress').textContent = draft.running || finished || stopped
       ? `已完成 ${finished} / ${draft.items.length}${stopped ? ` · 已停止 ${stopped}` : ''}${draft.capNote ? ' · ' + draft.capNote : ''}`
       : draft.capNote || '';
+    renderDraftSource();
+  }
+
+  // ---- 整篇体检来源：手动粘贴 / 导入稿件对照核查 / 单篇论文一键自检 ----
+  function renderDraftSource() {
+    const src = draft.source;
+    byId('draft-src-paste').setAttribute('aria-pressed', String(src === 'paste'));
+    byId('draft-src-paper').setAttribute('aria-pressed', String(src === 'paper'));
+    byId('draft-src-self').setAttribute('aria-pressed', String(src === 'self'));
+    byId('draft-paste-box').hidden = src !== 'paste';
+    byId('draft-import-box').hidden = src === 'paste';
+    byId('draft-drop-hint').textContent = src === 'self'
+      ? '只上传 1 份自己的论文：摘要/结论/讨论 → 候选断言，方法/实验/结果 → 左栏依据'
+      : '.pdf / .docx / .md / .txt · 左栏放参考文献 / 实验记录，本地免 Key 清洗 + 风险打分';
+    byId('draft-import-status').textContent = draft.importNote;
+    renderDraftCandidates();
+  }
+
+  function updateCandCount() {
+    const n = draft.candidates.filter(c => c.selected).length;
+    byId('draft-cand-count').textContent = `已选 ${n} / ${draft.maxSelect} · 共 ${draft.candidates.length} 个候选`;
+  }
+
+  function renderDraftCandidates() {
+    const wrap = byId('draft-candidates');
+    const list = byId('draft-cand-list');
+    wrap.hidden = !draft.candidates.length;
+    list.replaceChildren();
+    if (!draft.candidates.length) return;
+    updateCandCount();
+    for (const c of draft.candidates) {
+      const row = el('label', undefined, 'draft-cand');
+      const input = el('input');
+      input.type = 'checkbox';
+      input.checked = c.selected;
+      input.onchange = () => {
+        if (input.checked && draft.candidates.filter(x => x.selected).length >= draft.maxSelect) {
+          input.checked = false;
+          byId('draft-progress').textContent = `单批最多勾选 ${draft.maxSelect} 句，请先取消部分候选再勾选。`;
+          return;
+        }
+        c.selected = input.checked;
+        updateCandCount();
+      };
+      const body = el('span', undefined, 'draft-cand-body');
+      const meta = el('span', undefined, 'draft-cand-meta');
+      meta.append(el('span', `风险 ${c.score}`, 'cand-score' + (c.score >= 6 ? ' high' : c.score >= 3 ? ' mid' : '')));
+      for (const t of c.tags) meta.append(el('span', t, 'cand-tag'));
+      if (c.claimZone) meta.append(el('span', '摘要/结论区', 'cand-tag zone'));
+      if (c.paragraphLabel) meta.append(el('span', c.paragraphLabel, 'cand-src'));
+      body.append(meta, el('span', c.text, 'draft-cand-text'));
+      row.append(input, body);
+      list.append(row);
+    }
+  }
+
+  function setDraftSource(next) {
+    if (draft.source === next) return;
+    stopDraft();
+    stopDraftImport();
+    draft.source = next;
+    draft.items = [];
+    draft.candidates = [];
+    draft.importNote = '';
+    render();
+  }
+
+  function stopDraftImport() {
+    if (!draftImport) return;
+    draftImport.abort();
+    draftImport = null;
+  }
+
+  function releaseDraftDoc(doc) {
+    if (doc) import('./pdf-import.js').then(m => m.releasePdfDoc(doc)).catch(() => {});
+  }
+
+  // 导入稿件 → 清洗 → （自检：章节分流载入左栏）→ 风险打分候选清单
+  async function applyDraftPaper(paragraphs, name, kind, doc) {
+    const audit = await import('./paper-audit.js');
+    const cleaned = audit.cleanPaperParagraphs(paragraphs);
+    const removed = cleaned.removedTail + cleaned.removedNoise;
+    if (!cleaned.paragraphs.length) {
+      releaseDraftDoc(doc);
+      draft.importNote = '清洗后没有可用正文段落，请检查文件。';
+      render();
+      return;
+    }
+    if (draft.source === 'self') {
+      const split = audit.splitPaperForSelfAudit(cleaned.paragraphs);
+      if (split.error) {
+        releaseDraftDoc(doc);
+        draft.importNote = split.error;
+        render();
+        return;
+      }
+      stopRequest();
+      resetRound();
+      releasePdfDoc();
+      if (doc) pdfDoc = doc;
+      live.paragraphs = split.evidenceParas;
+      live.selected = defaultPdfSelection(split.evidenceParas);
+      live.materialDirty = false;
+      live.pasteMessage = '';
+      live.fileType = kind;
+      live.pdfName = name;
+      live.pdfMessage = `单篇自检 · 已从「${name}」自动载入正文依据 ${split.evidenceParas.length} 段。${split.note}`;
+      const res = audit.extractScoredClaims(split.claimParas.map(p => ({ ...p, claimZone: true })));
+      draft.candidates = res.candidates;
+      draft.maxSelect = res.maxSelect;
+      draft.importNote = res.candidates.length
+        ? `已从「${name}」抽出 ${res.sentenceCount} 句（清洗噪点 ${removed} 段），候选断言 ${res.candidates.length} 个，默认勾选 Top ${Math.min(res.defaultSelect, res.candidates.length)}。${split.fallbackUsed ? split.note : ''}`
+        : '摘要/结论区未抽到可核查断言，可改用「导入稿件对照核查」或手动粘贴。';
+    } else {
+      const res = audit.extractScoredClaims(cleaned.paragraphs);
+      draft.candidates = res.candidates;
+      draft.maxSelect = res.maxSelect;
+      draft.importNote = res.candidates.length
+        ? `已从「${name}」拆出 ${res.sentenceCount} 句（清洗噪点 ${removed} 段），筛出 ${res.totalCandidates} 个候选断言，按风险排序展示前 ${res.candidates.length} 个，默认勾选 Top ${Math.min(res.defaultSelect, res.candidates.length)}。`
+        : '未抽到可核查断言（过短/疑问/标题已过滤），请检查稿件或改用手动粘贴。';
+    }
+    render();
+  }
+
+  async function importDraftFile(file) {
+    stopDraftImport();
+    stopDraft();
+    const controller = new AbortController();
+    draftImport = controller;
+    const name = file.name;
+    const isPdf = /\.pdf$/i.test(name) || file.type === 'application/pdf';
+    const isDocx = /\.docx$/i.test(name);
+    const isText = /\.(md|txt)$/i.test(name) || file.type.startsWith('text/');
+    if (!isPdf && !isDocx && !isText) {
+      draftImport = null;
+      draft.importNote = '仅支持 .pdf / .docx / .md / .txt 文件。';
+      render();
+      return;
+    }
+    draft.importNote = `正在读取 ${name}…`;
+    draft.candidates = [];
+    render();
+    try {
+      let paragraphs;
+      let doc = null;
+      let kind;
+      if (isPdf) {
+        const { readPdf } = await import('./pdf-import.js');
+        const res = await readPdf(file, {
+          signal: controller.signal,
+          keepDoc: draft.source === 'self',
+          onPage(number, total) { byId('draft-import-status').textContent = `正在读取 PDF 第 ${number} / ${total} 页…`; },
+        });
+        paragraphs = res.paragraphs;
+        doc = res.pdfDoc;
+        kind = 'pdf';
+      } else if (isDocx) {
+        const { readDocFile } = await import('./doc-import.js');
+        paragraphs = (await readDocFile(file, { signal: controller.signal })).paragraphs;
+        kind = 'docx';
+      } else {
+        if (file.size > store.MATERIAL_MAX_BYTES) throw new Error('文件超过 120KB 上限，请精简后再导入，或改用 PDF。');
+        const text = await file.text();
+        const isMd = /\.md$/i.test(name) || file.type === 'text/markdown';
+        paragraphs = isMd ? parseMarkdownParagraphs(text) : parseTxtParagraphs(text);
+        kind = isMd ? 'md' : 'txt';
+      }
+      if (draftImport !== controller) { releaseDraftDoc(doc); return; }
+      if (!paragraphs.length) {
+        releaseDraftDoc(doc);
+        draft.importNote = '未提取到文字内容。扫描件可先识别文字，或改用手动粘贴。';
+        render();
+        return;
+      }
+      await applyDraftPaper(paragraphs, name, kind, doc);
+    } catch (error) {
+      if (draftImport !== controller) return;
+      draft.importNote = error.name === 'AbortError' ? '已取消导入。'
+        : error.name === 'PasswordException' ? '此 PDF 需要密码，请使用解锁后的 PDF。'
+        : `无法读取该文件：${error.message || '请确认文件完整。'}`;
+      render();
+    } finally {
+      if (draftImport === controller) draftImport = null;
+    }
   }
 
   function renderSources() {
@@ -693,6 +878,7 @@ export function initVerify(hub) {
     stopRequest();
     stopPdfImport();
     stopDraft();
+    stopDraftImport();
     releasePdfDoc();
     claimMode = 'single';
     live.claim = claim || '';
@@ -791,6 +977,7 @@ export function initVerify(hub) {
     stopRequest();
     stopPdfImport();
     stopDraft();
+    stopDraftImport();
     releasePdfDoc();
     claimMode = 'single';
     live.claim = '';
@@ -1071,13 +1258,26 @@ export function initVerify(hub) {
   async function runDraft() {
     if (draft.running) return;
     let capNote = '';
-    draft.text = byId('draft-input').value;
-    const sentences = splitDraft(draft.text);
-    if (!sentences.length) { byId('draft-progress').textContent = '请先粘贴整段 / 整篇汇报稿。'; return; }
-    if (!live.paragraphs.length) { byId('draft-progress').textContent = '请先在左栏「原文证据库」载入原文，或从本地材料库选择一份材料。'; return; }
+    let claims;
+    if (draft.source === 'paste') {
+      draft.text = byId('draft-input').value;
+      const sentences = splitDraft(draft.text);
+      if (!sentences.length) { byId('draft-progress').textContent = '请先粘贴整段 / 整篇汇报稿。'; return; }
+      if (sentences.length > 15) capNote = `共拆出 ${sentences.length} 句，单批上限 15 句，已保留前 15 句。`;
+      claims = sentences.slice(0, 15);
+    } else {
+      claims = draft.candidates.filter(c => c.selected).map(c => c.text);
+      if (!claims.length) { byId('draft-progress').textContent = '请先导入稿件并在候选断言清单勾选至少 1 句（导入后默认勾选 Top 10 高风险句）。'; return; }
+      if (claims.length > 15) { claims = claims.slice(0, 15); capNote = '单批上限 15 句，已保留前 15 句。'; }
+    }
+    if (!live.paragraphs.length) {
+      byId('draft-progress').textContent = draft.source === 'self'
+        ? '请先导入论文，系统会自动把方法/实验/结果段载入左栏依据。'
+        : '请先在左栏「原文证据库」载入原文，或从本地材料库选择一份材料。';
+      return;
+    }
     if (!store.llmReady() && config?.configured !== true) { byId('draft-progress').textContent = '整篇体检需要配置模型：请在右上角「模型与工具设置」填写接口。'; return; }
-    if (sentences.length > 8) capNote = `共拆出 ${sentences.length} 句，单批上限 8 句，已保留前 8 句。`;
-    const specs = sentences.slice(0, 8).map(claim => {
+    const specs = claims.map(claim => {
       const scored = bm25Scores(claim, live.paragraphs).sort((a, b) => b.score - a.score);
       let top = scored.filter(s => s.score > 0).slice(0, 4);
       if (!top.length) top = scored.slice(0, 4);
@@ -1102,7 +1302,7 @@ export function initVerify(hub) {
     analysis.replaceChildren();
     const items = draft.items;
     if (!items.length) {
-      analysis.append(el('p', '粘贴整篇稿件并在左栏载入原文后，点击「开始整篇体检」。', 'empty'));
+      analysis.append(el('p', '粘贴整篇稿件或导入论文，并在左栏载入原文后，点击「开始整篇体检」。', 'empty'));
       return;
     }
     const counts = { supported: 0, insufficient: 0, contradicted: 0 };
@@ -1327,6 +1527,7 @@ export function initVerify(hub) {
     if (claimMode === next) return;
     stopRequest();
     stopDraft();
+    stopDraftImport();
     claimMode = next;
     if (next === 'batch') draft.items = [];
     cardMessage = '';
@@ -1338,6 +1539,31 @@ export function initVerify(hub) {
   byId('draft-stop').onclick = () => { stopDraft(); render(); };
   byId('draft-export').onclick = exportDraftReport;
   byId('draft-input').oninput = () => { draft.text = byId('draft-input').value; };
+  byId('draft-src-paste').onclick = () => setDraftSource('paste');
+  byId('draft-src-paper').onclick = () => setDraftSource('paper');
+  byId('draft-src-self').onclick = () => setDraftSource('self');
+  byId('draft-cand-top').onclick = () => { draft.candidates.forEach((c, i) => { c.selected = i < 10; }); render(); };
+  byId('draft-cand-clear').onclick = () => { draft.candidates.forEach(c => { c.selected = false; }); render(); };
+  byId('draft-file').onchange = (event) => {
+    const [file] = event.target.files;
+    event.target.value = '';
+    if (file) void importDraftFile(file);
+  };
+  const draftDrop = byId('draftDrop');
+  draftDrop.addEventListener('click', () => byId('draft-file').click());
+  draftDrop.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); byId('draft-file').click(); }
+  });
+  for (const type of ['dragenter', 'dragover']) {
+    draftDrop.addEventListener(type, (e) => { e.preventDefault(); draftDrop.classList.add('over'); });
+  }
+  for (const type of ['dragleave', 'drop']) {
+    draftDrop.addEventListener(type, (e) => { e.preventDefault(); draftDrop.classList.remove('over'); });
+  }
+  draftDrop.addEventListener('drop', (e) => {
+    const file = e.dataTransfer?.files?.[0];
+    if (file) void importDraftFile(file);
+  });
   byId('mat-lib-toggle').onclick = () => {
     const list = byId('mat-lib-list');
     list.hidden = !list.hidden;
@@ -1362,6 +1588,6 @@ export function initVerify(hub) {
   void refreshConfig();
 
   return {
-    onLeave() { stopPdfImport(); stopDraft(); },
+    onLeave() { stopPdfImport(); stopDraft(); stopDraftImport(); },
   };
 }

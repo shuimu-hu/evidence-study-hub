@@ -213,8 +213,32 @@
                 <button id="initial" class="v-btn primary">开始核查</button>
               </div>
               <div id="draft-box" hidden>
-                <label class="field-label" for="draft-input">粘贴整段 / 整篇汇报稿（自动拆句，上限 8 句）</label>
-                <textarea id="draft-input" rows="4" maxlength="4000" placeholder="每句以 。！？!?；; 或换行结尾；原文依据来自左栏「原文证据库」或本地材料库。"></textarea>
+                <div class="mode-switch draft-source-switch" role="group" aria-label="整篇体检来源">
+                  <button id="draft-src-paste" type="button" aria-pressed="true">手动粘贴</button>
+                  <button id="draft-src-paper" type="button" aria-pressed="false">📄 导入稿件对照核查</button>
+                  <button id="draft-src-self" type="button" aria-pressed="false">🎓 单篇论文一键自检</button>
+                </div>
+                <div id="draft-paste-box">
+                  <label class="field-label" for="draft-input">粘贴整段 / 整篇汇报稿（自动拆句，上限 15 句）</label>
+                  <textarea id="draft-input" rows="4" maxlength="8000" placeholder="每句以 。！？!?；; 或换行结尾；原文依据来自左栏「原文证据库」或本地材料库。"></textarea>
+                </div>
+                <div id="draft-import-box" hidden>
+                  <div class="v-drop" id="draftDrop" tabindex="0" role="button" aria-label="拖入或点击导入论文 / 汇报稿">
+                    <strong>⬆ 拖入或点击导入论文 / 汇报稿</strong>
+                    <span id="draft-drop-hint">.pdf / .docx / .md / .txt · 本地免 Key 清洗噪点 + 断言风险打分</span>
+                  </div>
+                  <input id="draft-file" type="file" accept=".pdf,.docx,.md,.txt,application/pdf,text/markdown,text/plain" hidden>
+                  <p id="draft-import-status" class="note" role="status"></p>
+                  <div id="draft-candidates" hidden>
+                    <div class="draft-cand-head">
+                      <strong>候选断言清单</strong>
+                      <span id="draft-cand-count" class="note"></span>
+                      <button id="draft-cand-top" class="v-mini-btn" type="button">勾选 Top 10</button>
+                      <button id="draft-cand-clear" class="v-mini-btn" type="button">清空勾选</button>
+                    </div>
+                    <div id="draft-cand-list"></div>
+                  </div>
+                </div>
                 <p class="note">每句先按本地 BM25 自动召回 Top-4 最相关段落，再顺序送当前模型核查，可随时停止。</p>
                 <button id="draft-run" class="v-btn primary">开始整篇体检</button>
                 <button id="draft-stop" class="v-btn secondary" hidden>停止剩余</button>
