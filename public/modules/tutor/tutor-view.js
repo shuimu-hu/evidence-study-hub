@@ -2,8 +2,9 @@
  * tutor-view.js — 循证辅助学习模块主视图
  * export mountTutorModule(rootEl, hooks) → { openWithContext(payload) }
  */
-import { DEMO_SCRIPTS, FEYNMAN_SCRIPTS, getScriptById, matchReply } from './tutor-demos.js';
+import { FEYNMAN_SCRIPTS, getScriptById, matchReply } from './tutor-demos.js';
 import * as store from './tutor-store.js';
+import { mountConceptLabs, renderMindmap, buildMindmapData, generateAcceptanceQuiz, exportSessionNote } from './concept-canvas.js';
 
 const MOVE_LABELS = {
   diagnose: '诊断定位', probe: '启发追问', hint: '阶梯提示',
@@ -43,6 +44,8 @@ export function mountTutorModule(rootEl, hooks = {}) {
   let streamCtrl = null;
   let streamSess = null;
   let pdfState = null; // { name, pages: [{page, text}], from, to, loading, message, controller }
+  // W6.8 Studio：交互实验 / 思维导图面板开关与跨渲染状态
+  const studio = { visual: false, mindmap: false, labState: {}, mmState: {} };
 
   /* 停止生成 / 中途插话打断：半截回复留档并标注原因 */
   function stopStream(reason) {
@@ -91,6 +94,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
     const sess = store.getActiveSession();
     rootEl.innerHTML = buildLayout(st, sess);
     bindEvents(st, sess);
+    mountStudioPanels(sess);
     const nextInput = rootEl.querySelector('[data-field="user-input"]');
     if (nextInput && draftVal) {
       nextInput.value = draftVal;
@@ -127,19 +131,36 @@ export function mountTutorModule(rootEl, hooks = {}) {
       </div>`;
   }
 
+  function mountStudioPanels(sess) {
+    if (!sess) return;
+    const labBox = rootEl.querySelector('#tutorConceptLab');
+    const mmBox = rootEl.querySelector('#tutorMindmap');
+    if (labBox && studio.visual) mountConceptLabs(labBox, studio.labState);
+    if (mmBox && studio.mindmap) renderMindmap(mmBox, buildMindmapData(sess), studio.mmState);
+  }
+
+  function buildStudioBar() {
+    return `<div class="tutor-studio-bar" role="group" aria-label="Studio 知识转化">
+      <button class="tutor-studio-btn${studio.visual ? ' active' : ''}" data-action="toggle-visual" title="展开 / 收起 3 套免 Key 交互式概念实验室">◧ 交互实验</button>
+      <button class="tutor-studio-btn${studio.mindmap ? ' active' : ''}" data-action="toggle-mindmap" title="基于本会话即时生成可折叠 / 缩放 / 导出 SVG 的思维导图">✦ 思维导图</button>
+      <button class="tutor-studio-btn" data-action="gen-quiz" title="按当前会话主题生成 3 道概念验收题，一键入库开刷">✓ 生成 3 道验收题</button>
+      <button class="tutor-studio-btn" data-action="export-note" title="导出本会话主题 / 目标 / 问答 / 依据为 Markdown 笔记">⇩ 导出笔记</button>
+    </div>`;
+  }
+
+  function buildStudioPanels() {
+    return `<div class="tutor-studio-panels">
+      <div id="tutorConceptLab" class="tutor-studio-panel"${studio.visual ? '' : ' hidden'}></div>
+      <div id="tutorMindmap" class="tutor-studio-panel"${studio.mindmap ? '' : ' hidden'}></div>
+    </div>`;
+  }
+
   function buildModeSwitch(st) {
     const isFeynman = st.mode === 'feynman';
     return `<div class="tutor-mode-switch">
       <button class="tutor-mode-btn ${!isFeynman ? 'active' : ''}" data-mode="free">自由研学</button>
       <button class="tutor-mode-btn ${isFeynman ? 'active' : ''}" data-mode="feynman">费曼演练</button>
     </div>`;
-  }
-
-  function buildDemoCollapse(st, open) {
-    return `<details class="tutor-demo-collapse" ${open ? 'open' : ''}>
-      <summary>${TI.bulb}<span>快速上手案例（免 Key 演示）</span></summary>
-      ${buildScriptPicker(st, DEMO_SCRIPTS)}
-    </details>`;
   }
 
   function buildScriptPicker(st, scripts) {
@@ -178,7 +199,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
       <textarea class="tutor-textarea" data-field="material" placeholder="粘贴你的材料/题目（可选）" rows="3"></textarea>
       ${buildPdfImport()}
       <button class="tutor-btn-primary" data-action="start-free">开始引导学习</button>
-      ${!hooks.getLlmConfig?.() ? '<p class="tutor-hint-text">未检测到模型配置：可先展开下方「快速上手案例」免 Key 体验，或在右上角「模型与工具设置」中配置真实模型。</p>' : ''}
+      ${!hooks.getLlmConfig?.() ? '<p class="tutor-hint-text">未检测到模型配置：可切换「费曼演练」体验免 Key 剧本，或在右上角「模型与工具设置」中配置真实模型。</p>' : ''}
     </div>`;
   }
 
@@ -192,7 +213,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
     const sel = selectedPdfPages();
     return `<div class="tutor-pdf-import">
       <div class="tutor-pdf-row">
-        <label class="tutor-pdf-btn${pdfState?.loading ? ' busy' : ''}">${TI.file}<span>导入 PDF 课件</span><input type="file" accept=".pdf,application/pdf" data-field="pdf-file" hidden /></label>
+        <label class="tutor-pdf-btn${pdfState?.loading ? ' busy' : ''}">${TI.file}<span>导入课件 PDF / Word / PPT</span><input type="file" accept=".pdf,.docx,.pptx,application/pdf" data-field="pdf-file" hidden /></label>
         ${n ? `<button class="tutor-pdf-clear" data-action="pdf-clear" title="移除课件">×</button>` : ''}
       </div>
       ${pdfState?.message ? `<p class="tutor-pdf-status">${escHtml(pdfState.message)}</p>` : ''}
@@ -213,23 +234,30 @@ export function mountTutorModule(rootEl, hooks = {}) {
   async function importCoursePdf(file) {
     pdfState?.controller?.abort();
     const controller = new AbortController();
-    pdfState = { name: file.name, pages: [], from: 1, to: 1, loading: true, message: '正在读取 PDF…', controller };
+    const isDoc = /\.(docx|pptx)$/i.test(file.name);
+    pdfState = { name: file.name, pages: [], from: 1, to: 1, loading: true, message: isDoc ? '正在解析课件…' : '正在读取 PDF…', controller };
     render();
     try {
-      const { readPdf } = await import('../../src/views/pdf-import.js');
-      const { paragraphs, emptyPages } = await readPdf(file, {
-        signal: controller.signal,
-        onPage(number, total) {
-          if (pdfState?.controller !== controller) return;
-          pdfState.message = `正在读取第 ${number} / ${total} 页…`;
-          const s = rootEl.querySelector('.tutor-pdf-status');
-          if (s) s.textContent = pdfState.message;
-        },
-      });
+      let paragraphs, emptyPages = 0;
+      if (isDoc) {
+        const { readDocFile } = await import('../../src/views/doc-import.js');
+        ({ paragraphs, emptyPages = 0 } = await readDocFile(file, { signal: controller.signal }));
+      } else {
+        const { readPdf } = await import('../../src/views/pdf-import.js');
+        ({ paragraphs, emptyPages } = await readPdf(file, {
+          signal: controller.signal,
+          onPage(number, total) {
+            if (pdfState?.controller !== controller) return;
+            pdfState.message = `正在读取第 ${number} / ${total} 页…`;
+            const s = rootEl.querySelector('.tutor-pdf-status');
+            if (s) s.textContent = pdfState.message;
+          },
+        }));
+      }
       if (pdfState?.controller !== controller) return;
       const pageMap = new Map();
       for (const p of paragraphs) {
-        const m = p.id.match(/^pdf-(\d+)-/);
+        const m = p.id.match(/^(?:pdf|docx|pptx)-(\d+)-/);
         const num = m ? +m[1] : 0;
         pageMap.set(num, (pageMap.get(num) ? pageMap.get(num) + '\n' : '') + p.text);
       }
@@ -241,14 +269,14 @@ export function mountTutorModule(rootEl, hooks = {}) {
       }
       pdfState = {
         name: file.name, pages, from: 1, to: Math.min(pages.length, 10), loading: false, controller,
-        message: `已载入 ${file.name} · ${pages.length} 页${emptyPages ? `（${emptyPages} 页无文字）` : ''}`,
+        message: `已载入 ${file.name} · ${pages.length} ${isDoc ? (/\.pptx$/i.test(file.name) ? '页' : '段') : '页'}${emptyPages ? `（${emptyPages} 页无文字）` : ''}`,
       };
       render();
     } catch (e) {
       if (pdfState?.controller !== controller) return;
       pdfState = {
         name: file.name, pages: [], from: 1, to: 1, loading: false, controller,
-        message: e.name === 'PasswordException' ? '此 PDF 需要密码，请解锁后重试。' : 'PDF 读取失败，可改用粘贴材料。',
+        message: e.name === 'PasswordException' ? '此 PDF 需要密码，请解锁后重试。' : `课件读取失败：${e.message || '可改用粘贴材料。'}`,
       };
       render();
     }
@@ -321,7 +349,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
       <div class="tutor-welcome-icon">${TI.cap}</div>
       <h2>循证辅助学习 · AI 导师</h2>
       <p>默认「自由研学」：输入课题、粘贴材料或导入 PDF 课件，真实模型苏格拉底式引导；「费曼演练」角色互换，你当老师讲懂 AI 学生。</p>
-      <p class="tutor-hint-text">想先免 Key 试试手感？展开左侧「快速上手案例（免 Key 演示）」。支持跨模块唤起：刷题错题 / 核查争点自动开启针对性引导。</p>
+      <p class="tutor-hint-text">想先免 Key 试试手感？切到「费曼演练」体验剧本，或展开聊天顶栏「◧ 交互实验」。支持跨模块唤起：刷题错题 / 核查争点自动开启针对性引导。</p>
       <div class="tutor-welcome-features">
         <span>苏格拉底式追问</span>
         <span>阶梯提示</span>
@@ -348,7 +376,9 @@ export function mountTutorModule(rootEl, hooks = {}) {
         ${tokens ? `<span class="tutor-token-total">本会话 ${tokens.toLocaleString('zh-CN')} tokens</span>` : ''}
         ${sess.feynman ? '<span class="tutor-source-badge tutor-feynman-badge">费曼演练</span>' : ''}
         ${sess.sourceModule ? `<span class="tutor-source-badge">来自: ${escHtml(sess.sourceModule)}</span>` : ''}
+        ${buildStudioBar()}
       </div>
+      ${buildStudioPanels()}
       ${draftImg ? `<div class="tutor-draft-preview">
         <img class="tutor-draft-img" src="${draftImg}" alt="学生草稿快照" />
         <span class="tutor-draft-caption">${TI.pin} 草稿快照 · 点击放大</span>
@@ -551,6 +581,37 @@ export function mountTutorModule(rootEl, hooks = {}) {
     if (stopBtn) stopBtn.onclick = () => stopStream('已手动停止');
     const cleanBtn = rootEl.querySelector('[data-action="clear-zero"]');
     if (cleanBtn) cleanBtn.onclick = () => { store.clearZeroSessions(); render(); };
+
+    // ---- W6.8 Studio 知识转化条 ----
+    const visualBtn = rootEl.querySelector('[data-action="toggle-visual"]');
+    if (visualBtn) visualBtn.onclick = () => { studio.visual = !studio.visual; render(); };
+    const mindmapBtn = rootEl.querySelector('[data-action="toggle-mindmap"]');
+    if (mindmapBtn) mindmapBtn.onclick = () => { studio.mindmap = !studio.mindmap; render(); };
+    const genQuizBtn = rootEl.querySelector('[data-action="gen-quiz"]');
+    if (genQuizBtn && sess) genQuizBtn.onclick = async () => {
+      if (genQuizBtn.disabled) return;
+      genQuizBtn.disabled = true;
+      genQuizBtn.textContent = '✓ 生成中…';
+      try {
+        const { questions, source } = await generateAcceptanceQuiz(sess, hooks.getLlmConfig?.());
+        const label = source === 'model' ? '模型出题' : '免 Key 本地模板';
+        if (hooks.onImportQuizBank) {
+          store.addMessage(sess.id, { role: 'tutor', text: `✦ 已按本会话主题生成 ${questions.length} 道验收题（${label}），已入库「循证刷题」自定义套卷，正在跳转开刷。`, move: 'confirm', badge: '阶段确认' });
+          await hooks.onImportQuizBank(`验收 · ${(sess.topic || sess.title || '主题').slice(0, 16)}`, questions);
+        } else {
+          store.addMessage(sess.id, { role: 'tutor', text: `✦ 验收题已生成（${label}）：\n` + questions.map((q, i) => `${i + 1}. ${q.stem}`).join('\n'), move: 'confirm', badge: '阶段确认' });
+        }
+      } catch (e) {
+        store.addMessage(sess.id, { role: 'tutor', text: '验收题生成失败：' + (e?.message || '请重试'), move: 'hint', badge: '提示' });
+      }
+      render();
+    };
+    const exportNoteBtn = rootEl.querySelector('[data-action="export-note"]');
+    if (exportNoteBtn && sess) exportNoteBtn.onclick = () => {
+      exportSessionNote(sess);
+      store.addMessage(sess.id, { role: 'tutor', text: '⇩ 已导出本会话 Markdown 笔记（主题 / 学习目标 / 核心问答 / 参考依据）。', move: 'confirm', badge: '阶段确认' });
+      render();
+    };
   }
 
   function startScript(scriptId) {
@@ -579,7 +640,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
     const selPages = selectedPdfPages();
     const material = [
       materialEl?.value?.trim() || '',
-      selPages.length ? `（PDF 课件《${pdfState.name}》第 ${pdfState.from}–${pdfState.to} 页已挂载为参考依据 [P1]…[P${selPages.length}]，请基于课件内容引导我）` : '',
+      selPages.length ? `（课件《${pdfState.name}》第 ${pdfState.from}–${pdfState.to} 页已挂载为参考依据 [P1]…[P${selPages.length}]，请基于课件内容引导我）` : '',
     ].filter(Boolean).join('\n\n');
     const context = selPages.map(p => p.text).join('\n\n');
     const llmConfig = hooks.getLlmConfig?.();
@@ -662,7 +723,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
     if (!llmConfig) { render(); return; }
     const selPages = selectedPdfPages();
     const context = selPages.map(p => p.text).join('\n\n');
-    const material = selPages.length ? `（PDF 课件《${pdfState.name}》第 ${pdfState.from}–${pdfState.to} 页已挂载为参考依据 [P1]…[P${selPages.length}]）` : '';
+    const material = selPages.length ? `（课件《${pdfState.name}》第 ${pdfState.from}–${pdfState.to} 页已挂载为参考依据 [P1]…[P${selPages.length}]）` : '';
     const sess = store.createSession({ title: `费曼讲解：${topic}`, topic, feynman: true, material, context, courseName: '' });
     store.setGoals(sess.id, [
       { id: 'fd1', label: '直觉易懂：外行能听懂' },

@@ -1,4 +1,5 @@
 import { analyze, getModelConfig } from './analyze-core.mjs';
+import { checkSameOrigin, assertSafeExternalUrl, llmLoopbackAllowed } from './net-guard.js';
 
 export { getModelConfig };
 
@@ -24,8 +25,7 @@ export function mountAnalyzeRoutes(app, envConfig) {
 
   app.post('/api/analyze', async (req, res) => {
     try {
-      const origin = req.headers.origin;
-      if (origin && new URL(origin).host !== req.headers.host) {
+      if (!checkSameOrigin(req)) {
         return res.status(403).json({ error: '请从本工作台发起分析。' });
       }
       const { llm, ...payload } = req.body || {};
@@ -33,6 +33,7 @@ export function mountAnalyzeRoutes(app, envConfig) {
       if (!config) {
         return res.status(503).json({ error: '尚未配置模型。请在右上角「模型与工具设置」中保存配置，或先体验示例演练。' });
       }
+      await assertSafeExternalUrl(config.url.href, { allowLoopback: llmLoopbackAllowed(), label: '模型接口地址' });
       const abort = new AbortController();
       res.once('close', () => { if (!res.writableEnded) abort.abort(); });
       const result = await analyze(config, payload, abort.signal);

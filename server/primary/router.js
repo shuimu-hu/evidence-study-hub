@@ -22,6 +22,20 @@ const AGENCY_HINTS = [
   { re: /美联储|federal reserve|fed\b/i, sites: ['federalreserve.gov'], name: 'Federal Reserve' },
 ];
 
+// PubMed 免费通道触发词：生物医学 / 临床 / 药物类问题自动召回 PubMed 文献
+const PUBMED_RE = /pubmed|生物医学|临床|药物|药理|疗效|随机对照|队列研究|病例|荟萃分析|meta分析|系统评价|疫苗|流行病|诊断|治疗方案|不良反应|安慰剂|患病率|发病率|clinical|trial|drug|therapy|vaccine|cohort|patient|placebo|randomized|biomed|epidemiol/i;
+
+// 官方技术文档权威源：命中对应技术词时优先直达官方站，过滤二手博客
+const DOC_SITES = [
+  { re: /\bmdn\b|javascript|typescript|\bcss\b|\bhtml\b|\bdom\b|fetch api|web api|浏览器兼容|canvas|websocket|service ?worker|indexeddb/i, sites: ['developer.mozilla.org'], name: 'MDN Web Docs' },
+  { re: /python|pip\b|pandas|numpy|django|flask|asyncio|pep ?\d/i, sites: ['docs.python.org'], name: 'Python 官方文档' },
+  { re: /pytorch|\btorch\b|autograd|nn\.module|tensor|深度学习框架/i, sites: ['pytorch.org', 'docs.pytorch.org'], name: 'PyTorch Docs' },
+];
+
+export function docSiteHints(question) {
+  return DOC_SITES.filter(d => d.re.test(question));
+}
+
 export function detectLanguage(question, explicit) {
   if (explicit === 'zh' || explicit === 'en') return explicit;
   const cjk = (question.match(/[一-鿿]/g) || []).length;
@@ -40,7 +54,7 @@ export function classify(question) {
   const lang = detectLanguage(question);
   const agencies = AGENCY_HINTS.filter(a => a.re.test(question));
   const bilingual = lang === 'zh' && (type === 'paper' || type === 'tech');
-  return { type, lang, agencies, bilingual, scores };
+  return { type, lang, agencies, bilingual, scores, pubmed: PUBMED_RE.test(question), docSites: docSiteHints(question) };
 }
 
 export function extractEnglishTerms(question) {
@@ -180,9 +194,15 @@ export function buildWebQueries(route, question, { round = 1, leads = [] } = {})
       break;
     }
     case 'tech': {
+      if (route.docSites?.length) {
+        const core = kw.en.join(' ') || kw.toks.slice(0, 2).join(' ');
+        for (const d of route.docSites.slice(0, 2)) {
+          queries.push(`${core} site:${d.sites[0]}`.replace(/\s+/g, ' ').trim());
+        }
+      }
       if (kw.en.length) queries.push(`${kw.en.join(' ')} official documentation`);
       const zh = kw.toks.slice(0, 3).join(' ');
-      if (zh) queries.push(`${zh} 官方文档 版本`.trim());
+      if (zh && !route.docSites?.length) queries.push(`${zh} 官方文档 版本`.trim());
       break;
     }
     default: {
@@ -206,7 +226,7 @@ function dedupeQueries(queries) {
 
 const PRIMARY_DOMAINS = /(?:^|\.)(?:gov\.cn|gov|stats\.gov\.cn|arxiv\.org|doi\.org|nature\.com|science\.org|acm\.org|ieee\.org|springer\.com|wiley\.com|elsevier\.com|sciencedirect\.com|openalex\.org|crossref\.org|nih\.gov|ncbi\.nlm\.nih\.gov|who\.int|un\.org|worldbank\.org|imf\.org|oecd\.org|europa\.eu|whitehouse\.gov|bls\.gov|census\.gov|bea\.gov|federalreserve\.gov|pbc\.gov\.cn|customs\.gov\.cn|mof\.gov\.cn|miit\.gov\.cn|moe\.gov\.cn|nhc\.gov\.cn|gov\.uk|admin\.ch|bund\.de)$/i;
 const SECONDARY_HINTS = /baike\.|wikipedia\.|zhihu\.|csdn\.|jianshu\.|sohu\.|163\.com|sina\.|qq\.com|ifeng\.|thepaper\.|chinanews|people\.com\.cn|xinhuanet|huanqiu|guancha|toutiao|baijiahao|medium\.com|reddit\.|quora\.|stackexchange|stackoverflow/i;
-const TECH_OFFICIAL = /github\.com|readthedocs\.io|docs\.|developer\.|mozilla\.org|python\.org|nodejs\.org|typescriptlang\.org|rust-lang\.org|kernel\.org|rfc-editor\.org|w3\.org|ietf\.org|iso\.org/i;
+const TECH_OFFICIAL = /github\.com|readthedocs\.io|docs\.|developer\.|mozilla\.org|python\.org|pytorch\.org|nodejs\.org|typescriptlang\.org|rust-lang\.org|kernel\.org|rfc-editor\.org|w3\.org|ietf\.org|iso\.org/i;
 
 export function scoreCandidate(cand, route) {
   const host = (() => { try { return new URL(cand.url).hostname; } catch { return ''; } })();
@@ -217,6 +237,9 @@ export function scoreCandidate(cand, route) {
   if (route.type === 'tech') {
     if (isTechOfficial) score += 4;
     if (isSecondary) score -= 2;
+    // 命中官方文档通道时权威源直达优先，二手博客进一步降权
+    if (route.docSites?.some(d => d.sites.some(s => host === s || host.endsWith('.' + s)))) score += 6;
+    else if (route.docSites?.length && isSecondary) score -= 2;
   } else {
     if (isPrimaryDomain) score += 5;
     if (isSecondary) score -= 3;

@@ -1,14 +1,15 @@
 {
   "name": "evidence-study-hub",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "循证学习工作台：一手检索 · 依据核查 · 本周课表（辅助学习 / 循证刷题预留）",
+  "description": "循证学习工作台：一手检索（含 PubMed / 官方文档通道）· 依据核查（PDF 原页对照 / Word / PPT 导入）· 辅助学习（Studio 思维导图 / 交互实验室 / 费曼演练）· 循证刷题（智能切题 / 限时模考 / 草稿纸）· 英语词卡 · 本周课表 · 复习中心 · PWA 离线与 WebDAV 同步，8 模块闭环，附标准 MCP Server。",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
   },
   "scripts": {
-    "start": "node --env-file-if-exists=.env server.mjs"
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "mcp": "node mcp-server.mjs"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",

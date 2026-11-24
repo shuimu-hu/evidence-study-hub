@@ -82,11 +82,116 @@ export function initVerify(hub) {
   let pending;
   let failure;
   let pdfLoad;
+  let pdfDoc = null;   // 当前载入 PDF 的内存句柄（不进 localStorage），供「查看原页」Canvas 对照
   let cardMessage = '';
   const draft = { items: [], running: false, stopped: false, controller: null, text: '', capNote: '' };
   let draftSeq = 0;
 
   const current = () => (mode === 'demo' ? demo : live);
+
+  function releasePdfDoc() {
+    if (!pdfDoc) return;
+    const doc = pdfDoc;
+    pdfDoc = null;
+    closePdfPreview();
+    import('./pdf-import.js').then(m => m.releasePdfDoc(doc)).catch(() => {});
+  }
+
+  // ---- PDF 原页 Canvas 视觉对照面板 ----
+  let previewPanel = null;
+  const preview = { page: 1, scale: 1.4, quote: '', token: 0 };
+  function ensurePreviewPanel() {
+    if (previewPanel) return previewPanel;
+    const panel = el('div', undefined, 'pdf-page-preview');
+    panel.id = 'pdfPagePreview';
+    panel.hidden = true;
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', 'PDF 原页对照预览');
+    const head = el('div', undefined, 'pdf-pp-head');
+    const title = el('strong', '', 'pdf-pp-title');
+    const close = el('button', '✕ 关闭', 'pdf-pp-btn');
+    close.type = 'button';
+    close.addEventListener('click', closePdfPreview);
+    head.append(title, close);
+    const hint = el('p', '', 'pdf-pp-hint');
+    const body = el('div', undefined, 'pdf-pp-body');
+    const canvas = el('canvas', undefined, 'pdf-pp-canvas');
+    body.append(canvas);
+    const foot = el('div', undefined, 'pdf-pp-foot');
+    const prev = el('button', '‹ 上一页', 'pdf-pp-btn');
+    prev.type = 'button';
+    prev.addEventListener('click', () => gotoPreviewPage(preview.page - 1));
+    const next = el('button', '下一页 ›', 'pdf-pp-btn');
+    next.type = 'button';
+    next.addEventListener('click', () => gotoPreviewPage(preview.page + 1));
+    const zoomOut = el('button', '− 缩小', 'pdf-pp-btn');
+    zoomOut.type = 'button';
+    zoomOut.addEventListener('click', () => { preview.scale = Math.max(0.6, preview.scale - 0.3); void paintPreview(); });
+    const zoomIn = el('button', '+ 放大', 'pdf-pp-btn');
+    zoomIn.type = 'button';
+    zoomIn.addEventListener('click', () => { preview.scale = Math.min(3, preview.scale + 0.3); void paintPreview(); });
+    const pageLabel = el('span', '', 'pdf-pp-page');
+    foot.append(prev, pageLabel, next, zoomOut, zoomIn);
+    panel.append(head, hint, body, foot);
+    document.body.append(panel);
+    previewPanel = { panel, title, hint, canvas, prev, next, pageLabel };
+    return previewPanel;
+  }
+
+  async function paintPreview() {
+    if (!pdfDoc || !previewPanel) return;
+    const ui = previewPanel;
+    const token = ++preview.token;
+    ui.pageLabel.textContent = `物理页 ${preview.page} / ${pdfDoc.numPages}`;
+    ui.prev.disabled = preview.page <= 1;
+    ui.next.disabled = preview.page >= pdfDoc.numPages;
+    try {
+      const { renderPdfPage } = await import('./pdf-import.js');
+      if (token !== preview.token || !pdfDoc) return;
+      await renderPdfPage(pdfDoc, preview.page, ui.canvas, preview.scale);
+    } catch {
+      if (token === preview.token) ui.hint.textContent = '本页渲染失败，可尝试翻页或重新导入 PDF。';
+    }
+  }
+
+  function gotoPreviewPage(n) {
+    if (!pdfDoc) return;
+    preview.page = Math.max(1, Math.min(pdfDoc.numPages, n));
+    void paintPreview();
+  }
+
+  function openPdfPreview(pageNumber, quote) {
+    if (!pdfDoc) return;
+    const ui = ensurePreviewPanel();
+    preview.page = Math.max(1, Math.min(pdfDoc.numPages, pageNumber));
+    preview.quote = quote || '';
+    ui.title.textContent = `PDF 原页对照 · ${live.pdfName || '当前文档'}`;
+    ui.hint.textContent = preview.quote
+      ? `命中引文：“${preview.quote.slice(0, 120)}${preview.quote.length > 120 ? '…' : ''}” — 请在原页中直观核对。`
+      : '对照原页版式与上下文，核对左侧文字提取是否完整。';
+    ui.panel.hidden = false;
+    void paintPreview();
+  }
+
+  function closePdfPreview() {
+    if (previewPanel) previewPanel.panel.hidden = true;
+    preview.token++;
+  }
+
+  function pdfPageOf(paragraphId) {
+    const m = String(paragraphId || '').match(/^pdf-(\d+)-/);
+    return m ? Number(m[1]) : 0;
+  }
+
+  function viewPageButton(paragraphId, quote) {
+    const page = pdfPageOf(paragraphId);
+    if (!pdfDoc || !page) return null;
+    const btn = el('button', '查看原页', 'view-page-btn');
+    btn.type = 'button';
+    btn.title = `渲染 PDF 物理第 ${page} 页，与核查结论直观对照`;
+    btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); openPdfPreview(page, quote); });
+    return btn;
+  }
 
   function stopRequest() {
     pending?.controller.abort();
@@ -189,7 +294,7 @@ export function initVerify(hub) {
       : isDemo
         ? '从虚构研究开始，练习用原文复核汇报句。'
         : usesCase ? '当前材料来自虚构研究，可以继续提交方法页复核。'
-          : '导入 PDF / Markdown / TXT 或粘贴论文原文，选取本轮依据，核查汇报句。';
+          : '导入 PDF / Word / PPT / Markdown / TXT 或粘贴论文原文，选取本轮依据，核查汇报句。';
     let modelLabel;
     const profile = store.activeProfile();
     if (store.llmReady()) modelLabel = `模型分析 · ${profile.name || profile.model}`;
@@ -251,6 +356,8 @@ export function initVerify(hub) {
       };
       label.append(input, document.createTextNode(paragraph.label));
       if (added) label.append(el('small', '已纳入'));
+      const pageBtn = viewPageButton(paragraph.id, '');
+      if (pageBtn) label.append(pageBtn);
       const rel = state.recall?.scores?.[paragraph.id];
       if (rel != null) {
         const isTop = state.recall.topIds.includes(paragraph.id);
@@ -356,6 +463,8 @@ export function initVerify(hub) {
         const button = el('button', `${paragraph.label} · “${citation.quote}”`, 'citation');
         button.onclick = () => locate(citation);
         item.append(button);
+        const pageBtn = viewPageButton(citation.paragraphId, citation.quote);
+        if (pageBtn) item.append(pageBtn);
       }
       if (issue.label === 'insufficient' || issue.label === 'contradicted') {
         const tutorBtn = el('button', '◈ 为什么不成立？去辅助学习拆解', 'issue-tutor-btn');
@@ -575,6 +684,7 @@ export function initVerify(hub) {
     stopRequest();
     stopPdfImport();
     stopDraft();
+    releasePdfDoc();
     claimMode = 'single';
     mode = 'live';
     live.claim = claim || '';
@@ -625,17 +735,24 @@ export function initVerify(hub) {
       const { readPdf } = await import('./pdf-import.js').catch(() => {
         throw new Error('PDF 导入组件加载失败，请重启本地服务后重试，或粘贴原文。', { cause: 'pdf-module' });
       });
-      const { paragraphs, emptyPages } = await readPdf(file, {
+      const { paragraphs, emptyPages, pdfDoc: doc } = await readPdf(file, {
         signal: controller.signal,
+        keepDoc: true,
         onPage(number, total) {
           byId('pdf-status').textContent = `正在读取 PDF 第 ${number} / ${total} 页…`;
         },
       });
-      if (pdfLoad !== controller) return;
+      if (pdfLoad !== controller) {
+        if (doc) import('./pdf-import.js').then(m => m.releasePdfDoc(doc)).catch(() => {});
+        return;
+      }
       if (!paragraphs.length) {
+        if (doc) import('./pdf-import.js').then(m => m.releasePdfDoc(doc)).catch(() => {});
         live.pdfMessage = '未提取到文字。扫描件可先识别文字，再粘贴原文。';
         return;
       }
+      releasePdfDoc();
+      pdfDoc = doc;
       resetRound();
       live.paragraphs = paragraphs;
       live.selected = defaultPdfSelection(paragraphs);
@@ -645,7 +762,7 @@ export function initVerify(hub) {
       live.pdfName = file.name;
       const skipped = emptyPages ? ` ${emptyPages} 页未提取到文字。需要这些页时，可改用粘贴原文。` : '';
       const capped = live.selected.size !== paragraphs.length ? ` 默认选中前 ${live.selected.size} 段，可调整范围。` : '';
-      live.pdfMessage = `已从 ${file.name} 载入 ${paragraphs.length} 段。${skipped}${capped}`;
+      live.pdfMessage = `已从 ${file.name} 载入 ${paragraphs.length} 段。${skipped}${capped} 点段落旁「查看原页」可对照 PDF 原页面。`;
     } catch (error) {
       if (pdfLoad !== controller) return;
       live.pdfMessage = error.name === 'PasswordException'
@@ -666,6 +783,7 @@ export function initVerify(hub) {
     stopRequest();
     stopPdfImport();
     stopDraft();
+    releasePdfDoc();
     claimMode = 'single';
     mode = 'live';
     live.claim = '';
@@ -699,7 +817,7 @@ export function initVerify(hub) {
       list.append(el('p', '还没有存入的材料。载入 PDF / Markdown / TXT 或粘贴原文后，点「💾 存入本地材料库」。', 'note'));
       return;
     }
-    const typeLabel = { pdf: 'PDF', md: 'Markdown', txt: 'TXT', paste: '粘贴' };
+    const typeLabel = { pdf: 'PDF', docx: 'Word', pptx: 'PPT', md: 'Markdown', txt: 'TXT', paste: '粘贴' };
     for (const m of mats) {
       const row = el('div', undefined, 'mat-row');
       const info = el('div', undefined, 'mat-info');
@@ -827,6 +945,7 @@ export function initVerify(hub) {
 
   async function importTextFile(file) {
     stopPdfImport();
+    releasePdfDoc();
     const isMd = /\.md$/i.test(file.name) || file.type === 'text/markdown';
     if (file.size > store.MATERIAL_MAX_BYTES) {
       live.pdfMessage = '文件超过 120KB 上限，请精简后再导入，或改用 PDF。';
@@ -854,6 +973,37 @@ export function initVerify(hub) {
     live.pdfName = file.name;
     live.pdfMessage = `已从 ${file.name} 载入 ${paragraphs.length} 段（${isMd ? '按 Markdown 标题与空行智能分段' : '按空行分段'}）。`;
     render();
+  }
+
+  // ---- Word / PPT 课件导入（零依赖原生 ZIP + XML 解析） ----
+  async function importDocFile(file) {
+    stopPdfImport();
+    releasePdfDoc();
+    const kind = /\.docx$/i.test(file.name) ? 'docx' : 'pptx';
+    live.pdfMessage = `正在解析 ${kind === 'docx' ? 'Word 文档' : 'PPT 课件'}…`;
+    render();
+    try {
+      const { readDocFile } = await import('./doc-import.js');
+      const { paragraphs, summary } = await readDocFile(file);
+      if (!paragraphs.length) {
+        live.pdfMessage = '未提取到文字内容，请检查文件，或改用粘贴原文。';
+        render();
+        return;
+      }
+      resetRound();
+      live.paragraphs = paragraphs;
+      live.selected = defaultPdfSelection(paragraphs);
+      live.materialDirty = false;
+      live.pasteMessage = '';
+      live.fileType = kind;
+      live.pdfName = file.name;
+      const capped = live.selected.size !== paragraphs.length ? ` 默认选中前 ${live.selected.size} 段，可调整范围。` : '';
+      live.pdfMessage = `已从 ${file.name} 载入 ${paragraphs.length} 段（${summary}${kind === 'pptx' ? '，保留页码标记' : ''}）。${capped}可点「💾 存入本地材料库」。`;
+      render();
+    } catch (error) {
+      live.pdfMessage = `无法解析该文件：${error.message || '请确认文件完整。'}`;
+      render();
+    }
   }
 
   // ---- 整篇批量体检：拆句 → BM25 Top-4 召回 → 顺序核查 → 汇总看板 ----
@@ -1136,6 +1286,7 @@ export function initVerify(hub) {
   };
   byId('load-material').onclick = () => {
     stopPdfImport();
+    releasePdfDoc();
     resetRound();
     const texts = live.material.replace(/\r\n?/g, '\n').split(/\n[^\S\n]*\n(?:[^\S\n]*\n)*/).map((text) => text.trim()).filter(Boolean);
     live.paragraphs = texts.map((text, index) => ({
@@ -1154,8 +1305,9 @@ export function initVerify(hub) {
     event.target.value = '';
     if (!file) return;
     if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') void importPdf(file);
+    else if (/\.(docx|pptx)$/i.test(file.name)) void importDocFile(file);
     else if (/\.(md|txt)$/i.test(file.name) || file.type.startsWith('text/')) void importTextFile(file);
-    else { live.pdfMessage = '仅支持 .pdf / .md / .txt 文件。'; render(); }
+    else { live.pdfMessage = '仅支持 .pdf / .docx / .pptx / .md / .txt 文件。'; render(); }
   };
 
   function setClaimMode(next) {

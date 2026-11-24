@@ -1,6 +1,6 @@
 // 循证学习工作台 Service Worker：仅缓存同源静态资源与离线题库/词库/KaTeX。
 // /api/*（含 SSE）与非 GET 请求一律直接交给网络，绝不拦截缓存。
-const VERSION = 'w67-v5';
+const VERSION = 'w68-v1';
 const SHELL_CACHE = 'esh-shell-' + VERSION;
 const RUNTIME_CACHE = 'esh-runtime-' + VERSION;
 
@@ -32,6 +32,7 @@ const SHELL_ASSETS = [
   '/src/tutorial.js',
   '/src/webdav.js',
   '/src/views/course-space.js',
+  '/src/views/doc-import.js',
   '/src/views/home.js',
   '/src/views/modules.js',
   '/src/views/pdf-import.js',
@@ -55,6 +56,7 @@ const SHELL_ASSETS = [
   '/modules/quiz/assets/kaoyan-english.json',
   '/modules/quiz/assets/cet-english.json',
   '/modules/quiz/assets/research-methods.json',
+  '/modules/tutor/concept-canvas.js',
   '/modules/tutor/tutor-demos.js',
   '/modules/tutor/tutor-store.js',
   '/modules/tutor/tutor-view.js',

@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import { httpJson, httpGet, normText } from '../util.js';
+import { httpJson, httpGet, normText, withTimeout } from '../util.js';
 import { extractEnglishTerms, extractTitleHints } from '../router.js';
 
 const MAILTO = 'primary-sources-mcp@users.noreply.github.com';
@@ -132,6 +132,34 @@ export async function crossrefCheck(doi) {
   }
 }
 
+// PubMed 免费通道（NCBI E-utilities，免 Key）：单通道整体 ≤ 8s，失败静默降级
+export async function searchPubmed(query, { retmax = 5 } = {}) {
+  return withTimeout((async () => {
+    const base = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
+    const es = await httpJson(`${base}/esearch.fcgi?db=pubmed&retmode=json&retmax=${retmax}&term=${encodeURIComponent(query)}`, { timeout: 6000 });
+    const ids = es.esearchresult?.idlist || [];
+    if (!ids.length) return [];
+    const sum = await httpJson(`${base}/esummary.fcgi?db=pubmed&retmode=json&id=${ids.join(',')}`, { timeout: 6000 });
+    const result = sum.result || {};
+    return ids.map(id => result[id]).filter(Boolean).map(w => ({
+      origin: 'pubmed',
+      title: normText(w.title || ''),
+      pmid: String(w.uid || ''),
+      doi: normalizeDoi((w.articleids || []).find(a => a.idtype === 'doi')?.value),
+      authors: (w.authors || []).map(a => a.name).filter(Boolean),
+      date: String(w.pubdate || '').slice(0, 12) || null,
+      type: 'journal-article',
+      venue: w.fulljournalname || w.source || 'PubMed',
+      landingUrl: `https://pubmed.ncbi.nlm.nih.gov/${w.uid}/`,
+      pdfUrl: null,
+      oaUrl: null,
+      isOa: false,
+      abstract: null,
+      citedBy: 0,
+    })).filter(w => w.title && w.pmid);
+  })(), 8000, 'pubmed');
+}
+
 export async function academicCandidates(question, route, { dateFrom, dateTo, log }) {
   const hints = extractTitleHints(question);
   const enTerms = extractEnglishTerms(question);
@@ -193,7 +221,7 @@ export async function academicCandidates(question, route, { dateFrom, dateTo, lo
   return candidates.slice(0, 5);
 }
 
-function titleOverlap(title, question) {
+export function titleOverlap(title, question) {
   if (!title) return 0;
   const tw = new Set(title.toLowerCase().match(/[a-z]{2,}/g) || []);
   const qw = (question.toLowerCase().match(/[a-z]{2,}/g) || []).filter(w => !['the', 'and', 'for', 'with', 'what', 'how', 'does', 'paper'].includes(w));

@@ -51,7 +51,7 @@ await page.reload({ waitUntil: 'networkidle0' });
 
 /* ---- 0. SW 版本号已递增 ---- */
 const swText = await (await fetch(BASE + 'sw.js')).text();
-ok('sw-version-w67-v4', /VERSION = 'w67-v[4-9]'/.test(swText));
+ok('sw-version-w68', /VERSION = 'w68-v\d+'/.test(swText));
 
 /* ---- 1. 底部模式：34px 顶栏 + 画布净空占比 ≥75% + 胶囊坞 ---- */
 await nav('practice', 1400);

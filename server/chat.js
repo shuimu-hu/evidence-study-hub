@@ -1,4 +1,5 @@
 import { searchPrimarySources, TOOL_NAME, TOOL_DESCRIPTION } from './primary/tool.js';
+import { checkSameOrigin, assertSafeLlmUrl } from './net-guard.js';
 
 const OPENAI_TOOL = {
   type: 'function',
@@ -57,6 +58,7 @@ async function llmChatLoop({ messages, llm, enableTools, onEvent, tavilyKey }) {
   const emit = (ev) => { if (onEvent) onEvent(ev); };
   const base = String(llm.baseUrl || '').trim().replace(/\/+$/, '');
   if (!/^https?:\/\//.test(base)) throw new Error('LLM baseUrl 必须是 http(s) 地址');
+  await assertSafeLlmUrl(base);
   const url = base.endsWith('/chat/completions') ? base : `${base}/chat/completions`;
   const history = messages.map(m => ({ role: m.role, content: typeof m.content === 'string' ? m.content : '' }));
   if (enableTools) history.unshift({ role: 'system', content: SYSTEM_PROMPT });
@@ -159,6 +161,9 @@ export function mountChatRoutes(app) {
     if (!validChatBody(req.body)) {
       return res.status(400).json({ error: '需要 messages 与 llm:{baseUrl,apiKey,model}' });
     }
+    try { await assertSafeLlmUrl(llm.baseUrl); } catch (e) {
+      return res.status(e.status || 400).json({ error: e.message });
+    }
     try {
       const out = await llmChatLoop({ messages, llm, enableTools, tavilyKey });
       res.json(out);
@@ -168,9 +173,15 @@ export function mountChatRoutes(app) {
   });
 
   app.post('/api/chat/stream', async (req, res) => {
+    if (!checkSameOrigin(req)) {
+      return res.status(403).json({ error: '请从本工作台发起对话。' });
+    }
     const { messages, llm, enableTools = true, tavilyKey } = req.body || {};
     if (!validChatBody(req.body)) {
       return res.status(400).json({ error: '需要 messages 与 llm:{baseUrl,apiKey,model}' });
+    }
+    try { await assertSafeLlmUrl(llm.baseUrl); } catch (e) {
+      return res.status(e.status || 400).json({ error: e.message });
     }
     const send = sseInit(res);
     try {

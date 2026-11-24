@@ -928,3 +928,15 @@ body.qz-pad-open.qz-pad-l-bottom .quiz-root { padding-bottom: calc(min(48dvh, 46
   .qz-mode-btn { padding: 7px 12px; font-size: 12.5px; }
   .qz-report { padding: 14px 12px 16px; }
 }
+/* ---------- W6.8 · 智能切题导入 ---------- */
+.qz-smart-entry { width: 100%; margin-top: 8px; }
+.qz-smart-preview { display: grid; gap: 6px; margin-top: 10px; max-height: 260px; overflow-y: auto; }
+.qz-smart-row {
+  display: flex; align-items: flex-start; gap: 9px; padding: 8px 10px;
+  border: 1px solid var(--qz-border); border-radius: 10px; background: var(--qz-surface-2);
+  cursor: pointer;
+}
+.qz-smart-row input { margin-top: 3px; accent-color: var(--qz-accent); }
+.qz-smart-info { min-width: 0; flex: 1; }
+.qz-smart-stem { font-size: 12.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.qz-smart-meta { margin-top: 3px; font-size: 11px; color: var(--qz-muted); }

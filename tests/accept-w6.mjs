@@ -177,7 +177,11 @@ try {
   ok('sw-registered-active', swReady.ready, swReady);
   ok('sw-controls-page', await waitFor(() => page.evaluate(() => !!navigator.serviceWorker.controller), 10000));
   ok('sw-shell-precached', await waitFor(() => page.evaluate(async () => {
-    const cache = await caches.open('esh-shell-w6-v1');
+    // 缓存名随 SW VERSION 演进：动态读取当前版本号，检查预缓存条目数
+    const swText = await (await fetch('/sw.js')).text();
+    const version = (swText.match(/VERSION = '([^']+)'/) || [])[1];
+    if (!version) return false;
+    const cache = await caches.open('esh-shell-' + version);
     return (await cache.keys()).length >= 50;
   }), 20000));
   // 预热运行时缓存（KaTeX 字体 / pdfjs 等）

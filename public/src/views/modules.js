@@ -98,6 +98,12 @@ function ensureLearn() {
     onDrillQuiz(topic, courseName) {
       void drillCourseInQuiz(courseName || topic);
     },
+    // W6.8 Studio：验收题一键入库「循证刷题」并直接开刷
+    async onImportQuizBank(name, questions) {
+      hubRef.showView('practice');
+      await ensurePractice();
+      return quizApi?.importAndDrill(name, questions);
+    },
   });
 }
 

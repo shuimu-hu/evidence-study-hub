@@ -2149,6 +2149,7 @@ D. 高尔基体
           h('button', { class: 'qz-btn', onclick: () => fileInput.click() }, '⇧ 选择 .json 文件'),
           h('button', { class: 'qz-btn ghost tiny', onclick: () => { ta.value = JSON_EXAMPLE; } }, '填入客观题 JSON 示例'),
           h('button', { class: 'qz-btn ghost tiny', onclick: () => { ta.value = TEXT_EXAMPLE; } }, '填入文本格式示例')),
+        h('button', { class: 'qz-btn qz-smart-entry', title: '按题号 / 选项 / 答案自动切分整卷，预览后一键入库', onclick: () => { m.close(); openSmartImportModal(); } }, '✂ 智能切题导入（支持 .docx / 粘贴整卷文本）'),
         ta, status, fileInput
       ],
       foot: [h('button', { class: 'qz-btn', onclick: () => m.close() }, '取消'), submit]
@@ -2161,6 +2162,126 @@ D. 高尔基体
         m.close();
         switchBank(newBank.id);
         toast(`✓ 已导入「${newBank.name}」${newBank.questions.length} 题`, 'ok', 3600);
+        if (errors.length) toast(`${errors.length} 条数据不合格已跳过：${errors[0]}`, 'warn', 4600);
+      } catch (e) {
+        status.append(h('div', { class: 'qz-notice bad', text: e.message }));
+      }
+    });
+  }
+
+  /* ---------- W6.8 · 智能切题导入（.docx / 粘贴整卷文本） ---------- */
+  const SMART_EXAMPLE = `1. 循证学习中，「一手来源」指的是？
+A. 百科词条的转述
+B. 论文原文、官方原表等原始出处
+C. 社交媒体热评
+D. 二手博客总结
+答案：B
+解析：一手来源是结论的直接出处，转述与评论均属二手。
+
+2、随机分组可以均衡已知与未知混杂因素。
+答案：对
+解析：随机分配让混杂因素在期望意义上均衡分布。
+
+第3题 以下哪些属于区间估计的正确解读？
+A. 置信区间描述点估计的不确定性
+B. 95% 置信区间意味着参数有 95% 概率落在本区间
+C. 区间宽度随样本量增大而收缩
+D. 区间上限就是实际差值
+答案：AC
+解析：频率学派区间指重复抽样覆盖率；上限不是实际差值。`;
+
+  function openSmartImportModal() {
+    let splitExamQuestions = null;
+    const ta = h('textarea', { class: 'qz-input', rows: '8', placeholder: '粘贴整卷文本：按题号（1. / 1、 / 第1题 / Q1.）、选项（A.–D.）与「答案：」「解析：」自动切题…' });
+    const docInput = h('input', { type: 'file', accept: '.docx', style: 'display:none' });
+    const nameInput = h('input', { class: 'qz-input grow', type: 'text', placeholder: '题库名称（可选）' });
+    const status = h('div', {});
+    const previewWrap = h('div', { class: 'qz-smart-preview' });
+    let parsed = [];
+    const confirmBtn = h('button', { class: 'qz-btn primary', disabled: true }, '✓ 确认入库开刷');
+    const previewBtn = h('button', { class: 'qz-btn' }, '✂ 切题预览');
+
+    function renderPreview() {
+      previewWrap.textContent = '';
+      parsed.forEach((q, i) => {
+        const row = h('label', { class: 'qz-smart-row' });
+        const check = h('input', { type: 'checkbox', checked: true });
+        check.addEventListener('change', () => { q._enabled = check.checked; syncConfirm(); });
+        q._enabled = true;
+        const kindLabel = { single: '单选', multi: '多选', judge: '判断', subjective: '主观' }[q.type] || q.type;
+        const info = h('div', { class: 'qz-smart-info' },
+          h('div', { class: 'qz-smart-stem' },
+            h('span', { class: 'qz-tag kind', text: kindLabel }),
+            h('span', { text: ` ${q.id}. ${q.stem.split('\n')[0].slice(0, 60)}` })),
+          h('div', { class: 'qz-smart-meta', text: `${q.options.length ? q.options.length + ' 选项 · ' : ''}答案：${Array.isArray(q.answer) ? q.answer.join('') : String(q.answer).slice(0, 24) || '（未提供）'}${q.missingAnswer ? ' · ⚠ 缺答案，按主观题导入' : ''}` }));
+        row.append(check, info);
+        previewWrap.append(row);
+      });
+      syncConfirm();
+    }
+    function syncConfirm() {
+      const n = parsed.filter(q => q._enabled !== false).length;
+      confirmBtn.disabled = !n;
+      confirmBtn.textContent = n ? `✓ 确认入库开刷（${n} 题）` : '✓ 确认入库开刷';
+    }
+
+    previewBtn.addEventListener('click', async () => {
+      status.textContent = '';
+      try {
+        if (!splitExamQuestions) ({ splitExamQuestions } = await import('../../src/views/doc-import.js'));
+        parsed = splitExamQuestions(ta.value);
+        if (!parsed.length) {
+          previewWrap.textContent = '';
+          status.append(h('div', { class: 'qz-notice bad', text: '未识别到题目：请确认文本含题号（1. / 1、 / 第1题 / Q1.）。' }));
+          syncConfirm();
+          return;
+        }
+        renderPreview();
+        status.append(h('div', { class: 'qz-notice info', text: `已切出 ${parsed.length} 题，可取消勾选不需要的题目，确认后一键入库开刷。` }));
+      } catch (e) {
+        status.append(h('div', { class: 'qz-notice bad', text: '切题失败：' + e.message }));
+      }
+    });
+
+    docInput.addEventListener('change', async () => {
+      const f = docInput.files?.[0];
+      docInput.value = '';
+      if (!f) return;
+      status.textContent = '';
+      try {
+        const { readDocx } = await import('../../src/views/doc-import.js');
+        const { paragraphs } = await readDocx(f);
+        ta.value = paragraphs.map(p => p.text).join('\n');
+        if (!nameInput.value.trim()) nameInput.value = f.name.replace(/\.docx$/i, '');
+        status.append(h('div', { class: 'qz-notice info', text: `已解析 Word 试卷「${f.name}」（${paragraphs.length} 段），点「✂ 切题预览」继续。` }));
+      } catch (e) {
+        status.append(h('div', { class: 'qz-notice bad', text: 'Word 解析失败：' + e.message }));
+      }
+    });
+
+    const m = openModal({
+      title: '✂ 智能切题导入（.docx / 粘贴整卷文本）',
+      body: [
+        h('div', { class: 'qz-notice info', text: '自动按题号（1. / 1、 / 第1题 / Q1.）、选项（A.–D.）与「答案：」「解析：」切分整卷，预览确认后一键入库为自定义题库开刷。缺答案的题目按主观题保留。' }),
+        h('div', { class: 'row' }, h('label', { text: '名称' }), nameInput),
+        h('div', { class: 'row' },
+          h('button', { class: 'qz-btn', onclick: () => docInput.click() }, '⇧ 选择 .docx 试卷'),
+          h('button', { class: 'qz-btn ghost tiny', onclick: () => { ta.value = SMART_EXAMPLE; } }, '填入示例整卷'),
+          previewBtn),
+        ta, status, previewWrap, docInput
+      ],
+      foot: [h('button', { class: 'qz-btn', onclick: () => m.close() }, '取消'), confirmBtn]
+    });
+
+    confirmBtn.addEventListener('click', () => {
+      const picked = parsed.filter(q => q._enabled !== false).map(({ _enabled, missingAnswer, ...q }) => q);
+      if (!picked.length) return;
+      try {
+        const name = nameInput.value.trim() || `智能切题 · ${today()}`;
+        const { bank: newBank, errors } = store.importBank({ name, questions: picked }, name);
+        m.close();
+        switchBank(newBank.id);
+        toast(`✓ 已入库「${newBank.name}」${newBank.questions.length} 题，开刷`, 'ok', 3600);
         if (errors.length) toast(`${errors.length} 条数据不合格已跳过：${errors[0]}`, 'warn', 4600);
       } catch (e) {
         status.append(h('div', { class: 'qz-notice bad', text: e.message }));
@@ -2306,6 +2427,14 @@ D. 高尔基体
     drillCourse,
     drillChapter,
     gotoQuestion,
+    // W6.8：辅助学习「生成 3 道验收题」等外部模块一键入库开刷
+    importAndDrill(name, questions) {
+      const { bank: newBank, errors } = store.importBank({ name, questions }, name);
+      switchBank(newBank.id);
+      toast(`✓ 已入库「${newBank.name}」${newBank.questions.length} 题，开刷`, 'ok', 3200);
+      if (errors.length) toast(`${errors.length} 条生成结果不合格已跳过`, 'warn', 3600);
+      return newBank;
+    },
     refresh() { computeList(currentUid()); renderBankTabs(); renderStats(); renderCard(); renderDock(); syncModeUI(); },
     destroy() {
       unsub();

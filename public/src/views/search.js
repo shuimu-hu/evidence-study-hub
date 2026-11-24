@@ -3,6 +3,7 @@ import { byId, el, safeLink } from '../dom.js';
 import { streamPost } from '../api.js';
 import * as store from '../store.js';
 import { sendToVerify } from './verify.js';
+import { askTutor } from './modules.js';
 
 export const EXAMPLES = [
   {
@@ -42,7 +43,7 @@ function stepText(e) {
   if (e.type === 'phase') {
     if (e.phase === 'route') {
       const r = e.route || {};
-      return { status: 'info', text: `识别为「${TYPE_LABEL[r.type] || r.type}」问题｜语言 ${r.language}${r.bilingual ? '｜中英双搜' : ''}${r.agencies?.length ? '｜优先机构：' + r.agencies.join('、') : ''}` };
+      return { status: 'info', text: `识别为「${TYPE_LABEL[r.type] || r.type}」问题｜语言 ${r.language}${r.bilingual ? '｜中英双搜' : ''}${r.agencies?.length ? '｜优先机构：' + r.agencies.join('、') : ''}${r.pubmed ? '｜PubMed 通道' : ''}${r.doc_sites?.length ? '｜官方文档：' + r.doc_sites.join('、') : ''}` };
     }
     if (e.phase === 'selected') return { status: 'info', text: `选定 ${e.sources?.length || 0} 个候选来源，开始实际抓取原文` };
     if (e.phase === 'verdict') return { status: e.verdict === '已证实' ? 'ok' : 'warn', text: `${e.round ? '补搜后判定' : '初步判定'}：${e.verdict}（证据 ${e.evidence} 条）` };
@@ -559,7 +560,23 @@ export function initSearch(hub) {
           note: `来自一手检索 · ${r.verdict || '未知'} · ${paragraphs.length} 段证据原文`,
         });
       });
-      actions.append(saveBtn, toVerifyBtn);
+      const toTutorBtn = el('button', '◈ 带去辅助学习', 'ev-act-btn');
+      toTutorBtn.type = 'button';
+      toTutorBtn.title = '携带该条结论、逐字引文与来源，直接唤起辅助学习深入拆解';
+      toTutorBtn.addEventListener('click', () => {
+        const quotes = (r.evidence || []).filter(ev => ev.quote)
+          .map((ev, i) => `[证据 ${i + 1}] ${ev.title || shortUrl(ev.url)}\n${ev.quote}\n来源：${ev.url || '（无链接）'}`);
+        askTutor({
+          sourceModule: 'search',
+          title: `证据研读：${(e.title || shortUrl(e.url) || '一手检索').slice(0, 24)}`,
+          topic: question || e.title || r.conclusion || '一手检索证据',
+          question: `一手检索对「${question || r.conclusion || ''}」给出判定「${r.verdict || '未知'}」。结论：${r.conclusion || ''}\n\n本条证据：${e.title || e.url}\n逐字引文：${e.quote || '（本条无引文）'}\n出处：${e.url || '（无链接）'}\n\n请基于这些证据帮我深入理解这个结论的依据与边界，并引导我用自己的话复述。`,
+          material: `判定：${r.verdict || '未知'}\n结论：${r.conclusion || ''}`,
+          context: quotes.join('\n\n'),
+        });
+        searchToast('已携带结论与引文唤起辅助学习 ✓');
+      });
+      actions.append(saveBtn, toVerifyBtn, toTutorBtn);
       item.appendChild(actions);
       card.appendChild(item);
     });

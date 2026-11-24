@@ -167,7 +167,7 @@ try {
       logoSvg: !!document.querySelector('.tutor-logo svg'),
     };
   });
-  ok('tutor-3-mode-btns-no-truncation', tutorCheck.count === 3 && tutorCheck.noTruncation, tutorCheck);
+  ok('tutor-2-mode-btns-no-truncation', tutorCheck.count === 2 && tutorCheck.noTruncation, tutorCheck);
   ok('tutor-emoji-clean-svg-logo', tutorCheck.emojiFree && tutorCheck.logoSvg, tutorCheck);
   await shot('w65-tutor-clean.png');
 
@@ -350,7 +350,7 @@ try {
     const btns = [...document.querySelectorAll('.tutor-mode-btn')];
     return { count: btns.length, noTruncation: btns.every(b => b.offsetWidth > 0 && b.scrollWidth <= b.clientWidth + 1), noHOverflow: document.documentElement.scrollWidth <= window.innerWidth + 1 };
   });
-  ok('mobile-tutor-mode-btns-fit', mobileTutor.count === 3 && mobileTutor.noTruncation && mobileTutor.noHOverflow, mobileTutor);
+  ok('mobile-tutor-mode-btns-fit', mobileTutor.count === 2 && mobileTutor.noTruncation && mobileTutor.noHOverflow, mobileTutor);
 
   // 桌面端底栏必须隐藏
   await page.setViewport({ width: 1440, height: 900 });

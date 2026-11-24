@@ -1,7 +1,6 @@
 // WebDAV 云同步代理：仅转发到用户自填的 http(s) 地址，带 SSRF 防护与密钥剔除。
 // 绝不把 password / Authorization 头写入日志或错误响应。
-import dns from 'node:dns/promises';
-import net from 'node:net';
+import { checkSameOrigin, assertSafeExternalUrl } from './net-guard.js';
 
 const MAX_SYNC_BYTES = 2 * 1024 * 1024;
 const SENSITIVE_KEYS = new Set(['llmProfiles', 'apiKey', 'tavilyKey', 'webdavPassword', 'llmRouting', 'webdavConnection']);
@@ -10,55 +9,16 @@ function httpError(message, status = 400) {
   return Object.assign(new Error(message), { status });
 }
 
-// 地址分类：loopback（回环）/ blocked（内网、链路本地、元数据等）/ public
-function classifyAddress(host) {
-  let h = String(host).toLowerCase().replace(/^\[|\]$/g, '');
-  if (h === 'localhost' || h.endsWith('.localhost')) return 'loopback';
-  const mappedDec = h.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (mappedDec) h = mappedDec[1];
-  const mappedHex = h.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
-  if (mappedHex) {
-    const hi = parseInt(mappedHex[1], 16), lo = parseInt(mappedHex[2], 16);
-    h = `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
-  }
-  if (net.isIPv4(h)) {
-    const [a, b] = h.split('.').map(Number);
-    if (a === 127 || a === 0) return 'loopback';
-    if (a === 10 || a === 169 && b === 254) return 'blocked';
-    if (a === 172 && b >= 16 && b <= 31) return 'blocked';
-    if (a === 192 && b === 168) return 'blocked';
-    if (a === 100 && b >= 64 && b <= 127) return 'blocked';
-    if (a >= 224) return 'blocked';
-    return 'public';
-  }
-  if (net.isIPv6(h)) {
-    if (h === '::1' || h === '::') return 'loopback';
-    if (/^fe[89ab]/.test(h) || /^f[cd]/.test(h)) return 'blocked';
-    return 'public';
-  }
-  return 'public';
-}
-
 async function assertSafeUrl(rawUrl) {
-  let url;
-  try { url = new URL(String(rawUrl || '')); } catch { throw httpError('WebDAV 地址不是有效的 URL。'); }
-  if (!['http:', 'https:'].includes(url.protocol)) throw httpError('WebDAV 地址仅支持 http:// 或 https://。');
-  if (url.username || url.password) throw httpError('请不要把账号密码嵌入地址，改用用户名与应用密码输入框。');
-  const allowLocal = process.env.ALLOW_LOCAL_WEBDAV === '1';
-  const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  const check = (addr) => {
-    const kind = classifyAddress(addr);
-    if (kind === 'blocked' || (kind === 'loopback' && !allowLocal)) {
-      throw httpError('出于安全考虑，禁止访问内网 / 回环 / 元数据地址。');
-    }
-  };
-  check(host);
-  if (!net.isIP(host)) {
-    let records;
-    try { records = await dns.lookup(host, { all: true }); } catch { throw httpError('无法解析 WebDAV 服务器域名，请检查地址。'); }
-    for (const r of records) check(r.address);
+  try {
+    return await assertSafeExternalUrl(rawUrl, {
+      allowLoopback: process.env.ALLOW_LOCAL_WEBDAV === '1',
+      label: 'WebDAV 地址',
+    });
+  } catch (e) {
+    if (/账号密码/.test(e.message)) throw httpError('请不要把账号密码嵌入地址，改用用户名与应用密码输入框。');
+    throw e;
   }
-  return url;
 }
 
 // 防御性剔除任何敏感字段（递归），确保同步包不含密钥
@@ -115,13 +75,8 @@ async function probeConnection(url, auth) {
 export function mountWebdavRoutes(app) {
   app.post('/api/webdav/sync', async (req, res) => {
     try {
-      const origin = req.headers.origin;
-      if (origin) {
-        let originHost = '';
-        try { originHost = new URL(origin).host; } catch { /* malformed or "null" origin */ }
-        if (originHost !== req.headers.host) {
-          return res.status(403).json({ error: '请从本工作台发起云同步。' });
-        }
+      if (!checkSameOrigin(req)) {
+        return res.status(403).json({ error: '请从本工作台发起云同步。' });
       }
       const { action, url: rawUrl, username, password, payload } = req.body || {};
       if (!['test', 'push', 'pull'].includes(action)) throw httpError('action 必须是 test / push / pull。');

@@ -1,5 +1,5 @@
 import { classify, buildWebQueries, scoreCandidate, extractLeads, extractTitleHints, expandTokens, extractEnglishTerms } from './router.js';
-import { academicCandidates, crossrefCheck, searchArxiv, normalizeDoi } from './sources/academic.js';
+import { academicCandidates, crossrefCheck, searchArxiv, searchPubmed, normalizeDoi, titleOverlap } from './sources/academic.js';
 import { webSearch, rankWebResults } from './sources/websearch.js';
 import { fetchDocument } from './sources/fetch.js';
 import { extractAtoms, matchAtoms, decideVerdict, detectMismatch, parseNumbers, numbersMatch } from './verify.js';
@@ -139,7 +139,7 @@ export async function searchPrimarySources(input = {}, { onEvent, tavilyKey } = 
   }
   const crossrefInfo = {};
   const started = Date.now();
-  emit({ type: 'phase', phase: 'route', route: { type: route.type, language: route.lang, bilingual: route.bilingual, agencies: route.agencies.map(a => a.name) } });
+  emit({ type: 'phase', phase: 'route', route: { type: route.type, language: route.lang, bilingual: route.bilingual, agencies: route.agencies.map(a => a.name), pubmed: route.pubmed, doc_sites: (route.docSites || []).map(d => d.name) } });
 
   let candidates = [];
   if (route.type === 'paper' || (route.type === 'general' && /[A-Za-z]{4,}/.test(question) && /论文|paper|研究|模型|实验/i.test(question))) {
@@ -147,6 +147,24 @@ export async function searchPrimarySources(input = {}, { onEvent, tavilyKey } = 
       candidates = await academicCandidates(question, route, { dateFrom: input.date_from, dateTo: input.date_to, log });
     } catch (e) {
       log.push({ step: 'academic', error: String(e.message || e) });
+    }
+  }
+
+  // PubMed 免费通道：生物医学 / 临床 / 药物问题自动召回（≤8s，失败静默降级）
+  if (route.pubmed) {
+    const pmQuery = (extractEnglishTerms(question).slice(0, 4).join(' ') || question).slice(0, 200);
+    try {
+      const works = await searchPubmed(pmQuery, { retmax: 5 });
+      log.push({ step: 'academic', source: 'PubMed', query: pmQuery, hits: works.length });
+      for (const w of works.slice(0, 4)) {
+        w.url = w.landingUrl;
+        w.sourceKind = 'primary';
+        w.kind = 'paper';
+        w.relevance = 2 + titleOverlap(w.title, question) * 3;
+        candidates.push(w);
+      }
+    } catch (e) {
+      log.push({ step: 'academic', source: 'PubMed', query: pmQuery, error: String(e.message || e) });
     }
   }
 

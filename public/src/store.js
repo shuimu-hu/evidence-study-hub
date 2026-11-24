@@ -331,7 +331,7 @@ export function addMaterial({ title, courseId = null, fileType = 'paste', paragr
     id: 'mat-' + Date.now() + Math.random().toString(36).slice(2, 6),
     title: String(title || '未命名材料').slice(0, 80),
     courseId,
-    fileType: ['pdf', 'md', 'txt', 'paste'].includes(fileType) ? fileType : 'paste',
+    fileType: ['pdf', 'docx', 'pptx', 'md', 'txt', 'paste'].includes(fileType) ? fileType : 'paste',
     paragraphs: paragraphs.map(p => ({ id: String(p.id), page: String(p.page || ''), text: String(p.text) })),
     savedAt: new Date().toISOString(),
   };

@@ -13,6 +13,24 @@
  */
 
 import express from 'express';
+import { checkSameOrigin, assertSafeLlmUrl } from './net-guard.js';
+
+function tutorOriginGuard(req, res) {
+  if (!checkSameOrigin(req)) {
+    res.status(403).json({ error: '请从本工作台发起辅助学习请求。' });
+    return false;
+  }
+  return true;
+}
+
+// 外部模型地址 SSRF 守卫：元数据 / 公网部署私网探测一律 400
+async function llmUrlGuard(res, baseUrl) {
+  if (!baseUrl) return true;
+  try { await assertSafeLlmUrl(baseUrl); return true; } catch (e) {
+    res.status(e.status || 400).json({ error: e.message });
+    return false;
+  }
+}
 
 /* ================= quiz-module：/api/quiz/* ================= */
 
@@ -83,6 +101,7 @@ function quizFriendlyError(e) {
 
 async function quizGenerate(req, res) {
   const { llm, text, count = 5, types = ['single', 'judge'], difficulty = '进阶' } = req.body || {};
+  if (!await llmUrlGuard(res, llm?.baseUrl)) return;
   if (!quizValidLlm(llm)) return res.status(400).json({ error: '缺少有效模型配置（baseUrl / apiKey / model）。请在主工作台配置后重试。' });
   if (typeof text !== 'string' || !text.trim()) return res.status(400).json({ error: '讲义内容为空。' });
   const n = Math.min(Math.max(parseInt(count, 10) || 5, 1), 12);
@@ -104,6 +123,7 @@ async function quizGenerate(req, res) {
 
 async function quizHint(req, res) {
   const { llm, question, myAnswer } = req.body || {};
+  if (!await llmUrlGuard(res, llm?.baseUrl)) return;
   if (!quizValidLlm(llm)) return res.status(400).json({ error: '缺少有效模型配置（baseUrl / apiKey / model）。请在主工作台配置后重试。' });
   if (!question || typeof question.stem !== 'string') return res.status(400).json({ error: '缺少题目内容。' });
   const opts = Array.isArray(question.options) ? question.options.map(o => `${o.key}. ${o.text}`).join('\n') : '';
@@ -131,6 +151,7 @@ const CHECK_DRAFT_SYS = `你是循证学习工作台的草稿批改助教。学�
 
 async function quizCheckDraft(req, res) {
   const { llm, question, imageDataUrl, textDraft } = req.body || {};
+  if (!await llmUrlGuard(res, llm?.baseUrl)) return;
   if (!quizValidLlm(llm)) {
     return res.status(503).json({ error: '未配置模型：「AI 查草稿」需要在工作台「模型配置」中填写支持视觉的多模态模型（OpenAI 兼容接口）。未配置时可点击「✨ 预览视觉批改演示效果」体验。' });
   }
@@ -279,6 +300,7 @@ async function writingEvaluate(req, res) {
     const level = WRITING_LEVEL_RANGES[body.level] ? body.level : 'CET-6';
     const title = String(body.title || '').slice(0, 200);
     if (!text.trim()) return res.status(400).json({ error: '作文内容为空' });
+    if (!await llmUrlGuard(res, body.llm?.baseUrl || process.env.OPENAI_BASE_URL)) return;
     const llm = vocabResolveLlm(body.llm);
     if (!llm) return res.status(503).json({ error: NO_LLM_MSG });
     const range = WRITING_LEVEL_RANGES[level];
@@ -307,6 +329,7 @@ const ASSIST_SYSTEM = '你是「四六级学习工作台」的辅助学习导师
 async function vocabAssist(req, res) {
   try {
     const body = req.body || {};
+    if (!await llmUrlGuard(res, body.llm?.baseUrl || process.env.OPENAI_BASE_URL)) return;
     const llm = vocabResolveLlm(body.llm);
     if (!llm) return res.status(503).json({ error: NO_LLM_MSG });
     let user;
@@ -609,6 +632,7 @@ async function tutorTurn(body) {
 async function tutorTurnStream(req, res) {
   const body = req.body || {};
   const { llmConfig, messages, userText } = body;
+  if (!await llmUrlGuard(res, llmConfig?.baseUrl)) return;
   if (!llmConfig?.apiKey || !llmConfig?.baseUrl) {
     return res.status(503).json({ error: '未配置模型：请在工作台「模型与工具设置」中填写 OpenAI 兼容接口。' });
   }
@@ -787,14 +811,21 @@ export function mountModulesApi(app) {
   app.post('/api/vocab/assist', vocabAssist);
   app.post('/api/writing/evaluate', writingEvaluate);
   app.post('/api/tutor/turn', express.json({ limit: '5mb' }), async (req, res) => {
+    if (!tutorOriginGuard(req, res)) return;
+    if (!await llmUrlGuard(res, req.body?.llmConfig?.baseUrl)) return;
     try {
       res.json(await tutorTurn(req.body || {}));
     } catch (e) {
       res.status(500).json({ error: e.message });
     }
   });
-  app.post('/api/tutor/turn/stream', express.json({ limit: '5mb' }), tutorTurnStream);
+  app.post('/api/tutor/turn/stream', express.json({ limit: '5mb' }), async (req, res) => {
+    if (!tutorOriginGuard(req, res)) return;
+    await tutorTurnStream(req, res);
+  });
   app.post('/api/tutor/summarize', async (req, res) => {
+    if (!tutorOriginGuard(req, res)) return;
+    if (!await llmUrlGuard(res, req.body?.llmConfig?.baseUrl)) return;
     try {
       res.json(await tutorSummarize(req.body || {}));
     } catch (e) {
