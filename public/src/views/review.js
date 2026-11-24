@@ -582,6 +582,7 @@ export function initReview(hub) {
           ['kaoyan-math1', 'kaoyan-math1.json'],
           ['kaoyan-math2', 'kaoyan-math2.json'],
           ['kaoyan-english', 'kaoyan-english.json'],
+          ['cet-english', 'cet-english.json'],
         ];
         await Promise.all(banks.map(async ([id, file]) => {
           try {
@@ -605,13 +606,112 @@ export function initReview(hub) {
     return chapterMapPromise;
   }
 
-  function statTile(label, value, unit) {
+  function statTile(label, value, unit, sub) {
     const tile = el('div', undefined, 'rv-stat');
     tile.append(el('span', label, 'rv-stat-label'));
     const v = el('div', undefined, 'rv-stat-value');
     v.append(el('b', String(value)), el('span', unit || '', 'rv-stat-unit'));
     tile.append(v);
+    if (sub) tile.append(el('span', sub, 'rv-stat-sub'));
     return tile;
+  }
+
+  // 5 维学习能力雷达：纯 SVG，深浅主题经 CSS 变量自适应
+  function buildRadar(dims) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 280 252');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', '多维学习能力雷达图');
+    svg.classList.add('rv-radar-svg');
+    const cx = 140, cy = 128, R = 86;
+    const pt = (i, ratio) => {
+      const a = -Math.PI / 2 + i * 2 * Math.PI / dims.length;
+      return [cx + Math.cos(a) * R * ratio, cy + Math.sin(a) * R * ratio];
+    };
+    const pointsAt = ratio => dims.map((_, i) => pt(i, ratio).map(n => n.toFixed(1)).join(',')).join(' ');
+    for (const r of [0.25, 0.5, 0.75, 1]) {
+      const ring = document.createElementNS(NS, 'polygon');
+      ring.setAttribute('points', pointsAt(r));
+      ring.setAttribute('class', 'rv-radar-ring');
+      svg.append(ring);
+    }
+    dims.forEach((_, i) => {
+      const [x, y] = pt(i, 1);
+      const line = document.createElementNS(NS, 'line');
+      line.setAttribute('x1', String(cx)); line.setAttribute('y1', String(cy));
+      line.setAttribute('x2', x.toFixed(1)); line.setAttribute('y2', y.toFixed(1));
+      line.setAttribute('class', 'rv-radar-axis');
+      svg.append(line);
+    });
+    const valuePoly = document.createElementNS(NS, 'polygon');
+    valuePoly.setAttribute('class', 'rv-radar-poly');
+    valuePoly.setAttribute('points', dims.map((d, i) => pt(i, Math.max(0.04, d.value / 100)).map(n => n.toFixed(1)).join(',')).join(' '));
+    svg.append(valuePoly);
+    dims.forEach((d, i) => {
+      const [x, y] = pt(i, Math.max(0.04, d.value / 100));
+      const dot = document.createElementNS(NS, 'circle');
+      dot.setAttribute('cx', x.toFixed(1)); dot.setAttribute('cy', y.toFixed(1)); dot.setAttribute('r', '3');
+      dot.setAttribute('class', 'rv-radar-dot');
+      svg.append(dot);
+      const [lx, ly] = pt(i, 1.24);
+      const text = document.createElementNS(NS, 'text');
+      text.setAttribute('x', lx.toFixed(1)); text.setAttribute('y', ly.toFixed(1));
+      text.setAttribute('class', 'rv-radar-label');
+      text.setAttribute('text-anchor', 'middle');
+      const t1 = document.createElementNS(NS, 'tspan');
+      t1.textContent = d.label;
+      t1.setAttribute('x', lx.toFixed(1));
+      const t2 = document.createElementNS(NS, 'tspan');
+      t2.textContent = String(d.value);
+      t2.setAttribute('x', lx.toFixed(1));
+      t2.setAttribute('dy', '13');
+      t2.setAttribute('class', 'rv-radar-score');
+      text.append(t1, t2);
+      svg.append(text);
+    });
+    return svg;
+  }
+
+  // 12 周（84 天）全站活跃热力图：词卡打卡 + 刷题更新 + 专注日志 + 复习卡创建/评定
+  function buildHeatmap() {
+    const quiz = readJSON('evidenceQuiz.v1', null);
+    const vocab = readJSON('vocabModule.v1', null);
+    const counts = new Map();
+    const bump = (key, n = 1) => counts.set(key, (counts.get(key) || 0) + n);
+    for (const [d, n] of Object.entries(vocab?.heat || {})) if (n > 0) bump(d, n);
+    for (const r of Object.values(quiz?.records || {})) if (r?.updatedAt) bump(dateKey(new Date(r.updatedAt)));
+    for (const l of store.getFocusLogs()) if (l.date) bump(l.date);
+    for (const c of store.getReviewCards()) {
+      if (c.createdAt) bump(dateKey(new Date(c.createdAt)));
+      if (c.srs?.lastAt) bump(dateKey(new Date(c.srs.lastAt)));
+    }
+    const wrap = el('div', undefined, 'rv-heatmap');
+    wrap.id = 'profileHeatmap';
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - 83);
+    let active = 0;
+    for (let i = 0; i < 84; i++) {
+      const key = dateKey(new Date(start.getTime() + i * DAY_MS));
+      const n = counts.get(key) || 0;
+      if (n > 0) active += 1;
+      const level = n === 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : 3;
+      const cell = el('div', undefined, 'rv-hm-cell rv-hm-l' + level);
+      cell.title = `${key} · ${n} 次学习活动`;
+      cell.dataset.date = key;
+      cell.dataset.count = String(n);
+      wrap.append(cell);
+    }
+    return { wrap, active };
+  }
+
+  function chartWithScale(chart, max) {
+    const wrap = el('div', undefined, 'rv-chart-wrap');
+    const axis = el('div', undefined, 'rv-chart-axis');
+    axis.append(el('span', String(max)), el('span', '0'));
+    wrap.append(axis, chart);
+    return wrap;
   }
 
   function sectionBlock(title, sub) {
@@ -649,20 +749,18 @@ export function initReview(hub) {
     const sessions = (tutor?.sessions || []).length;
     const focusTotal = store.focusMinutes();
 
-    // 全站产出总览
+    // 全站产出总览：8 项核心指标，4 列 × 2 行规整网格（移动端 2 列）
     const overview = sectionBlock('全站产出总览', '全部来自本机真实学习记录');
-    const grid = el('div', undefined, 'rv-stats');
+    const grid = el('div', undefined, 'rv-stats rv-stats-8');
     grid.append(
-      statTile('已做题', done, '道'),
-      statTile('已消灭错题', eliminated, '道'),
-      statTile('待消灭错题', mistakes, '道'),
-      statTile('已背单词', learnedWords, '词'),
-      statTile('生词本', notebook, '词'),
-      statTile('复习卡', cards.length, '张'),
-      statTile('依据核查', verifyRuns.count || 0, '次'),
-      statTile('检索对话', chats.length, '个'),
-      statTile('导师会话', sessions, '个'),
-      statTile('累计专注', focusTotal, '分钟'),
+      statTile('已做题', done, '道', `已消灭错题 ${eliminated} 道`),
+      statTile('待消灭错题', mistakes, '道', '连对 2 次自动出库'),
+      statTile('已背单词', learnedWords, '词', `生词本 ${notebook} 词`),
+      statTile('复习卡', cards.length, '张', '六模块统一记忆层'),
+      statTile('依据核查', verifyRuns.count || 0, '次', '逐句对照原文'),
+      statTile('导师研学', sessions, '个', '引导式会话'),
+      statTile('累计专注', focusTotal, '分钟', '番茄钟真实记录'),
+      statTile('检索对话', chats.length, '个', '一手来源检索'),
     );
     overview.append(grid);
     panel.append(overview);
@@ -684,6 +782,37 @@ export function initReview(hub) {
       panel.append(guide);
       return;
     }
+
+    // 学习能力全景：5 维雷达 + 12 周活跃热力图
+    const mathRecords = records.filter(([uid]) => /^(cmc-math|kaoyan-math)/.test(uid));
+    const mathDone = mathRecords.filter(([, r]) => r?.status).length;
+    const mathObj = mathRecords.filter(([, r]) => r?.status === 'correct' || r?.status === 'wrong');
+    const mathAcc = mathObj.length ? mathObj.filter(([, r]) => r.status === 'correct').length / mathObj.length : 0;
+    const heatDays = Object.values(vocab?.heat || {}).filter(n => n > 0).length;
+    const goalDone = (tutor?.sessions || []).reduce((s, x) => s + (x.completedGoalIds || []).length, 0);
+    const radarDims = [
+      { label: '数学刷题', value: Math.min(100, Math.round(mathDone * 6 + mathAcc * 50)) },
+      { label: '英语词汇', value: Math.min(100, learnedWords * 4 + heatDays * 2) },
+      { label: '依据核查', value: Math.min(100, (verifyRuns.count || 0) * 12) },
+      { label: '导师研学', value: Math.min(100, sessions * 15 + goalDone * 5) },
+      { label: '专注坚持', value: Math.min(100, Math.round(focusTotal / 3)) },
+    ];
+    const viz = sectionBlock('学习能力全景', '雷达 5 维按真实数据实时计算 · 热力图聚合近 12 周全站活动');
+    const vizGrid = el('div', undefined, 'rv-viz-grid');
+    const radarBox = el('div', undefined, 'rv-viz-box');
+    radarBox.id = 'profileRadar';
+    radarBox.append(el('h4', '多维学习能力雷达（0–100）', 'rv-viz-title'), buildRadar(radarDims));
+    const heatBox = el('div', undefined, 'rv-viz-box');
+    const { wrap: heatWrap, active: activeDays } = buildHeatmap();
+    heatBox.append(el('h4', `12 周学习活跃热力图 · ${activeDays} 天活跃`, 'rv-viz-title'), heatWrap);
+    const legend = el('div', undefined, 'rv-hm-legend');
+    legend.append(el('span', '少', 'rv-hm-legend-label'));
+    for (let l = 0; l <= 3; l += 1) legend.append(el('i', undefined, 'rv-hm-cell rv-hm-l' + l));
+    legend.append(el('span', '多', 'rv-hm-legend-label'));
+    heatBox.append(legend);
+    vizGrid.append(radarBox, heatBox);
+    viz.append(vizGrid);
+    panel.append(viz);
 
     // 高频错因分布
     const causeBlock = sectionBlock('刷题高频错因分布', '按错题本错因标签统计');
@@ -780,7 +909,8 @@ export function initReview(hub) {
       col.title = `${dateKey(d)} · ${n} 张到期`;
       chart.append(col);
     });
-    loadBlock.append(chart);
+    loadBlock.append(chartWithScale(chart, max));
+    if (!buckets.some(Boolean)) loadBlock.append(el('p', '未来 7 天暂无到期卡片。去各模块存入新卡或完成一次翻卡评定后，这里会显示复习负载。', 'rv-empty-line'));
     const sprint = el('button', undefined, 'rv-btn primary rv-sprint');
     sprint.type = 'button';
     sprint.append(el('span', dueToday + newCards
@@ -821,7 +951,7 @@ export function initReview(hub) {
       col.title = `${dateKey(b.d)} · 专注 ${b.minutes} 分钟`;
       fChart.append(col);
     });
-    focusBlock.append(fChart);
+    focusBlock.append(chartWithScale(fChart, fMax));
     if (!focusTotal) focusBlock.append(el('p', '还没有专注记录。点顶栏 🍅 胶囊开始一个番茄钟吧。', 'rv-empty-line'));
     panel.append(focusBlock);
   }

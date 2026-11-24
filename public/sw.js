@@ -23,6 +23,7 @@ const SHELL_ASSETS = [
   '/styles/course-space.css',
   '/src/api.js',
   '/src/command-palette.js',
+  '/src/demo-day.js',
   '/src/dom.js',
   '/src/focus-timer.js',
   '/src/ics.js',

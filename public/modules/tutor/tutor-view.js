@@ -17,6 +17,22 @@ const STYLE_OPTIONS = [
   { value: 'balanced', label: '平衡' },
 ];
 
+// 内置静态线条 SVG 图标（仅代码字面量常量，与全站 Linear/Notion 风格统一）
+const TI = {
+  cap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 4 10 4.5-10 4.5L2 8.5Z"/><path d="M6 10.8V15c0 1.6 2.7 3 6 3s6-1.4 6-3v-4.2"/><path d="M22 8.5V14"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.8.6 1.5 1.3 1.5 2.1h4c0-.8.7-1.5 1.5-2.1A6 6 0 0 0 12 3Z"/></svg>',
+  save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>',
+  clip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4a3 3 0 0 1 6 0"/><path d="M9 10h6M9 14h6M9 18h4"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.6-5"/></svg>',
+  shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5c0 4.5 3 8.2 7.5 10 4.5-1.8 7.5-5.5 7.5-10V6Z"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m21.4 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>',
+  file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6"/></svg>',
+  swap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3l4 4-4 4"/><path d="M20 7H7"/><path d="M8 21l-4-4 4-4"/><path d="M4 17h13"/></svg>',
+  talk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-3a8.5 8.5 0 1 1 15-5.5Z"/></svg>',
+  cards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="15" height="14" rx="2.5"/><path d="M6 3.5h13.5A1.5 1.5 0 0 1 21 5v12"/><path d="M7 11h7M7 15h4"/></svg>',
+};
+
 export function mountTutorModule(rootEl, hooks = {}) {
   rootEl.classList.add('tutor-root');
   let currentScript = null;
@@ -39,7 +55,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
       <div class="tutor-layout">
         <aside class="tutor-left">
           <div class="tutor-left-header">
-            <h2 class="tutor-logo">🎓 循证导师</h2>
+            <h2 class="tutor-logo">${TI.cap}<span>循证导师</span></h2>
             <button class="tutor-btn-icon" data-action="toggle-left" title="收起面板">◀</button>
           </div>
           ${buildModeSwitch(st)}
@@ -63,9 +79,9 @@ export function mountTutorModule(rootEl, hooks = {}) {
 
   function buildModeSwitch(st) {
     return `<div class="tutor-mode-switch">
-      <button class="tutor-mode-btn ${st.mode === 'demo' ? 'active' : ''}" data-mode="demo">免 Key 互动体验</button>
-      <button class="tutor-mode-btn ${st.mode === 'free' ? 'active' : ''}" data-mode="free">自由课题 & 我的材料</button>
-      <button class="tutor-mode-btn ${st.mode === 'feynman' ? 'active' : ''}" data-mode="feynman">🧑‍🏫 费曼模式</button>
+      <button class="tutor-mode-btn ${st.mode === 'demo' ? 'active' : ''}" data-mode="demo">免 Key 互动</button>
+      <button class="tutor-mode-btn ${st.mode === 'free' ? 'active' : ''}" data-mode="free">自由课题</button>
+      <button class="tutor-mode-btn ${st.mode === 'feynman' ? 'active' : ''}" data-mode="feynman">费曼演练</button>
     </div>`;
   }
 
@@ -86,15 +102,15 @@ export function mountTutorModule(rootEl, hooks = {}) {
   function buildFeynmanLeft(st) {
     return `
       <div class="tutor-feynman-intro">
-        <p>🧑‍🏫 <strong>角色互换</strong>：你当老师讲解，AI 扮演爱抠细节的零基础学生，专挑「黑话未解释 / 推导跳步 / 漏边界条件」追问，最后给出 4 维清晰度评分卡。</p>
+        <p><strong>角色互换</strong>：你当老师讲解，AI 扮演爱抠细节的零基础学生，专挑「黑话未解释 / 推导跳步 / 漏边界条件」追问，最后给出 4 维清晰度评分卡。</p>
       </div>
       ${buildScriptPicker(st, FEYNMAN_SCRIPTS)}
       <div class="tutor-free-form">
         <h3>真实模型 · 任意主题</h3>
         <input class="tutor-input" data-field="feynman-topic" placeholder="输入你要讲懂的主题，如：熵为什么增加" />
         ${buildPdfImport()}
-        <button class="tutor-btn-primary" data-action="start-feynman-free">🎤 开始费曼讲解</button>
-        ${!hooks.getLlmConfig?.() ? '<p class="tutor-hint-text">💡 未检测到模型配置：可先体验上方 2 套免 Key 费曼演练剧本（3 轮走到评分卡）</p>' : ''}
+        <button class="tutor-btn-primary" data-action="start-feynman-free">${TI.mic}<span>开始费曼讲解</span></button>
+        ${!hooks.getLlmConfig?.() ? '<p class="tutor-hint-text">未检测到模型配置：可先体验上方 2 套免 Key 费曼演练剧本（3 轮走到评分卡）</p>' : ''}
       </div>`;
   }
 
@@ -105,7 +121,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
       <textarea class="tutor-textarea" data-field="material" placeholder="粘贴你的材料/题目（可选）" rows="3"></textarea>
       ${buildPdfImport()}
       <button class="tutor-btn-primary" data-action="start-free">开始引导学习</button>
-      ${!hooks.getLlmConfig?.() ? '<p class="tutor-hint-text">💡 未检测到模型配置，将使用免 Key 互动剧本体验</p>' : ''}
+      ${!hooks.getLlmConfig?.() ? '<p class="tutor-hint-text">未检测到模型配置，将使用免 Key 互动剧本体验</p>' : ''}
     </div>`;
   }
 
@@ -119,7 +135,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
     const sel = selectedPdfPages();
     return `<div class="tutor-pdf-import">
       <div class="tutor-pdf-row">
-        <label class="tutor-pdf-btn${pdfState?.loading ? ' busy' : ''}">📄 导入 PDF 课件<input type="file" accept=".pdf,application/pdf" data-field="pdf-file" hidden /></label>
+        <label class="tutor-pdf-btn${pdfState?.loading ? ' busy' : ''}">${TI.file}<span>导入 PDF 课件</span><input type="file" accept=".pdf,application/pdf" data-field="pdf-file" hidden /></label>
         ${n ? `<button class="tutor-pdf-clear" data-action="pdf-clear" title="移除课件">×</button>` : ''}
       </div>
       ${pdfState?.message ? `<p class="tutor-pdf-status">${escHtml(pdfState.message)}</p>` : ''}
@@ -226,7 +242,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
   function buildGuardToggle(st) {
     return `<div class="tutor-guard">
       <label class="tutor-toggle-label">
-        <span>🛡️ 防直接给答案</span>
+        <span>${TI.shield}<span>防直接给答案</span></span>
         <input type="checkbox" class="tutor-toggle" data-action="guard" ${st.guardNoSpoiler ? 'checked' : ''} />
         <span class="tutor-toggle-slider"></span>
       </label>
@@ -236,7 +252,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
   function buildContextPanel(sess) {
     const paragraphs = parseContext(sess.context);
     return `<details class="tutor-context-panel" ${sess.context ? 'open' : ''}>
-      <summary>📎 挂载参考依据 ${paragraphs.length ? `(${paragraphs.length} 段)` : ''}</summary>
+      <summary>${TI.pin}<span>挂载参考依据 ${paragraphs.length ? `(${paragraphs.length} 段)` : ''}</span></summary>
       <textarea class="tutor-textarea" data-field="context" placeholder="粘贴讲义段落或题目背景，空行分段自动标 [P1][P2]..." rows="4">${escHtml(sess.context)}</textarea>
       ${paragraphs.length ? `<div class="tutor-context-preview">${paragraphs.map((p, i) => `<div class="tutor-para"><span class="tutor-para-tag">[P${i + 1}]</span> ${escHtml(p)}</div>`).join('')}</div>` : ''}
     </details>`;
@@ -244,16 +260,16 @@ export function mountTutorModule(rootEl, hooks = {}) {
 
   function buildWelcome(st) {
     return `<div class="tutor-welcome">
-      <div class="tutor-welcome-icon">🎓</div>
+      <div class="tutor-welcome-icon">${TI.cap}</div>
       <h2>循证辅助学习 · AI 导师</h2>
       <p>选择左侧剧本开始免 Key 互动体验，或切换到「自由课题」使用真实模型。</p>
       <p class="tutor-hint-text">支持跨模块唤起：刷题模块传入错题 → 自动开启针对性引导会话</p>
       <div class="tutor-welcome-features">
-        <span>🧠 苏格拉底式追问</span>
-        <span>🪜 阶梯提示</span>
-        <span>🛡️ 防泄题护栏</span>
-        <span>📎 循证引用</span>
-        <span>🧑‍🏫 费曼角色互换</span>
+        <span>苏格拉底式追问</span>
+        <span>阶梯提示</span>
+        <span>防泄题护栏</span>
+        <span>循证引用</span>
+        <span>费曼角色互换</span>
       </div>
     </div>`;
   }
@@ -270,12 +286,12 @@ export function mountTutorModule(rootEl, hooks = {}) {
           <strong>${escHtml(sess.title)}</strong>
           ${sess.courseName ? `<small>${escHtml(sess.courseName)}</small>` : ''}
         </div>
-        ${sess.feynman ? '<span class="tutor-source-badge tutor-feynman-badge">🧑‍🏫 费曼</span>' : ''}
+        ${sess.feynman ? '<span class="tutor-source-badge tutor-feynman-badge">费曼演练</span>' : ''}
         ${sess.sourceModule ? `<span class="tutor-source-badge">来自: ${escHtml(sess.sourceModule)}</span>` : ''}
       </div>
       ${draftImg ? `<div class="tutor-draft-preview">
         <img class="tutor-draft-img" src="${draftImg}" alt="学生草稿快照" />
-        <span class="tutor-draft-caption">📎 草稿快照 · 点击放大</span>
+        <span class="tutor-draft-caption">${TI.pin} 草稿快照 · 点击放大</span>
       </div>` : ''}
       <div class="tutor-messages" id="tutor-messages">
         ${sess.messages.map(m => buildMessage(m)).join('')}
@@ -303,7 +319,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
   function renderScorecard(sc, saveAction) {
     const dims = Array.isArray(sc.dimensions) ? sc.dimensions.slice(0, 6) : [];
     return `<div class="tutor-scorecard">
-      <h4>📋 ${escHtml(sc.title || '费曼清晰度评分卡')}</h4>
+      <h4>${TI.clip}<span>${escHtml(sc.title || '费曼清晰度评分卡')}</span></h4>
       ${dims.map(d => {
         const n = Math.max(1, Math.min(5, Math.round(Number(d.stars) || 1)));
         return `<div class="tutor-score-dim">
@@ -316,14 +332,14 @@ export function mountTutorModule(rootEl, hooks = {}) {
         </div>`;
       }).join('')}
       ${sc.summary ? `<p class="tutor-score-summary">${escHtml(sc.summary)}</p>` : ''}
-      ${saveAction ? `<button class="tutor-btn-primary tutor-score-save" data-action="${saveAction}">💾 存入统一复习卡</button>` : ''}
+      ${saveAction ? `<button class="tutor-btn-primary tutor-score-save" data-action="${saveAction}">${TI.save}<span>存入统一复习卡</span></button>` : ''}
     </div>`;
   }
 
   function buildDoneCard(sess, script) {
     if (script?.feynman && script.scorecard) {
       return `<div class="tutor-done-card tutor-feynman-done">
-        <div class="tutor-done-icon">🎉</div>
+        <div class="tutor-done-icon">${TI.check}</div>
         <h3>费曼演练完成！AI 学生被你讲懂了</h3>
         ${renderScorecard(script.scorecard, null)}
       </div>`;
@@ -331,7 +347,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
     if (!script?.reviewCard) return '';
     const rc = script.reviewCard;
     return `<div class="tutor-done-card">
-      <div class="tutor-done-icon">🎉</div>
+      <div class="tutor-done-icon">${TI.check}</div>
       <h3>全部目标达成！</h3>
       <div class="tutor-review-preview">
         <strong>${escHtml(rc.title)}</strong>
@@ -343,19 +359,19 @@ export function mountTutorModule(rootEl, hooks = {}) {
 
   function buildQuickActions(sess, st, stage) {
     return `<div class="tutor-quick-actions">
-      <button class="tutor-action-btn" data-action="hint">🪜 给一步提示</button>
-      <button class="tutor-action-btn" data-action="analogy">🔄 换个类比讲</button>
-      <button class="tutor-action-btn" data-action="rephrase">🗣️ 用我的话复述</button>
-      <button class="tutor-action-btn" data-action="review-card">📇 生成复习卡</button>
+      <button class="tutor-action-btn" data-action="hint">${TI.bulb}<span>给一步提示</span></button>
+      <button class="tutor-action-btn" data-action="analogy">${TI.swap}<span>换个类比讲</span></button>
+      <button class="tutor-action-btn" data-action="rephrase">${TI.talk}<span>用我的话复述</span></button>
+      <button class="tutor-action-btn" data-action="review-card">${TI.cards}<span>生成复习卡</span></button>
       <button class="tutor-action-btn tutor-action-drill" data-action="drill-quiz">→ 去刷题检验掌握</button>
     </div>`;
   }
 
   function buildDoneActions(sess, script) {
     return `<div class="tutor-quick-actions">
-      <button class="tutor-btn-primary" data-action="save-card">💾 保存复习卡</button>
+      <button class="tutor-btn-primary" data-action="save-card">${TI.save}<span>保存复习卡</span></button>
       <button class="tutor-action-btn tutor-action-drill" data-action="drill-quiz">→ 去刷题检验掌握</button>
-      <button class="tutor-action-btn" data-action="restart">🔄 重新学习</button>
+      <button class="tutor-action-btn" data-action="restart">${TI.swap}<span>重新学习</span></button>
     </div>`;
   }
 

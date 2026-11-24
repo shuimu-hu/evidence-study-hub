@@ -154,17 +154,13 @@
         <div class="verify-scroll">
           <div class="verify-inner">
             <div class="verify-head">
-              <div>
-                <span class="tt-eyebrow">EVIDENCE CHECK</span>
-                <h2 class="verify-title">论文 / 报告 / 汇报句 依据核查</h2>
-                <p class="verify-sub" id="mode-description">从虚构研究开始，练习用原文复核汇报句。</p>
-              </div>
+              <p class="verify-sub" id="mode-description">从虚构研究开始，练习用原文复核汇报句。</p>
               <div class="verify-head-actions">
                 <div class="mode-switch" role="group" aria-label="材料模式">
                   <button id="mode-demo" aria-pressed="true">示例演练</button>
                   <button id="mode-live" aria-pressed="false">我的材料</button>
                 </div>
-                <button id="open-cards" class="tt-btn">复习卡 <span id="card-count">0</span></button>
+                <button id="open-cards" class="tt-btn" hidden>复习卡 <span id="card-count">0</span></button>
               </div>
             </div>
             <div class="workspace">
@@ -297,6 +293,15 @@
       </section>
     </div>
   </main>
+
+  <!-- 手机端底部固定导航（div 而非 nav，避免干扰侧栏 nav 按钮选择器） -->
+  <div class="mobile-tabbar" id="mobileTabbar" role="navigation" aria-label="移动快捷导航">
+    <button class="mtab-btn" data-view="home" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M9.5 20v-5.5h5V20"/></svg><span>总览</span></button>
+    <button class="mtab-btn" data-view="practice" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11.5 11.2 14 15.5 9.5"/><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8 3.5V2M16 3.5V2"/></svg><span>刷题</span></button>
+    <button class="mtab-btn" data-view="vocab" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/><path d="m9.5 12 2.5-6 2.5 6M10.3 10h3.4"/></svg><span>词卡</span></button>
+    <button class="mtab-btn" data-view="review" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 4.5-9 4.5-9-4.5Z"/><path d="m3 12.5 9 4.5 9-4.5"/><path d="m3 17 9 4.5 9-4.5"/></svg><span>复习</span></button>
+    <button class="mtab-btn" data-view="schedule" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5V5.5M16 2.5V5.5M8 13h3M8 17h5"/></svg><span>课表</span></button>
+  </div>
 
   <!-- 课程编辑 -->
   <div class="modal-overlay" id="courseOverlay" role="dialog" aria-modal="true" aria-labelledby="courseModalTitle">

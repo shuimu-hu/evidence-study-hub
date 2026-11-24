@@ -277,7 +277,7 @@ body.light .mp-val.hot { color: #0891b2; text-shadow: none; }
   .msg.assistant { display: flex; }
   .msg.assistant::before { display: none; }
   .msg.assistant .bubble { font-size: 13px; }
-  .composer-wrap { padding: 8px 12px 12px; }
+  .composer-wrap { padding: 8px 12px calc(76px + env(safe-area-inset-bottom)); }
   .composer { border-radius: 26px; flex-wrap: wrap; }
   .composer textarea { padding: 10px 8px; font-size: 14px; }
   .composer-tools { order: 3; width: 100%; justify-content: center; padding-top: 4px; }

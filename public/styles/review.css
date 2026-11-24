@@ -113,7 +113,11 @@
 .rv-empty p { color: var(--text-muted); font-size: 12.5px; line-height: 1.9; }
 .rv-empty-title { color: var(--text) !important; font-size: 15px !important; font-weight: 600; }
 .rv-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px; margin-top: 15px; }
-.rv-empty-line { color: var(--text-faint); font-size: 12px; line-height: 1.8; padding: 6px 0; }
+.rv-empty-line {
+  color: var(--text-muted); font-size: 12px; line-height: 1.8;
+  padding: 10px 14px; border: 1px dashed var(--border-strong); border-radius: 12px;
+  background: var(--surface-soft);
+}
 
 /* ---- 卡片库 ---- */
 .rv-lib-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
@@ -153,6 +157,7 @@
 .rv-section-head h3 { font-size: 14.5px; font-weight: 600; }
 .rv-section-sub { color: var(--text-faint); font-size: 11px; }
 .rv-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 9px; }
+.rv-stats.rv-stats-8 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .rv-stat {
   padding: 11px 13px; border: 1px solid var(--border); border-radius: 12px;
   background: var(--surface-soft);
@@ -160,6 +165,38 @@
 .rv-stat-label { display: block; color: var(--text-muted); font-size: 11px; margin-bottom: 5px; }
 .rv-stat-value b { font-size: 21px; font-weight: 700; }
 .rv-stat-unit { margin-left: 4px; color: var(--text-faint); font-size: 11px; }
+.rv-stat-sub { display: block; margin-top: 3px; color: var(--text-faint); font-size: 10.5px; }
+
+/* ---- 学习能力全景：雷达 + 热力图 ---- */
+.rv-viz-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 14px; }
+.rv-viz-box { min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-soft); }
+.rv-viz-title { margin-bottom: 8px; color: var(--text-secondary); font-size: 12px; font-weight: 600; }
+.rv-radar-svg { display: block; width: 100%; max-width: 320px; margin: 0 auto; }
+.rv-radar-ring { fill: none; stroke: var(--border-strong); stroke-width: 1; }
+.rv-radar-axis { stroke: var(--border); stroke-width: 1; }
+.rv-radar-poly { fill: var(--brand); fill-opacity: .16; stroke: var(--brand); stroke-width: 1.8; stroke-linejoin: round; }
+.rv-radar-dot { fill: var(--brand); }
+.rv-radar-label { fill: var(--text-muted); font-size: 11px; }
+.rv-radar-score { fill: var(--text-secondary); font-size: 11px; font-weight: 700; }
+.rv-heatmap {
+  display: grid; grid-template-rows: repeat(7, 1fr); grid-auto-flow: column; grid-auto-columns: 1fr;
+  gap: 3px; max-width: 430px;
+}
+.rv-hm-cell { aspect-ratio: 1; min-width: 0; border-radius: 3px; background: var(--surface-soft); border: 1px solid var(--border); }
+.rv-hm-l1 { background: color-mix(in srgb, var(--ok) 28%, transparent); border-color: transparent; }
+.rv-hm-l2 { background: color-mix(in srgb, var(--ok) 55%, transparent); border-color: transparent; }
+.rv-hm-l3 { background: color-mix(in srgb, var(--ok) 88%, transparent); border-color: transparent; }
+.rv-hm-legend { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 9px; }
+.rv-hm-legend .rv-hm-cell { width: 10px; height: 10px; aspect-ratio: auto; flex: 0 0 auto; }
+.rv-hm-legend-label { margin: 0 2px; color: var(--text-faint); font-size: 10px; }
+
+/* ---- 柱状图数值标尺 ---- */
+.rv-chart-wrap { display: flex; align-items: stretch; gap: 8px; }
+.rv-chart-wrap .rv-load-chart { flex: 1; min-width: 0; }
+.rv-chart-axis {
+  display: flex; flex-direction: column; justify-content: space-between;
+  padding: 14px 0 22px; color: var(--text-faint); font-size: 10px; font-variant-numeric: tabular-nums;
+}
 .rv-bar-row { display: flex; align-items: center; gap: 10px; margin: 7px 0; }
 .rv-bar-label { flex: 0 0 96px; color: var(--text-secondary); font-size: 12px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-bar-track { flex: 1; height: 12px; border-radius: 6px; background: var(--surface-soft); overflow: hidden; }
@@ -187,6 +224,8 @@
   .rv-lib-actions .rv-btn { flex: 1 1 auto; justify-content: center; }
   .rv-bar-label { flex-basis: 76px; font-size: 11px; }
   .rv-stats { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+  .rv-stats.rv-stats-8 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rv-viz-grid { grid-template-columns: 1fr; }
   .rv-section { padding: 14px 13px; }
   .rv-load-chart { gap: 5px; height: 110px; }
 }

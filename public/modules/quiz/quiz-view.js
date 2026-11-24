@@ -173,7 +173,9 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   const filterBadge = h('span', { class: 'qz-filter-badge', style: 'display:none' });
   const btnFilter = h('button', { class: 'qz-btn qz-filter-toggle qz-hide-exam', title: '展开 / 收起筛选：套卷 · 章节 · 题型 · 状态 · 搜索', onclick: () => toggleFilters() },
     '⌕ 筛选', h('span', { class: 'qz-filter-caret', text: '⌄' }), filterBadge);
-  const moreMenu = h('div', { class: 'qz-more-menu', style: 'display:none' }, btnExport, btnRestore);
+  const moreMenu = h('div', { class: 'qz-more-menu', style: 'display:none' },
+    h('button', { class: 'qz-btn', title: '生成可打印错题复盘卷（打印 / 另存 PDF / 离线 HTML）', onclick: () => { moreMenu.style.display = 'none'; openPrintPreview(); } }, '⎙ 打印错题复盘单'),
+    btnExport, btnRestore);
   const moreWrap = h('div', { class: 'qz-more qz-hide-exam' },
     h('button', { class: 'qz-btn', title: '数据导出 / 导入', 'aria-haspopup': 'true', onclick: () => { moreMenu.style.display = moreMenu.style.display === 'none' ? '' : 'none'; } }, '⋯'),
     moreMenu);
@@ -271,6 +273,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     causeSel,
     h('button', { class: 'qz-btn tiny', title: '导出当前错题为 Markdown 复盘文档', onclick: () => exportMistakes('md') }, '⇩ Markdown'),
     h('button', { class: 'qz-btn tiny', title: '导出当前错题为 CSV 表格（Excel 可直接打开）', onclick: () => exportMistakes('csv') }, '⇩ CSV'),
+    h('button', { class: 'qz-btn tiny', id: 'qzPrintMistakes', title: '生成可打印复盘卷：打印 / 另存 PDF，或下载离线 HTML', onclick: openPrintPreview }, '⎙ 打印复盘单'),
     drillInfo);
 
   const cardWrap = h('main', {});
@@ -300,6 +303,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
 
   /* ---------- 反馈组件 ---------- */
   function toast(msg, type = 'info', ms = 2600) {
+    while (toasts.children.length >= 3) toasts.firstElementChild.remove();
     const t = h('div', { class: 'qz-toast ' + type, text: msg });
     toasts.append(t);
     setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 320); }, ms);
@@ -1088,6 +1092,126 @@ export async function mountQuizModule(rootEl, hooks = {}) {
       downloadBlob(md.filter(x => x != null).join('\n'), 'text/markdown;charset=utf-8', `mistakes-review-${S.bankId}-${today()}.md`);
     }
     toast(`✓ 已导出 ${rows.length} 道错题复盘（${kind === 'csv' ? 'CSV' : 'Markdown'}）`, 'ok', 2600);
+  }
+
+  /* ---------- 可打印错题复盘卷（Print / PDF + 离线 HTML 双保险） ---------- */
+  const PRINT_SHEET_CSS = `
+    .qz-print-sheet { background:#fff; color:#1a1c1e; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; font-size:14px; line-height:1.8; }
+    .qz-print-sheet h1 { font-size:22px; margin:0 0 4px; }
+    .qz-print-head p { margin:0 0 18px; color:#5a5f58; font-size:12px; }
+    .qz-print-item { border-top:1px solid #d9ddcc; padding:14px 0 16px; break-inside:avoid; }
+    .qz-print-meta { display:flex; gap:8px; align-items:baseline; margin-bottom:6px; color:#5a5f58; font-size:12px; }
+    .qz-print-meta b { color:#1a1c1e; font-size:15px; }
+    .qz-print-stem p { margin:0 0 .5em; }
+    .qz-print-fields { margin:8px 0; padding:8px 12px; background:#f6f7f2; border-radius:8px; }
+    .qz-print-field { margin:2px 0; font-size:13px; overflow-wrap:anywhere; }
+    .qz-print-field b { color:#4d7c0f; }
+    .qz-print-expl { margin-top:8px; font-size:13px; color:#33372f; }
+    .qz-print-expl > b { display:block; margin-bottom:4px; color:#2b5fc7; font-size:12px; letter-spacing:1px; }
+    .qz-print-sol p { margin:0 0 .5em; }
+    .qz-print-sheet .katex-display { overflow-x:auto; overflow-y:hidden; margin:.4em 0; }
+  `;
+
+  function printFieldRows() {
+    return [['我的作答', 'my'], ['正确答案', 'ans'], ['错因标签', 'causes'], ['复盘笔记', 'note'], ['消灭进度', 'prog'], ['出处', 'source']];
+  }
+
+  function openPrintPreview() {
+    const rows = mistakeRows();
+    if (!rows.length) { toast('当前筛选下没有错题可生成复盘单', 'warn'); return; }
+    const sheet = h('div', { class: 'qz-print-sheet' });
+    sheet.append(h('div', { class: 'qz-print-head' },
+      h('h1', { text: '错题复盘单' }),
+      h('p', { text: `${bank()?.name || S.bankId} · 导出于 ${today()} · 共 ${rows.length} 题 · 连续掌握 ${MASTER_TARGET} 次自动出库` })));
+    for (const r of rows) {
+      const sec = h('section', { class: 'qz-print-item' });
+      sec.append(h('div', { class: 'qz-print-meta' },
+        h('b', { text: `${r.no}.` }),
+        h('span', { text: [r.paper || r.bank, r.chapter].filter(Boolean).join(' · ') })));
+      sec.append(mathParas(r.stem, 'qz-print-stem'));
+      const fields = h('div', { class: 'qz-print-fields' });
+      for (const [label, key] of printFieldRows()) {
+        const value = key === 'note' ? (r.note || '（未填写）') : r[key];
+        if (!value) continue;
+        const p = h('p', { class: 'qz-print-field' });
+        p.append(h('b', { text: label + '：' }), document.createTextNode(String(value)));
+        fields.append(p);
+      }
+      sec.append(fields);
+      if (r.expl) {
+        const ex = h('div', { class: 'qz-print-expl' }, h('b', { text: '标准解析' }));
+        ex.append(mathParas(r.expl, 'qz-print-sol'));
+        sec.append(ex);
+      }
+      sheet.append(sec);
+    }
+    const close = () => { layer.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    const bar = h('div', { class: 'qz-print-toolbar' },
+      h('span', { class: 'lbl', text: `错题复盘单 · ${rows.length} 题 · 纯白印刷级排版` }),
+      h('button', { class: 'print-act primary', onclick: () => window.print() }, '⎙ 打印 / 另存 PDF'),
+      h('button', { class: 'print-act', onclick: () => downloadPrintHtml(rows) }, '⇩ 下载离线 HTML'),
+      h('button', { class: 'print-act', onclick: close }, '✕ 关闭'));
+    const layer = h('div', { class: 'qz-print-preview', role: 'dialog', 'aria-modal': 'true', 'aria-label': '错题复盘打印预览' }, bar, sheet);
+    document.addEventListener('keydown', onKey);
+    document.body.append(layer);
+    toast('⎙ 复盘单已生成：可直接打印 / 另存 PDF', 'ok', 2400);
+  }
+
+  async function downloadPrintHtml(rows) {
+    const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const br = s => esc(s).replace(/\r?\n/g, '<br>');
+    // 公式用 KaTeX 预渲染为静态 HTML；渲染失败时回退为转义后的原文，绝不注入未转义内容
+    const mathHtml = text => {
+      const src = String(text || '');
+      if (!window.katex) return br(src);
+      const re = /\$\$([\s\S]+?)\$\$|\\\(([\s\S]+?)\\\)/g;
+      let out = '', last = 0;
+      for (const m of src.matchAll(re)) {
+        out += br(src.slice(last, m.index));
+        try {
+          out += window.katex.renderToString(m[1] ?? m[2], { throwOnError: false, displayMode: !!m[1], strict: 'ignore', trust: false });
+        } catch { out += esc(m[0]); }
+        last = m.index + m[0].length;
+      }
+      return out + br(src.slice(last));
+    };
+    let katexCss = '';
+    try {
+      const cssLink = document.querySelector('link[href*="katex.min.css"]');
+      const res = await fetch(cssLink ? cssLink.href : assetsBase + 'katex/katex.min.css');
+      if (res.ok) katexCss = await res.text();
+    } catch { /* 离线拿不到 KaTeX 样式时公式按纯文本展示 */ }
+    const items = rows.map(r => {
+      const fields = printFieldRows().map(([label, key]) => {
+        const value = key === 'note' ? (r.note || '（未填写）') : r[key];
+        return value ? `<p class="qz-print-field"><b>${esc(label)}：</b>${br(value)}</p>` : '';
+      }).join('');
+      return `<section class="qz-print-item">
+        <div class="qz-print-meta"><b>${r.no}.</b><span>${esc([r.paper || r.bank, r.chapter].filter(Boolean).join(' · '))}</span></div>
+        <div class="qz-print-stem">${mathHtml(r.stem)}</div>
+        <div class="qz-print-fields">${fields}</div>
+        ${r.expl ? `<div class="qz-print-expl"><b>标准解析</b><div class="qz-print-sol">${mathHtml(r.expl)}</div></div>` : ''}
+      </section>`;
+    }).join('');
+    const html = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>错题复盘单 · ${esc(bank()?.name || S.bankId)} · ${today()}</title>
+<style>${katexCss}</style>
+<style>${PRINT_SHEET_CSS} body{margin:0;background:#fff;} .qz-print-sheet{max-width:820px;margin:0 auto;padding:32px 28px;} @media print{.qz-print-sheet{padding:0;max-width:none;}}</style>
+</head>
+<body>
+<div class="qz-print-sheet">
+  <div class="qz-print-head"><h1>错题复盘单</h1><p>${esc(bank()?.name || S.bankId)} · 导出于 ${today()} · 共 ${rows.length} 题 · 连续掌握 ${MASTER_TARGET} 次自动出库</p></div>
+  ${items}
+</div>
+</body>
+</html>`;
+    downloadBlob(html, 'text/html;charset=utf-8', `mistakes-review-${S.bankId}-${today()}.html`);
+    toast('⇩ 已下载可离线打开的 HTML 复盘卷', 'ok', 2600);
   }
 
   function sourceBox(q) {

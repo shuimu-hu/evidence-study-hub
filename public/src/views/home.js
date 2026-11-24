@@ -3,6 +3,7 @@ import { byId, el } from '../dom.js';
 import * as store from '../store.js';
 import { openReviewCardsDialog, gotoQuizMistakes } from './modules.js';
 import { deadlineRow, sortDeadlines, openDeadlineDialog } from './course-space.js';
+import { isDemoSeeded, seedDemoDay, clearDemoDay } from '../demo-day.js';
 
 const DAY_NAMES = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
 const LAST_VIEW_KEY = 'hub.lastView.v1';
@@ -44,6 +45,7 @@ function getChapterMap() {
         ['kaoyan-math1', 'kaoyan-math1.json'],
         ['kaoyan-math2', 'kaoyan-math2.json'],
         ['kaoyan-english', 'kaoyan-english.json'],
+        ['cet-english', 'cet-english.json'],
       ];
       await Promise.all(banks.map(async ([id, file]) => {
         try {
@@ -182,6 +184,55 @@ export function initHome(hub) {
     track.append(fill);
     progress.append(track, el('span', `${pct}%`, 'hm-progress-pct'));
     wrap.append(progress);
+
+    // ---- 演示学习日沙盒：空白态引导横幅 / 已载入状态条 ----
+    const seeded = isDemoSeeded();
+    const blank = !store.getCourses().length && !s.cards.length
+      && !Object.keys(s.quiz?.records || {}).length && !store.getFocusLogs().length;
+    if (seeded) {
+      const strip = el('div', undefined, 'hm-demo-strip');
+      strip.id = 'homeDemoStrip';
+      strip.append(el('span', '演示学习日已载入 · 数据仅保存在本机浏览器，可随时清空恢复空白开始。', 'hm-demo-strip-text'));
+      const clear = el('button', '清空演示数据，恢复空白开始', 'hm-demo-clear');
+      clear.type = 'button';
+      clear.id = 'homeClearDemo';
+      clear.addEventListener('click', async () => {
+        clear.disabled = true;
+        clear.textContent = '正在清空…';
+        try {
+          await clearDemoDay();
+          render();
+        } catch {
+          clear.disabled = false;
+          clear.textContent = '清空失败，请重试';
+        }
+      });
+      strip.append(clear);
+      wrap.append(strip);
+    } else if (blank) {
+      const banner = el('div', undefined, 'hm-demo-banner');
+      banner.id = 'homeDemoBanner';
+      const text = el('p', undefined, 'hm-demo-text');
+      text.append(document.createTextNode('第一次打开？一键载入'));
+      text.append(el('b', '真实大学生学习日示例'));
+      text.append(document.createTextNode('（含 4 门课程、2 条考试 DDL、3 张跨学科复习卡、错题与错因标注、生词本原句与 65 分钟专注记录），3 秒看懂全站联动。'));
+      const load = el('button', '载入完整学习日示例', 'hm-demo-btn');
+      load.type = 'button';
+      load.id = 'homeLoadDemo';
+      load.addEventListener('click', async () => {
+        load.disabled = true;
+        load.textContent = '正在载入…';
+        try {
+          await seedDemoDay();
+          render();
+        } catch {
+          load.disabled = false;
+          load.textContent = '载入失败，请重试';
+        }
+      });
+      banner.append(text, load);
+      wrap.append(banner);
+    }
 
     // ---- 四张实时数据卡 ----
     const stats = el('div', undefined, 'hm-stats');

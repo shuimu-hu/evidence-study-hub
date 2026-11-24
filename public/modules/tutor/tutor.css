@@ -73,7 +73,8 @@ body.light .tutor-root,
   align-items: center;
   justify-content: space-between;
 }
-.tutor-root .tutor-logo { font-size: 1.1rem; font-weight: 700; }
+.tutor-root .tutor-logo { display: flex; align-items: center; gap: 7px; font-size: 1.02rem; font-weight: 700; }
+.tutor-root .tutor-logo svg { width: 19px; height: 19px; color: var(--accent); flex: 0 0 auto; }
 .tutor-root h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text2); margin-bottom: 6px; }
 
 /* Buttons */
@@ -83,21 +84,24 @@ body.light .tutor-root,
 }
 .tutor-root .tutor-btn-icon:hover { background: var(--surface2); color: var(--text); }
 .tutor-root .tutor-btn-primary {
-  background: var(--accent); color: #0b0c0e; border: none; padding: 8px 16px;
-  border-radius: var(--radius-sm); font-weight: 600; cursor: pointer; font-size: 0.85rem;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  background: var(--accent); color: #0b0c0e; border: none; padding: 7px 14px; min-height: 34px;
+  border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.8rem;
   width: 100%;
 }
+.tutor-root .tutor-btn-primary svg { width: 14px; height: 14px; flex: 0 0 auto; }
 .tutor-root .tutor-btn-primary:hover { opacity: 0.9; }
 .tutor-root .tutor-btn-send {
-  background: var(--accent); color: #0b0c0e; border: none; padding: 8px 18px;
-  border-radius: var(--radius-sm); font-weight: 600; cursor: pointer; white-space: nowrap;
+  background: var(--accent); color: #0b0c0e; border: none; padding: 7px 16px; min-height: 34px;
+  border-radius: 8px; font-weight: 600; cursor: pointer; white-space: nowrap; font-size: 0.8rem;
 }
 
 /* Mode switch */
 .tutor-root .tutor-mode-switch { display: flex; gap: 4px; background: var(--surface2); border-radius: var(--radius-sm); padding: 3px; }
 .tutor-root .tutor-mode-btn {
-  flex: 1; padding: 6px 8px; border: none; background: none; color: var(--text2);
-  border-radius: 4px; cursor: pointer; font-size: 0.78rem; font-weight: 500;
+  flex: 1 1 0; min-width: 0; padding: 6px 4px; border: none; background: none; color: var(--text2);
+  border-radius: 5px; cursor: pointer; font-size: 12px; font-weight: 500;
+  white-space: nowrap; text-align: center;
 }
 .tutor-root .tutor-mode-btn.active { background: var(--accent-dim); color: var(--accent); font-weight: 600; }
 
@@ -150,6 +154,8 @@ body.light .tutor-root,
 /* Guard toggle */
 .tutor-root .tutor-guard { padding: 4px 0; }
 .tutor-root .tutor-toggle-label { display: flex; align-items: center; gap: 8px; font-size: 0.8rem; cursor: pointer; }
+.tutor-root .tutor-toggle-label > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.tutor-root .tutor-toggle-label svg { width: 14px; height: 14px; color: var(--text2); }
 .tutor-root .tutor-toggle { display: none; }
 .tutor-root .tutor-toggle-slider {
   width: 36px; height: 20px; background: var(--border); border-radius: 10px;
@@ -164,7 +170,11 @@ body.light .tutor-root,
 
 /* Context panel */
 .tutor-root .tutor-context-panel { font-size: 0.8rem; }
-.tutor-root .tutor-context-panel summary { cursor: pointer; color: var(--text2); font-size: 0.78rem; }
+.tutor-root .tutor-context-panel summary { cursor: pointer; color: var(--text2); font-size: 0.78rem; display: flex; align-items: center; gap: 6px; list-style: none; }
+.tutor-root .tutor-context-panel summary::-webkit-details-marker { display: none; }
+.tutor-root .tutor-context-panel summary svg { width: 13px; height: 13px; flex: 0 0 auto; }
+.tutor-root .tutor-draft-caption { display: inline-flex; align-items: center; gap: 5px; }
+.tutor-root .tutor-draft-caption svg { width: 12px; height: 12px; }
 .tutor-root .tutor-context-preview { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .tutor-root .tutor-para { font-size: 0.75rem; line-height: 1.5; color: var(--text2); padding: 6px; background: var(--surface2); border-radius: var(--radius-sm); }
 .tutor-root .tutor-para-tag { color: var(--accent); font-weight: 700; margin-right: 4px; }
@@ -236,10 +246,12 @@ body.light .tutor-root .tutor-move-summarize { background: #e2e3e5; color: #383d
   border-top: 1px solid var(--border); background: var(--surface);
 }
 .tutor-root .tutor-action-btn {
-  padding: 5px 12px; border: 1px solid var(--border); background: var(--surface2);
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 5px 12px; border: 1px solid var(--border); background: transparent;
   color: var(--text2); border-radius: 20px; cursor: pointer; font-size: 0.75rem;
   transition: border-color 0.15s, color 0.15s;
 }
+.tutor-root .tutor-action-btn svg { width: 13px; height: 13px; flex: 0 0 auto; }
 .tutor-root .tutor-action-btn:hover { border-color: var(--accent); color: var(--accent); }
 
 /* Capsules */
@@ -263,7 +275,8 @@ body.light .tutor-root .tutor-move-summarize { background: #e2e3e5; color: #383d
   flex: 1; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 12px; padding: 40px; text-align: center;
 }
-.tutor-root .tutor-welcome-icon { font-size: 3rem; }
+.tutor-root .tutor-welcome-icon { color: var(--accent); }
+.tutor-root .tutor-welcome-icon svg { width: 46px; height: 46px; }
 .tutor-root .tutor-welcome h2 { font-size: 1.3rem; }
 .tutor-root .tutor-welcome p { color: var(--text2); font-size: 0.85rem; max-width: 400px; }
 .tutor-root .tutor-welcome-features { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 12px; }
@@ -274,7 +287,8 @@ body.light .tutor-root .tutor-move-summarize { background: #e2e3e5; color: #383d
   text-align: center; padding: 24px; background: var(--accent-dim);
   border: 1px solid rgba(200,245,122,0.2); border-radius: var(--radius);
 }
-.tutor-root .tutor-done-icon { font-size: 2rem; margin-bottom: 8px; }
+.tutor-root .tutor-done-icon { color: var(--accent); margin-bottom: 8px; }
+.tutor-root .tutor-done-icon svg { width: 32px; height: 32px; }
 .tutor-root .tutor-done-card h3 { color: var(--accent); margin-bottom: 12px; text-transform: none; letter-spacing: 0; font-size: 1rem; }
 .tutor-root .tutor-review-preview { text-align: left; font-size: 0.82rem; line-height: 1.6; }
 
@@ -305,13 +319,15 @@ body.light .tutor-root .tutor-move-summarize { background: #e2e3e5; color: #383d
 .tutor-root .tutor-pdf-import { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px dashed var(--border); border-radius: var(--radius-sm); background: var(--surface2); }
 .tutor-root .tutor-pdf-row { display: flex; align-items: center; gap: 6px; }
 .tutor-root .tutor-pdf-btn {
-  flex: 1; text-align: center; cursor: pointer;
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  text-align: center; cursor: pointer;
   padding: 6px 10px; border-radius: var(--radius-sm);
-  border: 1px solid var(--accent-line, var(--border)); background: var(--accent-dim);
-  color: var(--accent); font-size: 0.75rem; font-weight: 600;
-  transition: filter .15s ease;
+  border: 1px solid var(--border); background: transparent;
+  color: var(--text2); font-size: 0.75rem; font-weight: 600;
+  transition: border-color .15s ease, color .15s ease;
 }
-.tutor-root .tutor-pdf-btn:hover { filter: brightness(1.15); }
+.tutor-root .tutor-pdf-btn svg { width: 13px; height: 13px; flex: 0 0 auto; }
+.tutor-root .tutor-pdf-btn:hover { border-color: var(--accent); color: var(--accent); }
 .tutor-root .tutor-pdf-btn.busy { opacity: .6; pointer-events: none; }
 .tutor-root .tutor-pdf-clear { cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--text2); border-radius: var(--radius-sm); width: 24px; height: 24px; font-size: 0.8rem; }
 .tutor-root .tutor-pdf-status { font-size: 0.7rem; color: var(--text2); line-height: 1.5; overflow-wrap: anywhere; }
@@ -348,7 +364,6 @@ body.light .tutor-root .tutor-msg-tutor.tutor-msg-confirm .tutor-msg-body { back
 }
 .tutor-root .tutor-feynman-intro strong { color: var(--accent); }
 .tutor-root .tutor-feynman-badge { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); }
-.tutor-root .tutor-mode-btn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* 费曼清晰度 4 维评分卡 */
 .tutor-root .tutor-scorecard {
@@ -356,7 +371,8 @@ body.light .tutor-root .tutor-msg-tutor.tutor-msg-confirm .tutor-msg-body { back
   background: var(--surface2); border: 1px solid var(--border);
   border-radius: var(--radius); display: flex; flex-direction: column; gap: 8px;
 }
-.tutor-root .tutor-scorecard h4 { font-size: 0.85rem; color: var(--accent); }
+.tutor-root .tutor-scorecard h4 { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--accent); }
+.tutor-root .tutor-scorecard h4 svg { width: 15px; height: 15px; flex: 0 0 auto; }
 .tutor-root .tutor-score-dim {
   padding: 8px 10px; background: var(--surface);
   border: 1px solid var(--border); border-radius: var(--radius-sm);

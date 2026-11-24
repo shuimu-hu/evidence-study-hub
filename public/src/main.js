@@ -50,6 +50,10 @@ export function showView(name) {
   document.querySelectorAll('.nav-item[data-view]').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.view === name);
   });
+  document.querySelectorAll('.mtab-btn[data-view]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.view === name);
+    btn.setAttribute('aria-current', btn.dataset.view === name ? 'page' : 'false');
+  });
   byId('viewTitle').textContent = VIEW_TITLES[name];
   rememberView(name);
   const next = views[name];
@@ -58,6 +62,9 @@ export function showView(name) {
 }
 
 document.querySelectorAll('.nav-item[data-view]').forEach(btn => {
+  btn.addEventListener('click', () => showView(btn.dataset.view));
+});
+document.querySelectorAll('.mtab-btn[data-view]').forEach(btn => {
   btn.addEventListener('click', () => showView(btn.dataset.view));
 });
 
