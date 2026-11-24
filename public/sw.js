@@ -29,6 +29,7 @@ const SHELL_ASSETS = [
   '/src/ics.js',
   '/src/main.js',
   '/src/store.js',
+  '/src/tutorial.js',
   '/src/webdav.js',
   '/src/views/course-space.js',
   '/src/views/home.js',

@@ -26,6 +26,19 @@ function compactReport(r) {
   return rest;
 }
 
+/* Token 估算兜底：中文约 1.5 字符/token，其余约 4 字符/token */
+function estTokens(text) {
+  const s = String(text || '');
+  if (!s) return 0;
+  const cjk = (s.match(/[\u4e00-\u9fff\u3400-\u4dbf]/g) || []).length;
+  return Math.max(1, Math.round(cjk / 1.5 + (s.length - cjk) / 4));
+}
+
+function realUsage(u) {
+  if (!u || !Number.isFinite(u.total_tokens)) return null;
+  return { prompt: u.prompt_tokens || 0, completion: u.completion_tokens || 0, total: u.total_tokens, estimated: false };
+}
+
 export function sseInit(res) {
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -55,6 +68,7 @@ async function llmChatLoop({ messages, llm, enableTools, onEvent, tavilyKey }) {
     else body.reasoning_effort = thinkLevel;
   };
   const toolResults = [];
+  let usage = null;   // 上游各轮 usage 累计（非流式响应自带 usage；缺失时按字符估算）
   for (let iter = 0; iter < 4; iter++) {
     emit({ type: 'llm', phase: 'thinking', iteration: iter + 1, effort: thinkLevel });
     let res;
@@ -78,6 +92,13 @@ async function llmChatLoop({ messages, llm, enableTools, onEvent, tavilyKey }) {
       throw new Error(`LLM 接口 HTTP ${res.status}：${detail}`);
     }
     const data = await res.json();
+    const u = realUsage(data.usage);
+    if (u) {
+      usage = usage || { prompt: 0, completion: 0, total: 0, estimated: false };
+      usage.prompt += u.prompt;
+      usage.completion += u.completion;
+      usage.total += u.total;
+    }
     const msg = data.choices?.[0]?.message;
     if (!msg) throw new Error('LLM 返回为空');
     // 推理模型的 reasoning_content/content 可能为 null，部分网关拒收 null，回传前按白名单清洗
@@ -98,9 +119,13 @@ async function llmChatLoop({ messages, llm, enableTools, onEvent, tavilyKey }) {
       }
       continue;
     }
-    return { answer: msg.content || '', toolResults, iterations: iter + 1 };
+    if (usage) return { answer: msg.content || '', toolResults, iterations: iter + 1, usage };
+    const prompt = estTokens(history.slice(0, -1).map(m => m.content).join('\n'));
+    const completion = estTokens(msg.content || '');
+    return { answer: msg.content || '', toolResults, iterations: iter + 1, usage: { prompt, completion, total: prompt + completion, estimated: true } };
   }
-  return { answer: '（工具调用轮数达到上限，请简化问题重试）', toolResults, iterations: 4 };
+  const prompt = estTokens(history.map(m => m.content).join('\n'));
+  return { answer: '（工具调用轮数达到上限，请简化问题重试）', toolResults, iterations: 4, usage: { prompt, completion: 0, total: prompt, estimated: true } };
 }
 
 function validChatBody(body) {

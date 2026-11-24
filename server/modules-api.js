@@ -460,6 +460,23 @@ function buildFeynmanPrompt(body, stream = false) {
 const META_SEP = '<<<META>>>';
 const MOVE_KEYS = ['diagnose', 'probe', 'hint', 'rectify', 'confirm', 'summarize'];
 
+/* Token 用量：优先上游 usage；缺失时按字符估算（中文 ~1.5 字符/token，其余 ~4 字符/token） */
+function estTokens(text) {
+  const s = String(text || '');
+  if (!s) return 0;
+  const cjk = (s.match(/[\u4e00-\u9fff\u3400-\u4dbf]/g) || []).length;
+  return Math.max(1, Math.round(cjk / 1.5 + (s.length - cjk) / 4));
+}
+
+function turnUsage(u, messages, outText) {
+  if (u && Number.isFinite(u.total_tokens)) {
+    return { prompt: u.prompt_tokens || 0, completion: u.completion_tokens || 0, total: u.total_tokens, estimated: false };
+  }
+  const prompt = estTokens((messages || []).map(m => typeof m.content === 'string' ? m.content : '').join('\n'));
+  const completion = estTokens(outText);
+  return { prompt, completion, total: prompt + completion, estimated: true };
+}
+
 function sanitizeFeynmanScore(sc) {
   if (!sc || !Array.isArray(sc.dimensions) || !sc.dimensions.length) return null;
   const dims = sc.dimensions.slice(0, 6).map((d, i) => ({
@@ -541,7 +558,9 @@ async function tutorTurn(body) {
 
   const data = await res.json();
   const raw = data.choices?.[0]?.message?.content || '';
-  return parseTurnContent(raw);
+  const turn = parseTurnContent(raw);
+  turn.usage = turnUsage(data.usage, apiMessages, raw);
+  return turn;
 }
 
 /* ---- SSE 流式导师回合：向上游 stream:true，逐块转发 delta，结束推送 done 元数据 ---- */
@@ -572,20 +591,29 @@ async function tutorTurnStream(req, res) {
   };
 
   try {
-    const upstream = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${llmConfig.apiKey}`, Accept: 'text/event-stream' },
-      signal: ctrl.signal,
-      body: JSON.stringify({
+    let upstream;
+    let withUsage = true;   // 上游不支持 stream_options 时剔除该字段透明重试
+    for (;;) {
+      const reqBody = {
         model: llmConfig.model || 'gpt-4o-mini',
         messages: apiMessages,
         temperature: 0.7,
         max_tokens: 1500,
         stream: true,
-      }),
-    });
-    if (!upstream.ok) {
+      };
+      if (withUsage) reqBody.stream_options = { include_usage: true };
+      upstream = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${llmConfig.apiKey}`, Accept: 'text/event-stream' },
+        signal: ctrl.signal,
+        body: JSON.stringify(reqBody),
+      });
+      if (upstream.ok) break;
       const errText = await upstream.text().catch(() => '');
+      if (withUsage && upstream.status === 400 && /stream_options/i.test(errText)) {
+        withUsage = false;
+        continue;
+      }
       let msg = `上游模型服务返回 HTTP ${upstream.status}`;
       try { msg = JSON.parse(errText)?.error?.message || msg; } catch { /* 保留默认 */ }
       return res.status(502).json({ error: msg });
@@ -605,12 +633,13 @@ async function tutorTurnStream(req, res) {
       const data = await upstream.json().catch(() => ({}));
       const raw = data?.choices?.[0]?.message?.content || '';
       const parsed = parseTurnContent(raw);
+      parsed.usage = turnUsage(data?.usage, apiMessages, raw);
       if (parsed.reply) send('delta', { text: parsed.reply });
       send('done', parsed);
       return res.end();
     }
 
-    let full = '', sentLen = 0, buf = '';
+    let full = '', sentLen = 0, buf = '', upUsage = null;
     const reader = upstream.body.getReader();
     const dec = new TextDecoder();
     for (;;) {
@@ -626,6 +655,7 @@ async function tutorTurnStream(req, res) {
         if (!payload || payload === '[DONE]') continue;
         let obj;
         try { obj = JSON.parse(payload); } catch { continue; }
+        if (obj?.usage && Number.isFinite(obj.usage.total_tokens)) upUsage = obj.usage;
         const delta = obj?.choices?.[0]?.delta?.content;
         if (typeof delta === 'string' && delta) full += delta;
 
@@ -649,6 +679,7 @@ async function tutorTurnStream(req, res) {
     }
     const parsed = parseTurnContent(full);
     if (!parsed.reply) parsed.reply = full.trim();
+    parsed.usage = turnUsage(upUsage, apiMessages, full);
     send('done', parsed);
     res.end();
   } catch (e) {

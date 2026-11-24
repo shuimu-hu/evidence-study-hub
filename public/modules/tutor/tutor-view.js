@@ -39,7 +39,35 @@ export function mountTutorModule(rootEl, hooks = {}) {
   let llmBusy = false;
   let streamText = '';
   let streamCtrl = null;
+  let streamSess = null;
   let pdfState = null; // { name, pages: [{page, text}], from, to, loading, message, controller }
+
+  /* 停止生成 / 中途插话打断：半截回复留档并标注原因 */
+  function stopStream(reason) {
+    if (!streamCtrl) return;
+    const ctrl = streamCtrl;
+    const sess = streamSess;
+    const text = streamText;
+    streamCtrl = null;
+    streamSess = null;
+    llmBusy = false;
+    streamText = '';
+    ctrl.abort();
+    if (sess && text.trim()) {
+      store.addMessage(sess.id, { role: 'tutor', text, move: 'probe', badge: reason, interrupted: true });
+    }
+    render();
+  }
+
+  function tokenBadgeHtml(u) {
+    if (!u || !Number.isFinite(Number(u.total))) return '';
+    const p = Number(u.prompt) || 0, c = Number(u.completion) || 0, t = Number(u.total) || 0;
+    return `<div class="tutor-token-badge">${u.estimated ? '≈ ' : ''}Tokens: ${p} 入 · ${c} 出 · 共 ${t}</div>`;
+  }
+
+  function sessionTokens(sess) {
+    return (sess?.messages || []).reduce((s, m) => s + (Number.isFinite(Number(m.usage?.total)) ? Number(m.usage.total) : 0), 0);
+  }
 
   function render() {
     const st = store.getState();
@@ -59,12 +87,13 @@ export function mountTutorModule(rootEl, hooks = {}) {
             <button class="tutor-btn-icon" data-action="toggle-left" title="收起面板">◀</button>
           </div>
           ${buildModeSwitch(st)}
-          ${st.mode === 'demo' ? buildScriptPicker(st, DEMO_SCRIPTS) : st.mode === 'feynman' ? buildFeynmanLeft(st) : buildFreeTopicForm(st)}
+          ${st.mode === 'feynman' ? buildFeynmanLeft(st) : st.mode === 'demo' ? buildDemoCollapse(st, true) : buildFreeTopicForm(st)}
           ${buildSessionList(st)}
           ${sess ? buildGoalsPanel(sess) : ''}
           ${buildStyleSelector(st)}
           ${buildGuardToggle(st)}
           ${sess ? buildContextPanel(sess) : ''}
+          ${st.mode !== 'demo' ? buildDemoCollapse(st, false) : ''}
           <div class="tutor-credits">
             <small>教学策略参考 <a href="https://github.com/Li-Evan/BloomTutor" target="_blank" rel="noopener">BloomTutor</a> (MIT) ·
             <a href="https://github.com/jsalsman/EduChat" target="_blank" rel="noopener">EduChat</a> (MIT) ·
@@ -79,10 +108,17 @@ export function mountTutorModule(rootEl, hooks = {}) {
 
   function buildModeSwitch(st) {
     return `<div class="tutor-mode-switch">
-      <button class="tutor-mode-btn ${st.mode === 'demo' ? 'active' : ''}" data-mode="demo">免 Key 互动</button>
-      <button class="tutor-mode-btn ${st.mode === 'free' ? 'active' : ''}" data-mode="free">自由课题</button>
+      <button class="tutor-mode-btn ${st.mode === 'free' ? 'active' : ''}" data-mode="free">自由研学</button>
       <button class="tutor-mode-btn ${st.mode === 'feynman' ? 'active' : ''}" data-mode="feynman">费曼演练</button>
+      <button class="tutor-mode-btn tutor-mode-demo ${st.mode === 'demo' ? 'active' : ''}" data-mode="demo">演示案例</button>
     </div>`;
+  }
+
+  function buildDemoCollapse(st, open) {
+    return `<details class="tutor-demo-collapse" ${open ? 'open' : ''}>
+      <summary>${TI.bulb}<span>快速上手案例（免 Key 演示）</span></summary>
+      ${buildScriptPicker(st, DEMO_SCRIPTS)}
+    </details>`;
   }
 
   function buildScriptPicker(st, scripts) {
@@ -116,12 +152,12 @@ export function mountTutorModule(rootEl, hooks = {}) {
 
   function buildFreeTopicForm(st) {
     return `<div class="tutor-free-form">
-      <h3>自由课题</h3>
+      <h3>自由研学（课题 / 课件 / 错题）</h3>
       <input class="tutor-input" data-field="topic" placeholder="输入学习主题，如：傅里叶变换的直觉" />
       <textarea class="tutor-textarea" data-field="material" placeholder="粘贴你的材料/题目（可选）" rows="3"></textarea>
       ${buildPdfImport()}
       <button class="tutor-btn-primary" data-action="start-free">开始引导学习</button>
-      ${!hooks.getLlmConfig?.() ? '<p class="tutor-hint-text">未检测到模型配置，将使用免 Key 互动剧本体验</p>' : ''}
+      ${!hooks.getLlmConfig?.() ? '<p class="tutor-hint-text">未检测到模型配置：可先展开下方「快速上手案例」免 Key 体验，或在右上角「模型与工具设置」中配置真实模型。</p>' : ''}
     </div>`;
   }
 
@@ -204,10 +240,11 @@ export function mountTutorModule(rootEl, hooks = {}) {
       <h3>学习会话</h3>
       ${list.map(s => `
         <div class="tutor-session-item ${s.id === st.activeSessionId ? 'active' : ''}" data-session="${s.id}">
-          <span class="tutor-session-title">${s.title}</span>
+          <span class="tutor-session-title">${escHtml(s.title)}</span>
           <span class="tutor-session-progress">${Math.round(s.progress * 100)}%</span>
           <button class="tutor-btn-icon tutor-session-del" data-del-session="${s.id}" title="删除">×</button>
         </div>`).join('')}
+      ${list.some(s => s.idle) ? '<button class="tutor-clean-zero" data-action="clear-zero">清理未开始（0%）会话</button>' : ''}
     </div>`;
   }
 
@@ -262,8 +299,8 @@ export function mountTutorModule(rootEl, hooks = {}) {
     return `<div class="tutor-welcome">
       <div class="tutor-welcome-icon">${TI.cap}</div>
       <h2>循证辅助学习 · AI 导师</h2>
-      <p>选择左侧剧本开始免 Key 互动体验，或切换到「自由课题」使用真实模型。</p>
-      <p class="tutor-hint-text">支持跨模块唤起：刷题模块传入错题 → 自动开启针对性引导会话</p>
+      <p>默认「自由研学」：输入课题、粘贴材料或导入 PDF 课件，真实模型苏格拉底式引导；「费曼演练」角色互换，你当老师讲懂 AI 学生。</p>
+      <p class="tutor-hint-text">想先免 Key 试试手感？展开左侧「快速上手案例（免 Key 演示）」。支持跨模块唤起：刷题错题 / 核查争点自动开启针对性引导。</p>
       <div class="tutor-welcome-features">
         <span>苏格拉底式追问</span>
         <span>阶梯提示</span>
@@ -279,6 +316,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
     const stage = script?.stages[sess.currentStageIndex] || null;
     const isDone = script && sess.currentStageIndex >= script.stages.length;
     const draftImg = safeDraftImage(sess.draftImage);
+    const tokens = sessionTokens(sess);
     return `
       <div class="tutor-chat-header">
         <button class="tutor-btn-icon tutor-back-btn" data-action="toggle-left" title="展开面板">☰</button>
@@ -286,6 +324,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
           <strong>${escHtml(sess.title)}</strong>
           ${sess.courseName ? `<small>${escHtml(sess.courseName)}</small>` : ''}
         </div>
+        ${tokens ? `<span class="tutor-token-total">本会话 ${tokens.toLocaleString('zh-CN')} tokens</span>` : ''}
         ${sess.feynman ? '<span class="tutor-source-badge tutor-feynman-badge">费曼演练</span>' : ''}
         ${sess.sourceModule ? `<span class="tutor-source-badge">来自: ${escHtml(sess.sourceModule)}</span>` : ''}
       </div>
@@ -308,11 +347,12 @@ export function mountTutorModule(rootEl, hooks = {}) {
     const isTutor = m.role === 'tutor';
     const badge = m.badge || MOVE_LABELS[m.move] || '';
     const moveKey = MOVE_LABELS[m.move] ? m.move : 'probe';
-    return `<div class="tutor-msg ${isTutor ? `tutor-msg-tutor tutor-msg-${moveKey}` : 'tutor-msg-user'}">
+    return `<div class="tutor-msg ${isTutor ? `tutor-msg-tutor tutor-msg-${moveKey}` : 'tutor-msg-user'}${m.interrupted ? ' tutor-msg-interrupted' : ''}">
       ${isTutor && badge ? `<div class="tutor-move-badge tutor-move-${moveKey}">${escHtml(badge)}</div>` : ''}
       <div class="tutor-msg-body">${isTutor ? renderRichText(m.text) : escHtml(m.text)}</div>
       ${m.scorecard ? renderScorecard(m.scorecard, 'save-feynman-card') : ''}
       ${m.citationRefs?.length ? `<div class="tutor-citations">${m.citationRefs.map(r => `<span class="tutor-cite-tag">[${escHtml(r)}]</span>`).join('')}</div>` : ''}
+      ${isTutor ? tokenBadgeHtml(m.usage) : ''}
     </div>`;
   }
 
@@ -383,8 +423,9 @@ export function mountTutorModule(rootEl, hooks = {}) {
         ${capsules.map((qr, i) => `<button class="tutor-capsule ${qr.correct ? 'correct' : 'wrong'}" data-capsule="${i}">${escHtml(qr.text)}</button>`).join('')}
       </div>` : ''}
       <div class="tutor-input-row">
-        <input class="tutor-input tutor-chat-input" data-field="user-input" placeholder="输入你的思考..." />
-        <button class="tutor-btn-send" data-action="send">发送</button>
+        <input class="tutor-input tutor-chat-input" data-field="user-input" placeholder="${llmBusy ? 'AI 回复中，可直接输入插话打断…' : '输入你的思考...'}" />
+        <button class="tutor-btn-send" data-action="send">${llmBusy ? '插话发送' : '发送'}</button>
+        ${llmBusy ? '<button class="tutor-btn-stop" data-action="stop-stream" title="停止生成，保留已输出内容">■ 停止</button>' : ''}
       </div>
     </div>`;
   }
@@ -476,6 +517,10 @@ export function mountTutorModule(rootEl, hooks = {}) {
       sendBtn.onclick = () => { if (inputEl.value.trim()) { handleFreeInput(sess, inputEl.value.trim()); inputEl.value = ''; } };
       inputEl.onkeydown = (e) => { if (e.key === 'Enter' && inputEl.value.trim()) { handleFreeInput(sess, inputEl.value.trim()); inputEl.value = ''; } };
     }
+    const stopBtn = rootEl.querySelector('[data-action="stop-stream"]');
+    if (stopBtn) stopBtn.onclick = () => stopStream('已手动停止');
+    const cleanBtn = rootEl.querySelector('[data-action="clear-zero"]');
+    if (cleanBtn) cleanBtn.onclick = () => { store.clearZeroSessions(); render(); };
   }
 
   function startScript(scriptId) {
@@ -489,9 +534,11 @@ export function mountTutorModule(rootEl, hooks = {}) {
       courseName: script.courseName,
       context: script.context || '',
     });
-    store.setGoals(sess.id, script.goals);
-    const firstStage = script.stages[0];
-    store.addMessage(sess.id, { role: 'tutor', text: firstStage.tutorText, move: firstStage.move, badge: firstStage.badge });
+    if (!sess.messages.length) {   // 复用已有会话时不重复塞开场白
+      store.setGoals(sess.id, script.goals);
+      const firstStage = script.stages[0];
+      store.addMessage(sess.id, { role: 'tutor', text: firstStage.tutorText, move: firstStage.move, badge: firstStage.badge });
+    }
     render();
   }
 
@@ -560,6 +607,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
   }
 
   function handleFreeInput(sess, text) {
+    if (streamCtrl) stopStream('已打断');   // 先留档半截回复，再记录新插话，保证时间顺序
     store.addMessage(sess.id, { role: 'user', text });
     const script = sess.scriptId ? getScriptById(sess.scriptId) : null;
     if (script) {
@@ -603,9 +651,10 @@ export function mountTutorModule(rootEl, hooks = {}) {
   async function callLlmTurn(sess, userText) {
     const llmConfig = hooks.getLlmConfig?.();
     if (!llmConfig) return;
-    streamCtrl?.abort();
+    if (streamCtrl) stopStream('已打断');   // 中途插话：半截回复留档后立即发起新一轮
     const ctrl = new AbortController();
     streamCtrl = ctrl;
+    streamSess = sess;
     llmBusy = true;
     streamText = '';
     render();
@@ -653,17 +702,19 @@ export function mountTutorModule(rootEl, hooks = {}) {
         badge: sess.feynman ? 'AI 学生' : (MOVE_LABELS[data.pedagogicalMove] || ''),
         citationRefs: Array.isArray(data.citationRefs) ? data.citationRefs : [],
         scorecard: feynmanScore,
+        usage: data.usage || null,
       });
       if (Array.isArray(data.completedGoalIds) && data.completedGoalIds.length) store.completeGoals(sess.id, data.completedGoalIds);
       if (feynmanScore) store.updateSession(sess.id, { feynmanScore });
       if (Array.isArray(data.suggestedReplies) && data.suggestedReplies.length) sess._suggestedReplies = data.suggestedReplies;
     } catch (e) {
-      if (ctrl.signal.aborted && streamCtrl !== ctrl) return;
+      if (ctrl.signal.aborted) return;   // 手动停止 / 插话打断：半截内容已由 stopStream 留档
       const reason = e?.message && e.message !== 'Failed to fetch' ? `（${String(e.message).slice(0, 160)}）` : '';
       store.addMessage(sess.id, { role: 'tutor', text: `⚠️ 模型请求失败${reason}，请检查配置或切换到免 Key 体验模式。`, move: 'hint', badge: '提示' });
     } finally {
       if (streamCtrl === ctrl) {
         streamCtrl = null;
+        streamSess = null;
         llmBusy = false;
         streamText = '';
         render();

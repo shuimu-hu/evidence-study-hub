@@ -78,6 +78,16 @@ function loadData() {
   }
 }
 
+function cleanSizes(s) {
+  const out = {};
+  if (s && typeof s === 'object') {
+    if (Number.isFinite(s.bottom?.h)) out.bottom = { h: s.bottom.h };
+    if (Number.isFinite(s.side?.w)) out.side = { w: s.side.w };
+    if (Number.isFinite(s.float?.w) && Number.isFinite(s.float?.h)) out.float = { w: s.float.w, h: s.float.h };
+  }
+  return out;
+}
+
 export function mountScratchpad(hooks = {}) {
   ensurePadCss();
   const data = loadData();
@@ -88,7 +98,8 @@ export function mountScratchpad(hooks = {}) {
     penOnly: data.prefs.penOnly !== false,
     pattern: PATTERNS.includes(data.prefs.pattern) ? data.prefs.pattern : 'grid',
     layout: LAYOUTS.includes(data.prefs.layout) ? data.prefs.layout : 'side',
-    shape: SHAPES.includes(data.prefs.shape) ? data.prefs.shape : 'free'
+    shape: SHAPES.includes(data.prefs.shape) ? data.prefs.shape : 'free',
+    sizes: cleanSizes(data.prefs.sizes)
   };
 
   /* ---------- 运行状态 ---------- */
@@ -137,7 +148,7 @@ export function mountScratchpad(hooks = {}) {
 
   function persistNow() {
     clearTimeout(R.saveTimer); R.saveTimer = null;
-    data.prefs = { color: prefs.color, size: prefs.size, penOnly: prefs.penOnly, pattern: prefs.pattern, layout: prefs.layout, shape: prefs.shape };
+    data.prefs = { color: prefs.color, size: prefs.size, penOnly: prefs.penOnly, pattern: prefs.pattern, layout: prefs.layout, shape: prefs.shape, sizes: prefs.sizes };
     const entries = Object.entries(data.items).sort((a, b) => (b[1].t || 0) - (a[1].t || 0));
     for (const [uid] of entries.slice(MAX_ITEMS)) delete data.items[uid];
     let json = JSON.stringify(data);
@@ -234,11 +245,13 @@ export function mountScratchpad(hooks = {}) {
     h('div', { class: 'qz-pad-group' }, btnCheck, btnLearn));
 
   const canvas = h('canvas', { class: 'qz-pad-canvas' });
+  // 底纹独立背景层：不挂在 canvas 上，避免 Chromium GPU 合成层导致切换底纹不重绘
+  const bg = h('div', { class: 'qz-pad-bg', 'aria-hidden': 'true' });
   const hint = h('div', { class: 'qz-pad-hint' },
     h('b', { text: '✎' }),
     h('span', { text: '在此手写演算 · 支持压感与多页翻页' }),
     h('small', { text: '草稿按题号自动保存，切题 / 刷新不丢' }));
-  const paper = h('div', { class: 'qz-pad-paper' }, canvas, hint);
+  const paper = h('div', { class: 'qz-pad-paper' }, bg, canvas, hint);
   const aiPanel = h('div', { class: 'qz-pad-ai', hidden: true, 'aria-live': 'polite' });
 
   const btnPrevPg = h('button', { class: 'qz-pad-pg-nav', title: '上一页', onclick: () => gotoPage(R.page - 1) }, '‹');
@@ -253,8 +266,11 @@ export function mountScratchpad(hooks = {}) {
     btnAddPg, btnDelPg, btnClearPg);
 
   const pill = h('button', { class: 'qz-pad-pill', title: '展开草稿纸', onclick: () => setMin(false) }, '✎ 草稿');
+  const resizeN = h('div', { class: 'qz-pad-resize-n', title: '上下拖动调整草稿纸高度', 'aria-hidden': 'true' });
+  const resizeW = h('div', { class: 'qz-pad-resize-w', title: '左右拖动调整草稿纸宽度', 'aria-hidden': 'true' });
+  const resizeSE = h('div', { class: 'qz-pad-resize-se', title: '拖动调整草稿纸宽高', 'aria-hidden': 'true' });
   const root = h('aside', { class: 'qz-pad', 'aria-label': '手写草稿纸' },
-    h('div', { class: 'qz-pad-panel' }, head, tools, paper, aiPanel, pagesBar), pill);
+    h('div', { class: 'qz-pad-panel' }, resizeN, resizeW, resizeSE, head, tools, paper, aiPanel, pagesBar), pill);
   document.body.append(root);
 
   /* ---------- 画布引擎 ---------- */
@@ -274,8 +290,10 @@ export function mountScratchpad(hooks = {}) {
     const dispW = cssW * R.zoom, dispH = cssH * R.zoom;
     canvas.style.width = dispW + 'px';
     canvas.style.height = dispH + 'px';
-    canvas.style.setProperty('--pad-cell', (28 * R.zoom) + 'px');
-    canvas.style.setProperty('--pad-line', (32 * R.zoom) + 'px');
+    bg.style.width = dispW + 'px';
+    bg.style.height = dispH + 'px';
+    bg.style.setProperty('--pad-cell', (28 * R.zoom) + 'px');
+    bg.style.setProperty('--pad-line', (32 * R.zoom) + 'px');
     const w = Math.round(dispW * dpr), hh = Math.round(dispH * dpr);
     if (canvas.width !== w || canvas.height !== hh) {
       canvas.width = w; canvas.height = hh;
@@ -753,7 +771,69 @@ export function mountScratchpad(hooks = {}) {
     } else {
       root.style.left = root.style.top = root.style.right = root.style.bottom = '';
     }
+    applyCustomSize();
     syncBodyClass();
+  }
+
+  /* ---------- 自由拖拽调整大小 ---------- */
+  const narrowScreen = () => window.matchMedia('(max-width: 899px)').matches;
+  const clampH = h => Math.min(Math.max(Math.round(h), 220), Math.round(window.innerHeight * 0.82));
+  const clampW = w => Math.min(Math.max(Math.round(w), 320), Math.round(window.innerWidth * 0.76));
+
+  function applyCustomSize() {
+    root.style.width = root.style.height = '';
+    const s = prefs.sizes;
+    if (prefs.layout === 'bottom' || (prefs.layout === 'side' && narrowScreen())) {
+      if (s.bottom?.h) root.style.height = clampH(s.bottom.h) + 'px';
+    } else if (prefs.layout === 'side') {
+      if (s.side?.w) root.style.width = clampW(s.side.w) + 'px';
+    } else if (prefs.layout === 'float' && s.float) {
+      root.style.width = clampW(s.float.w) + 'px';
+      root.style.height = clampH(s.float.h) + 'px';
+    }
+  }
+
+  let rz = null;
+  function startResize(e, kind) {
+    if (!R.open || R.min || rz) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = root.getBoundingClientRect();
+    rz = { id: e.pointerId, kind, x: e.clientX, y: e.clientY, w: rect.width, h: rect.height, left: rect.left, top: rect.top };
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* 旧浏览器忽略 */ }
+    document.body.classList.add('qz-pad-resizing');
+  }
+  function moveResize(e) {
+    if (!rz || rz.id !== e.pointerId) return;
+    e.preventDefault();
+    if (rz.kind === 'n') {
+      const h = clampH(rz.h + (rz.y - e.clientY));
+      root.style.height = h + 'px';
+      prefs.sizes.bottom = { h };
+    } else if (rz.kind === 'w') {
+      const w = clampW(rz.w + (rz.x - e.clientX));
+      root.style.width = w + 'px';
+      prefs.sizes.side = { w };
+    } else {
+      const w = Math.min(Math.max(Math.round(rz.w + (e.clientX - rz.x)), 320), Math.max(320, window.innerWidth - rz.left - 8));
+      const h = Math.min(Math.max(Math.round(rz.h + (e.clientY - rz.y)), 220), Math.max(220, window.innerHeight - rz.top - 8));
+      root.style.width = w + 'px';
+      root.style.height = h + 'px';
+      prefs.sizes.float = { w, h };
+    }
+    resize();   // 矢量逻辑坐标无损重绘，笔迹不拉伸不丢笔画
+  }
+  function endResize(e) {
+    if (!rz || rz.id !== e.pointerId) return;
+    rz = null;
+    document.body.classList.remove('qz-pad-resizing');
+    persistNow();
+  }
+  for (const [handle, kind] of [[resizeN, 'n'], [resizeW, 'w'], [resizeSE, 'se']]) {
+    handle.addEventListener('pointerdown', e => startResize(e, kind));
+    handle.addEventListener('pointermove', moveResize);
+    handle.addEventListener('pointerup', endResize);
+    handle.addEventListener('pointercancel', endResize);
   }
 
   function setOpen(open) {
@@ -820,9 +900,10 @@ export function mountScratchpad(hooks = {}) {
   }
 
   function syncPaper() {
-    canvas.dataset.pattern = prefs.pattern;
+    bg.dataset.pattern = prefs.pattern;
     paper.dataset.pattern = prefs.pattern;   // 坐标轴字母伪元素挂在 paper（canvas 为替换元素）
     selPattern.value = prefs.pattern;
+    render();   // 主动重绘，确保底纹切换立即可见
   }
 
   /* ---------- 题目切换 ---------- */
@@ -851,6 +932,9 @@ export function mountScratchpad(hooks = {}) {
   const ro = new ResizeObserver(() => { if (R.open && !R.min) resize(); });
   ro.observe(paper);
 
+  const onWinResize = () => { applyCustomSize(); if (R.open && !R.min) resize(); };
+  window.addEventListener('resize', onWinResize);
+
   const flush = () => { if (R.saveTimer) persistNow(); };
   window.addEventListener('pagehide', flush);
   document.addEventListener('visibilitychange', flush);
@@ -869,8 +953,10 @@ export function mountScratchpad(hooks = {}) {
     destroy() {
       flush();
       themeObs.disconnect(); ro.disconnect();
+      window.removeEventListener('resize', onWinResize);
       window.removeEventListener('pagehide', flush);
       document.removeEventListener('visibilitychange', flush);
+      document.body.classList.remove('qz-pad-resizing');
       for (const l of LAYOUTS) document.body.classList.remove('qz-pad-l-' + l);
       document.body.classList.remove('qz-pad-open');
       root.remove();

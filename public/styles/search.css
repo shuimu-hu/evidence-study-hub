@@ -113,6 +113,33 @@
 .composer-footnote { margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--text-faint); font-size: 9px; letter-spacing: .02em; }
 .privacy-dot { width: 4px; height: 4px; box-shadow: none; opacity: .75; }
 
+/* 停止生成按钮（流式生成期间显示在发送按钮旁） */
+.stop-chat-btn {
+  flex: 0 0 auto; margin-left: 6px; padding: 0 14px; height: 38px;
+  border: 1px solid rgba(255, 123, 114, .45); border-radius: 999px;
+  background: rgba(255, 123, 114, .12); color: var(--danger);
+  font-size: 12px; font-weight: 650; cursor: pointer; white-space: nowrap;
+  animation: stop-in .18s ease both;
+  transition: background-color .18s ease, border-color .18s ease;
+}
+.stop-chat-btn:hover { background: rgba(255, 123, 114, .22); border-color: var(--danger); }
+@keyframes stop-in { from { opacity: 0; transform: scale(.85); } }
+
+/* 会话累计 Token 状态栏 + 单条回复 Token 徽章 + 停止/打断标注 */
+.chat-token-stat {
+  position: sticky; top: 0; z-index: 5;
+  width: min(100%, 820px); margin: 0 auto; padding: 7px 28px 5px;
+  color: var(--text-faint); font-size: 10.5px; font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, var(--bg) 72%, transparent);
+}
+.token-badge {
+  margin-top: 7px; padding: 3px 10px; align-self: flex-start;
+  border: 1px solid var(--border); border-radius: 999px;
+  background: var(--surface-soft); color: var(--text-faint);
+  font-size: 10.5px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.stream-stopped-note { margin-top: 7px; color: var(--warn); font-size: 12px; }
+
 /* 模型选择弹层 */
 .model-btn { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; max-width: 190px; height: 36px; padding: 0 10px; margin-left: 4px; border: 0; border-radius: 999px; background: transparent; color: var(--text-muted); font-size: 12px; cursor: pointer; }
 .model-btn:hover { background: var(--hover); color: var(--text); }

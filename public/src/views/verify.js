@@ -76,7 +76,7 @@ export function initVerify(hub) {
     recall: null,
     fileType: 'paste',
   };
-  let mode = 'demo';
+  let mode = 'live';   // 默认切向真实实用：我的材料 + 真实模型核查；示例演练一键可切
   let claimMode = 'single';
   let config;
   let pending;
@@ -154,6 +154,7 @@ export function initVerify(hub) {
     syncInputs();
     render();
     if (mode === 'live') void refreshConfig();
+    if (mode === 'demo' && !demo.round) void analyze('initial');
   }
 
   function syncInputs() {

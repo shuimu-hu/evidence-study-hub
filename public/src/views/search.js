@@ -200,8 +200,32 @@ export function initSearch(hub) {
   let mode = 'direct';
   let busy = false;
   let composerTransition = null;
+  let activeStream = null;   // { ctrl, chat, bubble, wl, steps, stopReason }
   const current = () => chats.find(c => c.id === currentId);
   const save = () => store.saveChats();
+
+  // ---- 停止生成 / 中途插话打断 ----
+  function syncStopBtn() {
+    byId('stopChatBtn').hidden = !busy;
+  }
+  function stopActiveStream(reason) {
+    if (!activeStream) return;
+    activeStream.stopReason = reason;
+    activeStream.ctrl.abort();
+  }
+  byId('stopChatBtn').addEventListener('click', () => stopActiveStream('stop'));
+
+  function tokenBadgeText(u) {
+    if (!u || !Number.isFinite(u.total)) return '';
+    return `${u.estimated ? '≈ ' : ''}Tokens: ${u.prompt} 入 · ${u.completion} 出 · 共 ${u.total}`;
+  }
+  function updateTokenStat() {
+    const stat = byId('chatTokenStat');
+    const chat = current();
+    const total = (chat?.messages || []).reduce((s, m) => s + (Number.isFinite(m.usage?.total) ? m.usage.total : 0), 0);
+    stat.hidden = !total || mode === 'batch' || !currentId;
+    stat.textContent = `本会话 ${total.toLocaleString('zh-CN')} tokens`;
+  }
 
   function updateHeader() {
     if (hub.currentView() !== 'search') return;
@@ -277,10 +301,18 @@ export function initSearch(hub) {
         ans.style.whiteSpace = 'pre-wrap';
         bubble.appendChild(ans);
         (m.toolResults || []).forEach(tr => renderEvidence(bubble, tr, lastUserText));
+        const badgeText = tokenBadgeText(m.usage);
+        if (badgeText) bubble.appendChild(el('div', badgeText, 'token-badge'));
+      } else if (m.kind === 'stopped') {
+        const bubble = addBubble(m.role, '');
+        bubble.classList.add('evidence-wrap');
+        if (m.steps?.length) bubble.appendChild(renderWorkLogStatic(m.steps));
+        bubble.appendChild(el('div', m.text || '', 'stream-stopped-note'));
       } else {
         addBubble(m.role, m.text);
       }
     });
+    updateTokenStat();
     chatArea.scrollTop = chatArea.scrollHeight;
   }
 
@@ -297,6 +329,7 @@ export function initSearch(hub) {
   }
 
   function newChat() {
+    stopActiveStream('interrupt');
     stopRecording();
     baseText = '';
     currentId = null;
@@ -311,6 +344,7 @@ export function initSearch(hub) {
   }
 
   function openChat(id) {
+    if (id !== currentId) stopActiveStream('interrupt');
     hub.showView('search');
     currentId = id;
     const chat = current();
@@ -348,6 +382,7 @@ export function initSearch(hub) {
       : isBatch
         ? '批量核查无需 API Key · 拆句后逐条直连一手来源，并发 ≤ 2'
         : '直连模式无需 API Key · Enter 发送，Shift+Enter 换行';
+    updateTokenStat();
     updateHeader();
   }
   byId('modeDirect').addEventListener('click', () => { mode = 'direct'; syncMode(); });
@@ -552,6 +587,7 @@ export function initSearch(hub) {
   function pushAssistant(chat, msg) {
     chat.messages.push(msg);
     save();
+    updateTokenStat();
     chatArea.scrollTop = chatArea.scrollHeight;
   }
 
@@ -565,40 +601,54 @@ export function initSearch(hub) {
 
   async function runDirect(chat, bubble, question) {
     busy = true;
+    const ctrl = new AbortController();
+    const run = { ctrl, chat, bubble, steps: [], stopReason: '' };
+    activeStream = run;
+    syncStopBtn();
     bubble.classList.add('evidence-wrap');
     const wl = makeWorkLog();
     bubble.appendChild(wl.el);
     chatArea.scrollTop = chatArea.scrollHeight;
-    const steps = [];
+    const steps = run.steps;
     let report = null;
     try {
       await streamPost('/api/primary-sources/stream', { question, tavilyKey: store.getTavilyKey() || undefined }, (ev, data) => {
         if (ev === 'step') { steps.push(data); const s = stepText(data); wl.add(s.status, s.text, data); }
         else if (ev === 'report') report = data;
         else if (ev === 'error') throw new Error(data.error);
-      });
+      }, { signal: ctrl.signal });
       if (!report) throw new Error('服务未返回检索报告');
       wl.finish();
       renderEvidence(bubble, report, question);
       pushAssistant(chat, { role: 'assistant', kind: 'evidence', report, steps });
     } catch (e) {
       wl.finish();
-      const hint = failText(e);
-      bubble.appendChild(el('div', hint));
-      pushAssistant(chat, { role: 'assistant', text: hint });
+      if (ctrl.signal.aborted) {
+        const note = run.stopReason === 'interrupt' ? '（已打断：为你优先处理新的插话）' : '（已手动停止，工作记录保留在上方）';
+        bubble.appendChild(el('div', note, 'stream-stopped-note'));
+        pushAssistant(chat, { role: 'assistant', kind: 'stopped', text: note, steps });
+      } else {
+        const hint = failText(e);
+        bubble.appendChild(el('div', hint));
+        pushAssistant(chat, { role: 'assistant', text: hint });
+      }
     } finally {
-      busy = false;
+      if (activeStream === run) { activeStream = null; busy = false; syncStopBtn(); }
       chatArea.scrollTop = chatArea.scrollHeight;
     }
   }
 
   async function runLLM(chat, bubble) {
     busy = true;
+    const ctrl = new AbortController();
+    const run = { ctrl, chat, bubble, steps: [], stopReason: '' };
+    activeStream = run;
+    syncStopBtn();
     bubble.classList.add('evidence-wrap');
     const wl = makeWorkLog();
     bubble.appendChild(wl.el);
     chatArea.scrollTop = chatArea.scrollHeight;
-    const steps = [];
+    const steps = run.steps;
     let out = null;
     const lastUser = [...chat.messages].reverse().find(m => m.role === 'user')?.text || '';
     try {
@@ -610,21 +660,34 @@ export function initSearch(hub) {
         if (ev === 'step') { steps.push(data); const s = stepText(data); wl.add(s.status, s.text, data); }
         else if (ev === 'answer') out = data;
         else if (ev === 'error') throw new Error(data.error);
-      });
+      }, { signal: ctrl.signal });
       if (!out) throw new Error('服务未返回回答');
       wl.finish();
       const ans = el('div', out.answer || '（模型未返回内容）');
       ans.style.whiteSpace = 'pre-wrap';
       bubble.appendChild(ans);
       (out.toolResults || []).forEach(tr => renderEvidence(bubble, tr, lastUser));
-      pushAssistant(chat, { role: 'assistant', kind: 'llm', text: out.answer || '', toolResults: out.toolResults || [], steps });
+      const badgeText = tokenBadgeText(out.usage);
+      if (badgeText) bubble.appendChild(el('div', badgeText, 'token-badge'));
+      pushAssistant(chat, { role: 'assistant', kind: 'llm', text: out.answer || '', toolResults: out.toolResults || [], steps, usage: out.usage || null });
     } catch (e) {
       wl.finish();
-      const hint = failText(e);
-      bubble.appendChild(el('div', hint));
-      pushAssistant(chat, { role: 'assistant', text: hint });
+      if (ctrl.signal.aborted) {
+        const note = run.stopReason === 'interrupt' ? '（已打断：为你优先处理新的插话）' : '（已手动停止，工作记录保留在上方）';
+        if (out?.answer) {
+          const ans = el('div', out.answer);
+          ans.style.whiteSpace = 'pre-wrap';
+          bubble.appendChild(ans);
+        }
+        bubble.appendChild(el('div', note, 'stream-stopped-note'));
+        pushAssistant(chat, { role: 'assistant', kind: 'stopped', text: (out?.answer ? out.answer + '\n' : '') + note, steps, usage: out?.usage || null });
+      } else {
+        const hint = failText(e);
+        bubble.appendChild(el('div', hint));
+        pushAssistant(chat, { role: 'assistant', text: hint });
+      }
     } finally {
-      busy = false;
+      if (activeStream === run) { activeStream = null; busy = false; syncStopBtn(); }
       chatArea.scrollTop = chatArea.scrollHeight;
     }
   }
@@ -918,7 +981,8 @@ export function initSearch(hub) {
 
   function send() {
     const text = input.value.trim();
-    if (!text || busy || mode === 'batch') return;
+    if (!text || mode === 'batch') return;
+    if (busy) stopActiveStream('interrupt');   // 中途插话：先中止当前流，半截回复留档后立即发新一轮
     const composerStart = view.classList.contains('welcome-mode') ? composerWrap.getBoundingClientRect() : null;
     stopRecording();
     baseText = '';

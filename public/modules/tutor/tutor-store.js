@@ -7,7 +7,7 @@ const STORAGE_KEY = 'tutor-module-state';
 const DEFAULT_STATE = {
   sessions: [],
   activeSessionId: null,
-  mode: 'demo',
+  mode: 'free',
   teachingStyle: 'socratic',
   guardNoSpoiler: true,
   theme: 'dark',
@@ -71,6 +71,17 @@ export function setGuardNoSpoiler(val) {
 }
 
 export function createSession({ scriptId, title, topic, material, question, hiddenAnswer, courseName, sourceModule, context, feynman, draftImage }) {
+  // 内置演示案例去重：同一 scriptId 且进度未完成的会话直接复用，不再堆满重复 0% 历史
+  if (scriptId) {
+    const existing = state.sessions.find(s => s.scriptId === scriptId
+      && !(s.goals.length && s.completedGoalIds.length >= s.goals.length));
+    if (existing) {
+      state.activeSessionId = existing.id;
+      existing.updatedAt = Date.now();
+      notify();
+      return existing;
+    }
+  }
   const session = {
     id: 'sess_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
     scriptId: scriptId || null,
@@ -187,6 +198,18 @@ export function getSessionList() {
     courseName: s.courseName,
     scriptId: s.scriptId,
     progress: s.goals.length ? s.completedGoalIds.length / s.goals.length : 0,
+    idle: s.goals.length > 0 && !s.completedGoalIds.length && s.messages.length <= 1,
     updatedAt: s.updatedAt,
   }));
+}
+
+/** 一键清理未开始（0% 且仅有开场白）的会话，返回清理数量 */
+export function clearZeroSessions() {
+  const before = state.sessions.length;
+  state.sessions = state.sessions.filter(s => !(s.goals.length && !s.completedGoalIds.length && s.messages.length <= 1));
+  if (!state.sessions.some(s => s.id === state.activeSessionId)) {
+    state.activeSessionId = state.sessions[0]?.id || null;
+  }
+  notify();
+  return before - state.sessions.length;
 }

@@ -83,6 +83,7 @@ body.light .qz-pad {
 
 /* ---------- 面板与三种布局 ---------- */
 .qz-pad-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%; height: 100%;
@@ -119,6 +120,39 @@ body.light .qz-pad {
 .qz-pad[data-layout="float"] .qz-pad-paper { opacity: .94; }
 .qz-pad[data-layout="float"] .qz-pad-head { cursor: grab; touch-action: none; }
 .qz-pad[data-layout="float"] .qz-pad-head:active { cursor: grabbing; }
+
+/* ---------- 自由拖拽调整大小手柄 ---------- */
+.qz-pad-resize-n, .qz-pad-resize-w, .qz-pad-resize-se {
+  display: none;
+  position: absolute; z-index: 6;
+  touch-action: none;
+}
+.qz-pad-resize-n { top: 0; left: 0; right: 0; height: 11px; cursor: ns-resize; }
+.qz-pad-resize-n::after {
+  content: ''; position: absolute; left: 50%; top: 3px;
+  width: 46px; height: 4px; margin-left: -23px; border-radius: 3px;
+  background: var(--pad-border); transition: background .15s ease;
+}
+.qz-pad-resize-n:hover::after, .qz-pad-resize-n:active::after { background: var(--pad-accent); }
+.qz-pad-resize-w { top: 0; left: 0; bottom: 0; width: 11px; cursor: ew-resize; }
+.qz-pad-resize-w::after {
+  content: ''; position: absolute; top: 50%; left: 3px;
+  width: 4px; height: 46px; margin-top: -23px; border-radius: 3px;
+  background: var(--pad-border); transition: background .15s ease;
+}
+.qz-pad-resize-w:hover::after, .qz-pad-resize-w:active::after { background: var(--pad-accent); }
+.qz-pad-resize-se { right: 0; bottom: 0; width: 22px; height: 22px; cursor: nwse-resize; }
+.qz-pad-resize-se::after {
+  content: ''; position: absolute; right: 5px; bottom: 5px; width: 10px; height: 10px;
+  border-right: 2.5px solid var(--pad-border); border-bottom: 2.5px solid var(--pad-border);
+  border-radius: 0 0 3px 0; transition: border-color .15s ease;
+}
+.qz-pad-resize-se:hover::after, .qz-pad-resize-se:active::after { border-color: var(--pad-accent); }
+.qz-pad[data-layout="bottom"] .qz-pad-resize-n { display: block; }
+.qz-pad[data-layout="side"] .qz-pad-resize-w { display: block; }
+.qz-pad[data-layout="float"] .qz-pad-resize-se { display: block; }
+body.qz-pad-resizing { user-select: none; -webkit-user-select: none; }
+body.qz-pad-resizing .qz-pad-canvas { pointer-events: none; }
 
 /* 最小化悬浮笔 */
 .qz-pad-pill {
@@ -255,23 +289,25 @@ body.light .qz-pad {
   overflow: auto;                        /* 缩放 >100% 时平移视口 */
   box-shadow: inset 0 1px 6px rgba(0, 0, 0, .12);
 }
-/* 底纹画在画布上：随显示缩放与滚动同步 */
-.qz-pad-canvas[data-pattern="grid"] {
+/* 底纹画在独立背景层上（canvas 之下）：canvas 密集绘制会被 Chromium 提升为 GPU 合成层，
+   把 background-image 挂在 canvas 自身会导致切换底纹不重绘；背景层与画布尺寸同步并随缩放滚动 */
+.qz-pad-bg {
+  position: absolute; left: 0; top: 0;
+  pointer-events: none;
   background-color: var(--pad-paper);
+}
+.qz-pad-bg[data-pattern="grid"] {
   background-image:
     linear-gradient(var(--pad-grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--pad-grid) 1px, transparent 1px);
   background-size: var(--pad-cell, 28px) var(--pad-cell, 28px);
 }
-.qz-pad-canvas[data-pattern="lines"] {
-  background-color: var(--pad-paper);
+.qz-pad-bg[data-pattern="lines"] {
   background-image: repeating-linear-gradient(transparent 0 calc(var(--pad-line, 32px) - 1px), var(--pad-grid) calc(var(--pad-line, 32px) - 1px) var(--pad-line, 32px));
 }
-.qz-pad-canvas[data-pattern="blank"] { background-color: var(--pad-paper); }
-/* 坐标系：细网格 + 居中 x/y 轴（带箭头与轴名，见 ::before/::after） */
-.qz-pad-canvas[data-pattern="axes"] {
+/* 坐标系：细网格 + 居中 x/y 轴（带箭头与轴名，见 paper 的 ::before/::after） */
+.qz-pad-bg[data-pattern="axes"] {
   --pad-axis: rgba(160, 190, 140, .5);
-  background-color: var(--pad-paper);
   background-image:
     linear-gradient(var(--pad-axis), var(--pad-axis)),
     linear-gradient(var(--pad-axis), var(--pad-axis)),
@@ -281,7 +317,7 @@ body.light .qz-pad {
   background-position: 50% 0, 0 50%, 0 0, 0 0;
   background-repeat: no-repeat, no-repeat, repeat, repeat;
 }
-body.light .qz-pad-canvas[data-pattern="axes"] { --pad-axis: rgba(96, 112, 70, .55); }
+body.light .qz-pad-bg[data-pattern="axes"] { --pad-axis: rgba(96, 112, 70, .55); }
 .qz-pad-paper[data-pattern="axes"] { --pad-axis: rgba(160, 190, 140, .5); }
 body.light .qz-pad-paper[data-pattern="axes"] { --pad-axis: rgba(96, 112, 70, .55); }
 .qz-pad-paper[data-pattern="axes"]::before,
@@ -294,6 +330,7 @@ body.light .qz-pad-paper[data-pattern="axes"] { --pad-axis: rgba(96, 112, 70, .5
 .qz-pad-paper[data-pattern="axes"]::after { content: 'x'; right: 6px; top: calc(50% + 6px); }
 .qz-pad-canvas {
   position: absolute; left: 0; top: 0;
+  background: transparent !important;   /* 底纹一律由 .qz-pad-bg 背景层承接 */
   touch-action: none;                   /* 阻止 iPad 书写时页面滚动 */
   -webkit-user-select: none; user-select: none;
   -webkit-touch-callout: none;
@@ -340,6 +377,11 @@ body.light .qz-pad-paper[data-pattern="axes"] { --pad-axis: rgba(96, 112, 70, .5
   .qz-pad-seg-btn { min-height: 38px; padding: 6px 11px; }
 }
 
+/* iPad / 窄桌面：侧栏草稿纸收窄，给题目区留足空间 */
+@media (min-width: 900px) and (max-width: 1180px) {
+  .qz-pad[data-layout="side"] { width: clamp(300px, 32vw, 420px); }
+}
+
 /* 窄屏 / 平板竖屏：侧栏自动变为底部抽屉（置于末尾以覆盖基础布局） */
 @media (max-width: 899px) {
   .qz-pad[data-layout="side"] {
@@ -349,6 +391,8 @@ body.light .qz-pad-paper[data-pattern="axes"] { --pad-axis: rgba(96, 112, 70, .5
   }
   .qz-pad[data-layout="bottom"] { left: 8px; right: 8px; bottom: 8px; height: min(58dvh, 520px); }
   .qz-pad[data-layout="float"] { top: auto; right: 8px; bottom: 8px; height: min(60dvh, 540px); }
+  .qz-pad[data-layout="side"] .qz-pad-resize-w { display: none; }
+  .qz-pad[data-layout="side"] .qz-pad-resize-n { display: block; }
   .qz-pad-tools { gap: 4px; padding: 6px 8px; }
   .qz-pad-group { padding: 2px; gap: 3px; }
   .qz-pad-tool { padding: 5px 8px; font-size: 12px; }

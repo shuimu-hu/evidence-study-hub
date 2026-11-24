@@ -305,8 +305,8 @@ body.light .tutor-root .tutor-move-summarize { background: #e2e3e5; color: #383d
 .tutor-root .katex { font-size: 1.05em; }
 .tutor-root .katex-display { margin: 0.6em 0; overflow-x: auto; overflow-y: hidden; }
 
-/* Responsive */
-@media (max-width: 768px) {
+/* Responsive（与全站 base.css 的 760px 移动断点对齐，768px iPad 竖屏走平板布局） */
+@media (max-width: 760px) {
   .tutor-root .tutor-left {
     position: absolute; z-index: 100; height: 100%; width: 300px;
     box-shadow: 4px 0 20px rgba(0,0,0,0.3);
@@ -420,4 +420,43 @@ body.light .tutor-root .tutor-msg-tutor.tutor-msg-confirm .tutor-msg-body { back
   .tutor-root .tutor-mode-btn { font-size: 0.7rem; padding: 6px 4px; }
   .tutor-root .tutor-draft-img { max-width: 110px; max-height: 66px; }
   .tutor-root .tutor-score-head { gap: 6px; }
+}
+
+/* ---- Wave 6.7：默认体验重构 + 停止/插话 + Token 统计 ---- */
+.tutor-root .tutor-mode-btn.tutor-mode-demo { flex: 0.8 1 0; color: var(--text2); opacity: .85; }
+.tutor-root .tutor-demo-collapse { border: 1px dashed var(--border); border-radius: var(--radius); padding: 8px 10px; background: var(--surface2); }
+.tutor-root .tutor-demo-collapse summary {
+  cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px;
+  font-size: 0.76rem; font-weight: 600; color: var(--text2);
+}
+.tutor-root .tutor-demo-collapse summary::-webkit-details-marker { display: none; }
+.tutor-root .tutor-demo-collapse summary svg { width: 13px; height: 13px; color: var(--accent); flex: 0 0 auto; }
+.tutor-root .tutor-demo-collapse[open] summary { margin-bottom: 8px; }
+.tutor-root .tutor-clean-zero {
+  margin-top: 4px; padding: 4px 10px; border: 1px dashed var(--border); border-radius: 6px;
+  background: none; color: var(--text2); font-size: 0.7rem; cursor: pointer; text-align: left;
+}
+.tutor-root .tutor-clean-zero:hover { border-color: var(--danger); color: var(--danger); }
+.tutor-root .tutor-btn-stop {
+  background: none; border: 1px solid var(--danger); color: var(--danger);
+  padding: 7px 12px; min-height: 34px; border-radius: 8px; font-weight: 600;
+  cursor: pointer; white-space: nowrap; font-size: 0.8rem;
+}
+.tutor-root .tutor-btn-stop:hover { background: rgba(255, 107, 107, .12); }
+.tutor-root .tutor-token-badge {
+  margin-top: 6px; display: inline-block; padding: 2px 9px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface2);
+  color: var(--text2); font-size: 0.66rem; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.tutor-root .tutor-token-total {
+  color: var(--text2); font-size: 0.68rem; font-variant-numeric: tabular-nums;
+  padding: 2px 8px; border: 1px solid var(--border); border-radius: 10px; white-space: nowrap;
+}
+.tutor-root .tutor-msg-interrupted .tutor-msg-body { border-style: dashed; opacity: .82; }
+
+/* iPad 竖屏 / 小窗横屏：收窄左栏，给对话区留足空间 */
+@media (min-width: 761px) and (max-width: 1180px) {
+  .tutor-root .tutor-left { width: 280px; min-width: 260px; padding: 12px; gap: 10px; }
+  .tutor-root .tutor-layout.left-collapsed .tutor-left { margin-left: -280px; }
+  .tutor-root .tutor-chat-header { flex-wrap: wrap; row-gap: 4px; }
 }

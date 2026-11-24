@@ -11,6 +11,7 @@ import { initCommandPalette } from './command-palette.js';
 import { initCourseSpace } from './views/course-space.js';
 import { initFocusTimer } from './focus-timer.js';
 import { initWebdav } from './webdav.js';
+import { initTutorial } from './tutorial.js';
 
 // 拖拽选择时 click 会落在按下/松开的共同祖先上，仅凭 click 目标判断「点外面」会误关面板
 let mouseDownTarget = null;
@@ -308,6 +309,7 @@ hub.openReviewCenter = (tab, cardId, courseId) => { showView('review'); views.re
 hub.openSearchChat = (id) => views.search.openChat(id);
 hub.prefillSearchQuestion = (q) => { showView('search'); views.search.prefillQuestion(q); };
 initCommandPalette(hub);
+initTutorial(hub);
 byId('cardsBtn').addEventListener('click', () => openReviewCardsDialog());
 showView('home');
 
