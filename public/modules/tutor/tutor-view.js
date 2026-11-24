@@ -10,11 +10,11 @@ const MOVE_LABELS = {
   rectify: '误解纠偏', confirm: '阶段确认', summarize: '总结归纳',
 };
 const STYLE_OPTIONS = [
-  { value: 'socratic', label: '苏格拉底' },
-  { value: 'analogy', label: '生活类比' },
+  { value: 'balanced', label: '直击点拨' },
   { value: 'rigorous', label: '严谨推导' },
   { value: 'concise', label: '极简要点' },
-  { value: 'balanced', label: '平衡' },
+  { value: 'analogy', label: '直觉类比' },
+  { value: 'socratic', label: '启发追问' },
 ];
 
 // 内置静态线条 SVG 图标（仅代码字面量常量，与全站 Linear/Notion 风格统一）

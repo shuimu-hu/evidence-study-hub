@@ -232,13 +232,13 @@ const tutorDefault = await page.evaluate(() => ({
   btnCount: document.querySelectorAll('.tutor-mode-btn').length,
   freeForm: !!document.querySelector('[data-field="topic"]'),
 }));
-ok('tutor-default-free-demo-collapsed', tutorDefault.freeActive && tutorDefault.demoCollapse && tutorDefault.btnCount === 3 && tutorDefault.freeForm, tutorDefault);
-// 演示案例去重：同一剧本点两次只留一个会话
-await page.evaluate(() => document.querySelector('.tutor-mode-btn[data-mode="demo"]').click());
-await sleep(300);
+ok('tutor-default-free-demo-collapsed', tutorDefault.freeActive && tutorDefault.demoCollapse && tutorDefault.btnCount === 2 && tutorDefault.freeForm, tutorDefault);
+// 演示案例去重：同一剧本点两次只留一个会话（演示入口为左侧折叠面板）
+await page.evaluate(() => { document.querySelector('.tutor-demo-collapse').open = true; });
+await sleep(200);
 await page.evaluate(() => document.querySelector('[data-script="math-limit"]').click());
 await sleep(400);
-await page.evaluate(() => document.querySelector('.tutor-mode-btn[data-mode="demo"]').click());
+await page.evaluate(() => { document.querySelector('.tutor-demo-collapse').open = true; });
 await sleep(200);
 await page.evaluate(() => document.querySelector('[data-script="math-limit"]').click());
 await sleep(400);

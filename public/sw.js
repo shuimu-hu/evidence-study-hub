@@ -1,6 +1,6 @@
 // 循证学习工作台 Service Worker：仅缓存同源静态资源与离线题库/词库/KaTeX。
 // /api/*（含 SSE）与非 GET 请求一律直接交给网络，绝不拦截缓存。
-const VERSION = 'w67-v3';
+const VERSION = 'w67-v5';
 const SHELL_CACHE = 'esh-shell-' + VERSION;
 const RUNTIME_CACHE = 'esh-runtime-' + VERSION;
 
@@ -128,6 +128,11 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/')) return;
 
   if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
+    event.respondWith(networkFirst(request));
+    return;
+  }
+  // JS / CSS 代码在线优先（Network-First），保证更新后首刷立刻生效，离线自动回退缓存
+  if (/\.(?:js|mjs|css)$/.test(url.pathname) && /^\/(src|styles|modules)\//.test(url.pathname)) {
     event.respondWith(networkFirst(request));
     return;
   }

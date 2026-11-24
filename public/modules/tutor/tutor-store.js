@@ -8,8 +8,8 @@ const DEFAULT_STATE = {
   sessions: [],
   activeSessionId: null,
   mode: 'free',
-  teachingStyle: 'socratic',
-  guardNoSpoiler: true,
+  teachingStyle: 'balanced',
+  guardNoSpoiler: false,
   theme: 'dark',
 };
 
