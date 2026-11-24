@@ -1,6 +1,7 @@
-// 模块 4：本周课表（课程增删改、拖拽调课、自定义作息，统一数据层持久化）
+// 模块 4：本周课表（课程增删改、拖拽调课、单双周周次、.ics 导入导出、自定义作息）
 import { byId, el } from '../dom.js';
 import * as store from '../store.js';
+import { buildIcs, parseIcs } from '../ics.js';
 import { askTutor, openReviewCardsDialog, drillCourseInQuiz } from './modules.js';
 
 const DAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
@@ -19,12 +20,23 @@ export function initSchedule(hub) {
 
   function renderSummary() {
     const hours = sched.courses.reduce((sum, c) => sum + (c.end - c.start + 1), 0);
-    byId('ttSummary').textContent = `${sched.courses.length} 门课程 · 每周 ${hours} 节`;
+    const active = sched.courses.filter(c => store.courseInWeek(c)).length;
+    byId('ttSummary').textContent = `${sched.courses.length} 门课程 · 每周 ${hours} 节 · 本周 ${active} 门`;
   }
+
+  function renderWeekNav() {
+    const w = sched.currentWeek || 1;
+    byId('ttWeekLabel').textContent = `第 ${w} 周 · ${w % 2 === 1 ? '单周' : '双周'}`;
+    byId('ttWeekPrev').disabled = w <= 1;
+    byId('ttWeekNext').disabled = w >= 20;
+  }
+  byId('ttWeekPrev').addEventListener('click', () => { store.setCurrentWeek((sched.currentWeek || 1) - 1); renderSchedule(); });
+  byId('ttWeekNext').addEventListener('click', () => { store.setCurrentWeek((sched.currentWeek || 1) + 1); renderSchedule(); });
 
   function renderSchedule() {
     closePeriodEditor();
     renderSummary();
+    renderWeekNav();
     byId('ttEmpty').hidden = sched.courses.length > 0;
     byId('ttClearBtn').style.display = sched.courses.length ? '' : 'none';
     ttGrid.replaceChildren();
@@ -56,7 +68,7 @@ export function initSchedule(hub) {
         col.appendChild(cell);
       }
       sched.courses.filter(c => c.day === d + 1).forEach(c => {
-        const card = el('div', undefined, 'tt-course');
+        const card = el('div', undefined, 'tt-course' + (store.courseInWeek(c) ? '' : ' off-week'));
         card.dataset.id = c.id;
         card.style.backgroundColor = c.color;
         card.style.top = ((c.start - 1) * RH + 2) + 'px';
@@ -64,6 +76,10 @@ export function initSchedule(hub) {
         card.appendChild(el('div', c.name, 'n'));
         const sub = [c.location, c.teacher].filter(Boolean).join(' · ');
         if (sub) card.appendChild(el('div', sub, 'loc'));
+        const mode = c.weekMode === 'odd' ? '单周' : c.weekMode === 'even' ? '双周' : '';
+        const ranged = (c.startWeek || 1) !== 1 || (c.endWeek || 16) !== 16;
+        if (mode || ranged) card.appendChild(el('div', [mode, ranged ? `${c.startWeek || 1}-${c.endWeek || 16}周` : ''].filter(Boolean).join(' · '), 'wk'));
+        card.title = `${c.name}${mode ? ' · ' + mode : ''} · 第${c.startWeek || 1}–${c.endWeek || 16}周`;
         card.addEventListener('click', (e) => { e.stopPropagation(); openCourseModal(c); });
         card.addEventListener('pointerdown', (e) => startCourseDrag(e, c, card));
         col.appendChild(card);
@@ -250,6 +266,9 @@ export function initSchedule(hub) {
     fillSelect(fDay, DAYS.map((d, i) => [i + 1, d]), course ? course.day : (day || todayIdx + 1));
     fillSelect(fStart, periodOpts, course ? course.start : (period || 1));
     fillSelect(fEnd, periodOpts, course ? course.end : Math.min((period || 1) + 1, n));
+    byId('fWeekMode').value = course?.weekMode === 'odd' || course?.weekMode === 'even' ? course.weekMode : 'all';
+    byId('fStartWeek').value = course?.startWeek || 1;
+    byId('fEndWeek').value = course?.endWeek || 16;
     pickedColor = course ? course.color : PALETTE[sched.courses.length % PALETTE.length];
     renderSwatches();
     courseOverlay.classList.add('open');
@@ -264,7 +283,11 @@ export function initSchedule(hub) {
     const day = +fDay.value;
     const clash = sched.courses.find(c => c.id !== editingId && c.day === day && c.start <= end && c.end >= start);
     if (clash && !confirm('该时段已有「' + clash.name + '」，仍要保存吗？')) return;
-    const data = { name, teacher: byId('fTeacher').value.trim(), location: byId('fLocation').value.trim(), day, start, end, color: pickedColor };
+    const weekMode = byId('fWeekMode').value;
+    const startWeek = Math.max(1, Math.min(20, Math.round(+byId('fStartWeek').value) || 1));
+    const endWeek = Math.max(1, Math.min(20, Math.round(+byId('fEndWeek').value) || 16));
+    if (endWeek < startWeek) { alert('结束周不能早于起始周'); return; }
+    const data = { name, teacher: byId('fTeacher').value.trim(), location: byId('fLocation').value.trim(), day, start, end, color: pickedColor, weekMode, startWeek, endWeek };
     if (editingId) Object.assign(sched.courses.find(c => c.id === editingId), data);
     else sched.courses.push({ id: Date.now(), ...data });
     saveSched(); renderSchedule(); hub.closeModals();
@@ -283,7 +306,75 @@ export function initSchedule(hub) {
     }
   });
 
+  // ---- .ics 日历导入导出（RFC 5545） ----
+  const icsStatus = byId('ttIcsStatus');
+  function setIcsStatus(msg, isErr) {
+    icsStatus.textContent = msg;
+    icsStatus.classList.toggle('err', !!isErr);
+  }
+  byId('ttIcsExport').addEventListener('click', () => {
+    if (!sched.courses.length) { setIcsStatus('课表为空，先添加课程再导出。', true); return; }
+    const { text, count } = buildIcs(sched);
+    const blob = new Blob([text], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = el('a');
+    a.href = url;
+    a.download = '课表.ics';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    setIcsStatus(`已导出 ${count} 门课程（.ics，可导入 Apple 日历 / Outlook）`);
+  });
+  byId('ttIcsImport').addEventListener('click', () => byId('ttIcsFile').click());
+  byId('ttIcsFile').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const events = parseIcs(await file.text());
+      if (!events.length) { setIcsStatus('未在该 .ics 中解析到可用的 VEVENT 课程事件。', true); return; }
+      const toMin = t => t.getHours() * 60 + t.getMinutes();
+      const nearestPeriod = (date, key) => {
+        const mins = toMin(date);
+        let best = 0, bestDiff = Infinity;
+        sched.periods.forEach((p, i) => {
+          const [h, m] = p[key].split(':').map(Number);
+          const diff = Math.abs(h * 60 + m - mins);
+          if (diff < bestDiff) { bestDiff = diff; best = i; }
+        });
+        return best + 1;
+      };
+      let added = 0;
+      for (const ev of events) {
+        const day = (ev.start.getDay() + 6) % 7 + 1;
+        const start = nearestPeriod(ev.start, 'start');
+        const end = Math.max(start, ev.end ? nearestPeriod(ev.end, 'end') : start);
+        if (sched.courses.some(c => c.name === ev.summary && c.day === day && c.start === start)) continue;
+        const teacher = ev.teacher || (/教师：([^\n]+)/.exec(ev.description)?.[1] || '').trim();
+        sched.courses.push({
+          id: 'ics-' + Date.now() + '-' + added,
+          name: ev.summary.slice(0, 40),
+          teacher: teacher.slice(0, 20),
+          location: ev.location.slice(0, 20),
+          day, start, end,
+          color: /^#[0-9a-fA-F]{6}$/.test(ev.color) ? ev.color : PALETTE[sched.courses.length % PALETTE.length],
+          weekMode: ev.weekMode, startWeek: ev.startWeek, endWeek: Math.max(ev.startWeek, ev.endWeek),
+        });
+        added += 1;
+      }
+      if (added) { saveSched(); renderSchedule(); }
+      setIcsStatus(added ? `已导入 ${added} 门课程（解析 ${events.length} 个事件）` : '事件均已存在，未重复导入。');
+    } catch (err) {
+      setIcsStatus('导入失败：' + (err.message || '文件无法解析'), true);
+    }
+  });
+
   // ---- 课程学习联动 ----
+  byId('fSpaceBtn').addEventListener('click', () => {
+    if (!editingCourse) return;
+    const id = editingCourse.id;
+    hub.closeModals();
+    hub.openCourseSpace?.(id);
+  });
   byId('fLinkQuiz').addEventListener('click', () => {
     if (!editingCourse) return;
     hub.closeModals();
@@ -362,9 +453,10 @@ export function initSchedule(hub) {
     const x = e.clientX, y = e.clientY;
     const courseEl = e.target.closest('.tt-course');
     if (courseEl) {
-      const c = sched.courses.find(k => k.id === +courseEl.dataset.id);
+      const c = sched.courses.find(k => String(k.id) === courseEl.dataset.id);
       if (c) {
         hub.openCtx(x, y, c.name, [
+          { icon: hub.ICONS.grid, label: '进入课程空间', run: () => hub.openCourseSpace?.(c.id) },
           { icon: hub.ICONS.edit, label: '编辑课程', run: () => openCourseModal(c) },
           { icon: hub.ICONS.trash, label: '删除课程', danger: true, run: () => { sched.courses = sched.courses.filter(k => k.id !== c.id); saveSched(); renderSchedule(); } },
         ]);

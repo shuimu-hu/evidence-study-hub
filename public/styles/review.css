@@ -172,6 +172,8 @@
 .rv-load-barwrap { flex: 1; width: 100%; max-width: 46px; display: flex; align-items: flex-end; border-radius: 8px; background: var(--surface-soft); overflow: hidden; }
 .rv-load-bar { width: 100%; border-radius: 8px 8px 0 0; background: linear-gradient(180deg, var(--brand-2), var(--brand)); transition: height .4s ease; }
 .rv-load-bar.today { background: linear-gradient(180deg, var(--warn), var(--brand)); }
+.rv-load-bar.focus { background: linear-gradient(180deg, #e8684a, #f6bd16); }
+.rv-load-bar.focus.today { background: linear-gradient(180deg, #e8684a, var(--brand)); }
 .rv-load-label { color: var(--text-faint); font-size: 10.5px; white-space: nowrap; }
 .rv-sprint { margin-right: 9px; margin-bottom: 6px; }
 

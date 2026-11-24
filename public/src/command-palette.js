@@ -5,6 +5,7 @@ import { getQuizApi, ensureQuizMounted, gotoQuizQuestion, gotoVocabWord, gotoTut
 import { searchLexicon, ensureLexicon, getState as vocabGetState } from '../modules/vocab/vocab-store.js';
 import { getSessionList } from '../modules/tutor/tutor-store.js';
 import { EXAMPLES as SEARCH_EXAMPLES } from './views/search.js';
+import { KIND_LABELS } from './views/course-space.js';
 
 const VIEW_ACTIONS = [
   ['home', '今日总览'], ['search', '一手检索'], ['verify', '依据核查'], ['learn', '辅助学习'],
@@ -168,6 +169,17 @@ export function initCommandPalette(hub) {
         run: () => hub.showView('schedule'),
       }));
     if (courses.length) groups.push({ label: '课表课程', rows: courses });
+
+    // 考试 / 作业 / 论文 DDL
+    const deadlines = store.getDeadlines()
+      .filter(d => match(lower, d.title, KIND_LABELS[d.kind], store.findCourse(d.courseId)?.name))
+      .slice(0, 5)
+      .map(d => ({
+        kind: 'DDL', title: d.title,
+        sub: `${KIND_LABELS[d.kind] || '任务'} · ${d.dueDate}${d.done ? ' · 已完成' : ''}`,
+        run: () => hub.showView('home'),
+      }));
+    if (deadlines.length) groups.push({ label: 'DDL 与考试倒计时', rows: deadlines });
 
     // 历史检索对话
     const chats = store.getChats()

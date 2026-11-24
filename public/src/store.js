@@ -98,11 +98,25 @@ let schedule = read('schedule', null);
 if (!schedule || !Array.isArray(schedule.periods) || !Array.isArray(schedule.courses)) {
   schedule = { periods: DEFAULT_PERIODS.map(p => ({ ...p })), courses: [] };
 }
+if (!Number.isInteger(schedule.currentWeek) || schedule.currentWeek < 1 || schedule.currentWeek > 20) schedule.currentWeek = 1;
 export function getSchedule() { return schedule; }
 export function getCourses() { return schedule.courses; }
+export function findCourse(id) { return schedule.courses.find(c => String(c.id) === String(id)) || null; }
 export function saveSchedule() {
   write('schedule', schedule);
   emit('courses');
+}
+export function setCurrentWeek(n) {
+  schedule.currentWeek = Math.max(1, Math.min(20, Math.round(Number(n)) || 1));
+  saveSchedule();
+}
+// 旧数据无 weekMode / startWeek / endWeek 时按「每周 · 1–16 周」处理
+export function courseInWeek(course, week = schedule.currentWeek) {
+  const start = course.startWeek || 1, end = course.endWeek || 16;
+  if (week < start || week > end) return false;
+  if (course.weekMode === 'odd') return week % 2 === 1;
+  if (course.weekMode === 'even') return week % 2 === 0;
+  return true;
 }
 
 // 大学生示例课表（可编辑、可一键清空）
@@ -121,6 +135,72 @@ export function loadSampleSchedule() {
 export function clearSchedule() {
   schedule.courses = [];
   saveSchedule();
+}
+
+// ---- 考试 / 作业 / 论文 DDL ----
+function dayKey(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+let deadlines = read('deadlines', []);
+if (!Array.isArray(deadlines)) deadlines = [];
+export function getDeadlines() { return deadlines; }
+export function addDeadline(d) {
+  const entry = {
+    id: 'ddl-' + Date.now() + Math.random().toString(36).slice(2, 6),
+    title: '', courseId: null, dueDate: dayKey(new Date()), kind: 'homework', done: false,
+    ...d,
+  };
+  deadlines = [entry, ...deadlines];
+  write('deadlines', deadlines);
+  emit('deadlines');
+  return entry;
+}
+export function toggleDeadline(id) {
+  const d = deadlines.find(x => x.id === id);
+  if (!d) return null;
+  d.done = !d.done;
+  write('deadlines', deadlines);
+  emit('deadlines');
+  return d;
+}
+export function removeDeadline(id) {
+  deadlines = deadlines.filter(x => x.id !== id);
+  write('deadlines', deadlines);
+  emit('deadlines');
+}
+export function loadSampleDeadlines() {
+  if (deadlines.length) return 0;
+  const c = schedule.courses;
+  const due = offset => dayKey(new Date(Date.now() + offset * 86400000));
+  const samples = [
+    { title: '期中考试', kind: 'exam', dueDate: due(5), courseId: c[0]?.id ?? null },
+    { title: '第 3 次作业：习题 4.1–4.8', kind: 'homework', dueDate: due(2), courseId: c[2]?.id ?? c[0]?.id ?? null },
+    { title: '课程论文初稿', kind: 'paper', dueDate: due(9), courseId: c[3]?.id ?? null },
+  ];
+  samples.forEach(addDeadline);
+  return samples.length;
+}
+
+// ---- 番茄钟专注记录 ----
+let focusLogs = read('focusLogs', []);
+if (!Array.isArray(focusLogs)) focusLogs = [];
+export function getFocusLogs() { return focusLogs; }
+export function addFocusLog({ minutes, courseId = null, label = '' }) {
+  const m = Math.round(Number(minutes));
+  if (!(m >= 1)) return null;
+  const entry = {
+    id: 'focus-' + Date.now() + Math.random().toString(36).slice(2, 6),
+    date: dayKey(new Date()), minutes: m, courseId, label,
+  };
+  focusLogs = [entry, ...focusLogs];
+  write('focusLogs', focusLogs);
+  emit('focusLogs');
+  return entry;
+}
+export function focusMinutes({ courseId = null, date = null } = {}) {
+  return focusLogs.reduce((sum, l) =>
+    sum + ((courseId == null || l.courseId === courseId) && (!date || l.date === date) ? (l.minutes || 0) : 0), 0);
 }
 
 // ---- 复习卡（依据核查写入，辅助学习/刷题复用） ----
@@ -209,13 +289,19 @@ export function restoreExternalData(data) {
   if (data.schedule && Array.isArray(data.schedule.periods) && Array.isArray(data.schedule.courses)) {
     schedule.periods = data.schedule.periods;
     schedule.courses = data.schedule.courses;
+    schedule.currentWeek = Number.isInteger(data.schedule.currentWeek)
+      ? Math.max(1, Math.min(20, data.schedule.currentWeek)) : 1;
   }
   if (Array.isArray(data.reviewCards)) reviewCards = data.reviewCards;
   if (Array.isArray(data.chats)) {
     chats.length = 0;
     chats.push(...data.chats);
   }
+  if (Array.isArray(data.deadlines)) deadlines = data.deadlines;
+  if (Array.isArray(data.focusLogs)) focusLogs = data.focusLogs;
   emit('courses');
   emit('reviewCards');
   emit('chats-restored');
+  emit('deadlines');
+  emit('focusLogs');
 }

@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="/styles/modules.css">
 <link rel="stylesheet" href="/styles/review.css">
 <link rel="stylesheet" href="/styles/palette.css">
+<link rel="stylesheet" href="/styles/course-space.css">
 <link rel="stylesheet" href="/modules/vocab/vocab.css">
 <link rel="stylesheet" href="/modules/tutor/tutor.css">
 <link rel="stylesheet" href="/assets/katex/katex.min.css">
@@ -63,6 +64,7 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <button class="focus-pill" id="focusBtn" title="番茄钟专注计时" aria-label="番茄钟专注计时" aria-haspopup="true"><span class="focus-emoji" aria-hidden="true">🍅</span><span class="focus-time" id="focusTime">25:00</span><span class="focus-course" id="focusCourse" hidden></span></button>
         <button class="palette-trigger" id="paletteBtn" title="全局快捷搜索（Ctrl+K）" aria-label="全局快捷搜索"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="palette-trigger-label">搜索…</span><kbd id="paletteKbd">Ctrl K</kbd></button>
         <button class="cards-shortcut" id="cardsBtn" title="打开统一复习卡（全部模块）" aria-label="打开统一复习卡"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="15" height="14" rx="2.5"/><path d="M6 3.5h13.5A1.5 1.5 0 0 1 21 5v12"/><path d="M7 11h7M7 15h4"/></svg><span class="cards-label">复习卡</span><span class="cards-count" id="topCardCount">0</span></button>
         <button class="icon-btn" id="llmBtn" title="模型与工具设置" aria-label="模型与工具设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
@@ -203,9 +205,17 @@
       <!-- 模块 4：本周课表 -->
       <section class="view view-schedule" id="view-schedule" hidden aria-label="本周课表">
         <div class="tt-header">
-          <div class="tt-header-left"><span class="tt-summary" id="ttSummary"></span></div>
+          <div class="tt-header-left">
+            <span class="tt-summary" id="ttSummary"></span>
+            <div class="tt-weeknav" id="ttWeekNav" aria-label="学期周次切换">
+              <button class="tt-week-btn" id="ttWeekPrev" type="button" aria-label="上一周">‹</button>
+              <span class="tt-week-label" id="ttWeekLabel">第 1 周 · 单周</span>
+              <button class="tt-week-btn" id="ttWeekNext" type="button" aria-label="下一周">›</button>
+            </div>
+            <span class="tt-ics-status" id="ttIcsStatus" role="status"></span>
+          </div>
           <div class="tt-heading"><span class="tt-eyebrow">WEEKLY TIMETABLE</span><h2 class="tt-title">本周课表</h2><p class="tt-subtitle" id="ttDate"></p></div>
-          <div class="tt-header-actions"><button class="tt-btn" id="ttClearBtn" style="display:none">清空课表</button><button class="tt-btn" id="ttSettingsBtn">作息时间</button><button class="tt-btn primary" id="ttAddBtn">添加课程</button></div>
+          <div class="tt-header-actions"><button class="tt-btn" id="ttIcsExport">导出 .ics</button><button class="tt-btn" id="ttIcsImport">导入 .ics</button><input type="file" id="ttIcsFile" accept=".ics,text/calendar" hidden><button class="tt-btn" id="ttClearBtn" style="display:none">清空课表</button><button class="tt-btn" id="ttSettingsBtn">作息时间</button><button class="tt-btn primary" id="ttAddBtn">添加课程</button></div>
         </div>
         <div class="tt-empty" id="ttEmpty" hidden>
           <div class="tt-empty-card">
@@ -243,8 +253,11 @@
       <div class="f-2col"><div class="f-row"><label for="fTeacher">教师</label><input id="fTeacher" maxlength="20"></div><div class="f-row"><label for="fLocation">教室</label><input id="fLocation" maxlength="20"></div></div>
       <div class="f-row"><label for="fDay">星期</label><select id="fDay"></select></div>
       <div class="f-2col"><div class="f-row"><label for="fStart">开始节次</label><select id="fStart"></select></div><div class="f-row"><label for="fEnd">结束节次</label><select id="fEnd"></select></div></div>
+      <div class="f-row"><label for="fWeekMode">周次规则</label><select id="fWeekMode"><option value="all">每周</option><option value="odd">仅单周</option><option value="even">仅双周</option></select></div>
+      <div class="f-2col"><div class="f-row"><label for="fStartWeek">起始周（1–20）</label><input id="fStartWeek" type="number" min="1" max="20" value="1"></div><div class="f-row"><label for="fEndWeek">结束周（1–20）</label><input id="fEndWeek" type="number" min="1" max="20" value="16"></div></div>
       <div class="f-row"><label>颜色</label><div class="swatches" id="fColors"></div></div>
       <div class="course-linkage" id="fLinkage" hidden>
+        <button class="m-btn primary cs-entry-btn" id="fSpaceBtn" type="button">进入课程空间 →</button>
         <div class="cl-head"><span>课程学习联动</span><span class="cl-count" id="fLinkCount">本课复习卡 0 张</span></div>
         <div class="cl-actions">
           <button class="m-btn" id="fLinkQuiz" type="button">去刷本课题目</button>
@@ -281,7 +294,7 @@
       <div class="m-actions"><button class="m-btn reset" id="llmClear">删除该模型</button><button class="m-btn" id="llmCancel">取消</button><button class="m-btn primary" id="llmSave">保存</button></div>
       <div class="backup-block">
         <div class="bk-head"><span>全站学习档案备份</span><span class="bk-safe">不含 API Key</span></div>
-        <p class="bk-hint">一键导出课表、复习卡、检索对话、刷题记录与草稿纸、词卡进度、辅助学习会话为一个 JSON 文件；换浏览器或换电脑后导入即可完整恢复。模型密钥与 Tavily Key 不会被导出。</p>
+        <p class="bk-hint">一键导出课表、复习卡、检索对话、刷题记录与草稿纸、词卡进度、辅助学习会话、DDL 与专注记录为一个 JSON 文件；换浏览器或换电脑后导入即可完整恢复。模型密钥与 Tavily Key 不会被导出。</p>
         <div class="bk-actions">
           <button class="m-btn primary" id="backupExport" type="button">导出学习档案</button>
           <button class="m-btn" id="backupImport" type="button">导入学习档案</button>

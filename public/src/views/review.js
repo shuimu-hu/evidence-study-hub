@@ -43,7 +43,7 @@ function isDue(card, now = Date.now()) {
 function isNew(card) { return !card.srs || card.srs.status === 'new'; }
 
 function courseLabel(card) {
-  const byIdMatch = store.getCourses().find(c => c.id === card.courseId);
+  const byIdMatch = store.getCourses().find(c => String(c.id) === String(card.courseId));
   return byIdMatch?.name || card.courseName || '';
 }
 
@@ -350,8 +350,8 @@ export function initReview(hub) {
       if (lib.module && c.module !== lib.module) return false;
       if (lib.course === '__none__' && courseLabel(c)) return false;
       if (lib.course && lib.course !== '__none__') {
-        const course = store.getCourses().find(x => x.id === lib.course);
-        if (!course || (c.courseId !== course.id && c.courseName !== course.name)) return false;
+        const course = store.getCourses().find(x => String(x.id) === lib.course);
+        if (!course || (String(c.courseId ?? '') !== String(course.id) && c.courseName !== course.name)) return false;
       }
       if (q) {
         const hay = [c.front, c.back, c.title, c.claim, c.source, ...(c.tags || [])].join(' ').toLowerCase();
@@ -647,6 +647,7 @@ export function initReview(hub) {
     const learnedWords = Object.keys(vocab?.srs || {}).length;
     const notebook = (vocab?.notebook || []).length;
     const sessions = (tutor?.sessions || []).length;
+    const focusTotal = store.focusMinutes();
 
     // 全站产出总览
     const overview = sectionBlock('全站产出总览', '全部来自本机真实学习记录');
@@ -661,11 +662,12 @@ export function initReview(hub) {
       statTile('依据核查', verifyRuns.count || 0, '次'),
       statTile('检索对话', chats.length, '个'),
       statTile('导师会话', sessions, '个'),
+      statTile('累计专注', focusTotal, '分钟'),
     );
     overview.append(grid);
     panel.append(overview);
 
-    const hasAny = done || learnedWords || cards.length || chats.length || sessions || verifyRuns.count;
+    const hasAny = done || learnedWords || cards.length || chats.length || sessions || verifyRuns.count || focusTotal;
     if (!hasAny) {
       const guide = el('div', undefined, 'rv-empty');
       guide.append(el('p', '学情画像还在等待你的第一笔学习记录。', 'rv-empty-title'));
@@ -796,6 +798,32 @@ export function initReview(hub) {
       loadBlock.append(drillMistakes);
     }
     panel.append(loadBlock);
+
+    // 最近 7 天每日专注分钟数（番茄钟真实记录）
+    const focusBlock = sectionBlock('最近 7 天专注时长', '番茄钟完成 / 结算的真实分钟数');
+    const focusLogs = store.getFocusLogs();
+    const dayBuckets = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(startOfToday.getTime() - (6 - i) * DAY_MS);
+      const key = dateKey(d);
+      return { d, minutes: focusLogs.reduce((s, l) => s + (l.date === key ? (l.minutes || 0) : 0), 0) };
+    });
+    const fMax = Math.max(1, ...dayBuckets.map(b => b.minutes));
+    const fChart = el('div', undefined, 'rv-load-chart');
+    dayBuckets.forEach((b, i) => {
+      const col = el('div', undefined, 'rv-load-col');
+      col.append(el('span', String(b.minutes), 'rv-load-num'));
+      const barWrap = el('div', undefined, 'rv-load-barwrap');
+      const bar = el('div', undefined, 'rv-load-bar focus' + (i === 6 ? ' today' : ''));
+      bar.style.height = Math.max(b.minutes ? 8 : 2, Math.round((b.minutes / fMax) * 100)) + '%';
+      barWrap.append(bar);
+      col.append(barWrap);
+      col.append(el('span', i === 6 ? '今天' : `周${weekNames[b.d.getDay()]}`, 'rv-load-label'));
+      col.title = `${dateKey(b.d)} · 专注 ${b.minutes} 分钟`;
+      fChart.append(col);
+    });
+    focusBlock.append(fChart);
+    if (!focusTotal) focusBlock.append(el('p', '还没有专注记录。点顶栏 🍅 胶囊开始一个番茄钟吧。', 'rv-empty-line'));
+    panel.append(focusBlock);
   }
 
   // ---- 键盘：Space 翻卡 / 1·2·3 评定（仅本视图今日 Tab 激活时） ----
@@ -821,6 +849,9 @@ export function initReview(hub) {
   store.subscribe('courses', () => {
     if (!rootEl.closest('[hidden]') && activeTab === 'library') renderLibrary();
   });
+  store.subscribe('focusLogs', () => {
+    if (!rootEl.closest('[hidden]') && activeTab === 'profile') renderProfile();
+  });
 
   syncTabCounts();
   switchTab('today');
@@ -832,8 +863,19 @@ export function initReview(hub) {
       else if (activeTab === 'library') renderLibrary();
       else renderProfile();
     },
-    /** 命令面板 / 弹窗入口：定位到指定 Tab 与卡片 */
-    focus(tab, cardId) {
+    /** 命令面板 / 弹窗 / 课程空间入口：定位到指定 Tab、卡片或课程筛选 */
+    focus(tab, cardId, courseId) {
+      if (courseId != null && (tab === 'library' || !tab)) {
+        lib.module = '';
+        lib.q = '';
+        lib.course = String(courseId);
+        moduleSel.value = '';
+        libSearch.value = '';
+        switchTab('library');
+        courseSel.value = lib.course;
+        renderLibList();
+        return;
+      }
       switchTab(tab === 'library' || tab === 'profile' ? tab : 'today');
       if (cardId && activeTab === 'library') {
         lib.module = '';

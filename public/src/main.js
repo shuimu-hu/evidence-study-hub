@@ -8,6 +8,8 @@ import { initHome, rememberView } from './views/home.js';
 import { initModules, openReviewCardsDialog, reloadAfterRestore } from './views/modules.js';
 import { initReview } from './views/review.js';
 import { initCommandPalette } from './command-palette.js';
+import { initCourseSpace } from './views/course-space.js';
+import { initFocusTimer } from './focus-timer.js';
 
 // 拖拽选择时 click 会落在按下/松开的共同祖先上，仅凭 click 目标判断「点外面」会误关面板
 let mouseDownTarget = null;
@@ -156,7 +158,7 @@ store.subscribe('profiles', syncLlmStatus);
 syncLlmStatus();
 
 // ---- 全站学习档案备份（严格不含 llmProfiles / tavilyKey 等任何密钥） ----
-const BACKUP_KEYS = ['schedule', 'reviewCards', 'chats', 'evidenceQuiz.v1', 'evidenceQuiz.scratchpad.v1', 'vocabModule.v1', 'tutor-module-state', 'hub.verifyRuns.v1'];
+const BACKUP_KEYS = ['schedule', 'reviewCards', 'chats', 'evidenceQuiz.v1', 'evidenceQuiz.scratchpad.v1', 'vocabModule.v1', 'tutor-module-state', 'hub.verifyRuns.v1', 'deadlines', 'focusLogs'];
 const backupStatus = byId('backupStatus');
 function setBackupStatus(msg, isErr) {
   backupStatus.textContent = msg;
@@ -256,7 +258,10 @@ views.learn = moduleViews.learn;
 views.practice = moduleViews.practice;
 views.vocab = moduleViews.vocab;
 views.review = initReview(hub);
-hub.openReviewCenter = (tab, cardId) => { showView('review'); views.review.focus(tab, cardId); };
+const courseSpace = initCourseSpace(hub);
+hub.openCourseSpace = (id) => courseSpace.open(id);
+initFocusTimer(hub);
+hub.openReviewCenter = (tab, cardId, courseId) => { showView('review'); views.review.focus(tab, cardId, courseId); };
 hub.openSearchChat = (id) => views.search.openChat(id);
 hub.prefillSearchQuestion = (q) => { showView('search'); views.search.prefillQuestion(q); };
 initCommandPalette(hub);

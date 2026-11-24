@@ -4,7 +4,14 @@
   padding: 18px clamp(18px, 3vw, 42px) 32px;
 }
 .tt-header { width: min(100%, 1200px); margin: 0 auto 14px; display: grid; grid-template-columns: 1fr auto 1fr; grid-template-areas: "left head actions"; align-items: center; gap: 16px; }
-.tt-header-left { grid-area: left; justify-self: start; display: flex; align-items: center; }
+.tt-header-left { grid-area: left; justify-self: start; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tt-weeknav { display: inline-flex; align-items: center; gap: 3px; padding: 3px 5px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-soft); }
+.tt-week-btn { width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary); cursor: pointer; font-size: 15px; line-height: 1; transition: background-color .15s ease; }
+.tt-week-btn:hover:not(:disabled) { background: var(--hover); }
+.tt-week-btn:disabled { opacity: .35; cursor: default; }
+.tt-week-label { min-width: 84px; text-align: center; color: var(--text-secondary); font-size: 10.5px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tt-ics-status { color: var(--ok); font-size: 10px; line-height: 1.5; max-width: 220px; }
+.tt-ics-status.err { color: var(--danger); }
 .tt-heading { grid-area: head; text-align: center; }
 .tt-eyebrow { display: block; margin-bottom: 5px; color: var(--text-muted); font-size: 8px; font-weight: 650; letter-spacing: .2em; }
 .tt-title { font-size: 18px; font-weight: 600; letter-spacing: -.025em; }
@@ -74,6 +81,9 @@
 .tt-course:hover { z-index: 2; filter: brightness(1.1); transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0, 0, 0, .22); }
 .tt-course .n { font-size: 11px; font-weight: 600; }
 .tt-course .loc { margin-top: 3px; opacity: .82; }
+.tt-course .wk { margin-top: 2px; font-size: 9px; opacity: .85; }
+.tt-course.off-week { opacity: .32; filter: saturate(.35); }
+.tt-course.off-week:hover { opacity: .75; filter: saturate(.8) brightness(1.05); }
 .tt-course.dragging { opacity: .35; }
 .tt-ghost {
   position: fixed; z-index: 200; margin: 0; pointer-events: none;
@@ -98,4 +108,6 @@ body.course-dragging, body.course-dragging .tt-course { cursor: grabbing; }
   .tt-header-actions { justify-self: start; gap: 6px; flex-wrap: wrap; }
   .tt-btn { padding: 0 10px; font-size: 10px; }
   .tt-scroll { border-radius: 15px; }
+  .tt-week-label { min-width: 72px; font-size: 10px; }
+  .tt-ics-status { max-width: 100%; }
 }

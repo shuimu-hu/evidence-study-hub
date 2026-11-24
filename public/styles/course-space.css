@@ -1,0 +1,81 @@
+/* 课程专属空间抽屉 + DDL 倒计时行（首页与课程空间共用） */
+
+/* ---- DDL 行 / 徽章 / 弹窗 ---- */
+.ddl-list { display: flex; flex-direction: column; gap: 8px; }
+.ddl-row {
+  display: flex; align-items: center; gap: 10px; padding: 10px 13px;
+  border: 1px solid var(--border); border-radius: 13px; background: var(--surface-soft);
+  transition: border-color .18s ease, opacity .18s ease;
+}
+.ddl-row:hover { border-color: var(--border-strong); }
+.ddl-row.done { opacity: .55; }
+.ddl-row.done .ddl-title { text-decoration: line-through; }
+.ddl-check { flex: 0 0 auto; width: 16px; height: 16px; accent-color: var(--brand); cursor: pointer; }
+.ddl-kind { flex: 0 0 auto; padding: 2px 8px; border-radius: 7px; background: var(--accent-soft); color: var(--text-muted); font-size: 9.5px; font-weight: 600; white-space: nowrap; }
+.ddl-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: 12px; }
+.ddl-course { flex: 0 0 auto; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); font-size: 10px; }
+.ddl-badge { flex: 0 0 auto; padding: 3px 9px; border-radius: 8px; font-size: 10px; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ddl-badge.red { color: var(--danger); background: rgba(255, 123, 114, .12); }
+.ddl-badge.yellow { color: var(--warn); background: rgba(227, 179, 65, .13); }
+.ddl-badge.green { color: var(--ok); background: rgba(126, 226, 168, .12); }
+.ddl-del {
+  flex: 0 0 auto; width: 24px; height: 24px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--text-faint); font-size: 11px; cursor: pointer;
+  transition: color .15s ease, background-color .15s ease;
+}
+.ddl-del:hover { color: var(--danger); background: var(--hover); }
+.ddl-dialog { max-width: 420px; width: calc(100vw - 36px); }
+.ddl-dialog h3 { font-size: 16px; font-weight: 600; margin-bottom: 14px; }
+.ddl-dialog-status { color: var(--danger); font-size: 11.5px; min-height: 16px; margin-bottom: 6px; }
+
+/* ---- 课程空间抽屉 ---- */
+.cs-overlay {
+  position: fixed; inset: 0; z-index: 110;
+  background: rgba(4, 5, 6, .5); backdrop-filter: blur(6px);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity .25s ease, visibility .25s;
+}
+.cs-overlay.open { opacity: 1; visibility: visible; pointer-events: auto; }
+.cs-panel {
+  position: absolute; top: 0; right: 0; bottom: 0;
+  width: min(560px, 100vw); display: flex; flex-direction: column;
+  background: var(--modal-bg); border-left: 1px solid var(--border-strong);
+  box-shadow: -24px 0 60px rgba(0, 0, 0, .3);
+  transform: translateX(28px); transition: transform .32s cubic-bezier(.22, 1, .36, 1);
+}
+.cs-overlay.open .cs-panel { transform: none; }
+.cs-head { display: flex; align-items: center; gap: 10px; padding: 18px 20px 10px; }
+.cs-dot { flex: 0 0 auto; width: 12px; height: 12px; border-radius: 4px; }
+.cs-head h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 600; letter-spacing: -.02em; }
+.cs-close { flex: 0 0 auto; font-size: 13px; }
+.cs-meta { padding: 0 20px 13px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: 11px; line-height: 1.8; }
+.cs-meta-focus { color: var(--brand); font-weight: 600; }
+.cs-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px 28px; display: flex; flex-direction: column; gap: 14px; }
+.cs-body::-webkit-scrollbar { width: 6px; }
+.cs-body::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 6px; }
+.cs-sec { padding: 14px 15px; border: 1px solid var(--border); border-radius: 15px; background: var(--surface-soft); }
+.cs-sec-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.cs-sec-head h3 { font-size: 13px; font-weight: 600; }
+.cs-sec-sub { margin-left: auto; color: var(--text-faint); font-size: 10px; white-space: nowrap; }
+.cs-mini-btn {
+  margin-left: auto; min-height: 27px; padding: 0 11px;
+  border: 1px solid var(--brand-line); border-radius: 9px;
+  background: var(--brand-soft); color: var(--brand); font-size: 10.5px; font-weight: 600; cursor: pointer;
+  transition: background-color .15s ease;
+}
+.cs-mini-btn:hover { background: var(--brand-line); }
+.cs-sec-head .cs-sec-sub + .cs-mini-btn { margin-left: 0; }
+.cs-empty { color: var(--text-faint); font-size: 11px; line-height: 1.7; }
+.cs-card-line { padding: 6px 0; border-top: 1px dashed var(--border); color: var(--text-secondary); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-actions { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 11px; }
+.cs-actions .m-btn { min-height: 33px; padding: 0 13px; font-size: 11px; }
+.cs-entry-btn { width: 100%; margin-bottom: 11px; min-height: 38px; font-size: 12px; }
+
+@media (max-width: 760px) {
+  .cs-panel { width: 100vw; border-left: 0; }
+  .cs-head { padding: 15px 14px 8px; }
+  .cs-meta { padding: 0 14px 11px; }
+  .cs-body { padding: 13px 14px 24px; }
+  .ddl-course { display: none; }
+  .ddl-row { gap: 8px; padding: 9px 11px; }
+}

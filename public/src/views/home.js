@@ -2,6 +2,7 @@
 import { byId, el } from '../dom.js';
 import * as store from '../store.js';
 import { openReviewCardsDialog, gotoQuizMistakes } from './modules.js';
+import { deadlineRow, sortDeadlines, openDeadlineDialog } from './course-space.js';
 
 const DAY_NAMES = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
 const LAST_VIEW_KEY = 'hub.lastView.v1';
@@ -104,10 +105,13 @@ function collectStats() {
   while (activeDays.has(dateKey(cursor))) { streak += 1; cursor.setDate(cursor.getDate() - 1); }
 
   const todayCourses = store.getCourses()
-    .filter(c => c.day === (new Date().getDay() + 6) % 7 + 1)
+    .filter(c => c.day === (new Date().getDay() + 6) % 7 + 1 && store.courseInWeek(c))
     .sort((a, b) => a.start - b.start);
 
-  return { today, quiz, mistakes, mistakeUids, done, quizToday, vocabDaily, vocabGoal, due, notebook, cards, streak, todayCourses };
+  const focusToday = store.focusMinutes({ date: today });
+  const deadlines = sortDeadlines(store.getDeadlines());
+
+  return { today, quiz, mistakes, mistakeUids, done, quizToday, vocabDaily, vocabGoal, due, notebook, cards, streak, todayCourses, focusToday, deadlines };
 }
 
 function statCard({ hue, icon, label, value, unit, lines, action, onAction, onOpen }) {
@@ -159,9 +163,9 @@ export function initHome(hub) {
     h1.append(document.createTextNode(greet + '，'));
     h1.append(el('span', '今天也扎实推进一点。', 'hm-title-brand'));
     heroText.append(h1);
-    heroText.append(el('p', s.streak > 0
+    heroText.append(el('p', (s.streak > 0
       ? `已连续学习 ${s.streak} 天 · 今日完成 ${doneToday} / ${goalTotal}（词卡 + 刷题）`
-      : '今天还没有学习记录，从下面任意一张卡片开始吧。', 'hm-hero-sub'));
+      : '今天还没有学习记录，从下面任意一张卡片开始吧。') + ` · 今日专注 ${s.focusToday} 分钟`, 'hm-hero-sub'));
     const lastView = localStorage.getItem(LAST_VIEW_KEY);
     const cont = el('button', undefined, 'hm-continue');
     cont.type = 'button';
@@ -187,7 +191,13 @@ export function initHome(hub) {
       const list = el('div', undefined, 'hm-course-list');
       const periods = store.getSchedule().periods;
       for (const c of s.todayCourses.slice(0, 3)) {
-        const row = el('div', undefined, 'hm-course-row');
+        const row = el('div', undefined, 'hm-course-row clickable');
+        row.title = '进入课程空间';
+        row.tabIndex = 0;
+        row.setAttribute('role', 'button');
+        const open = (e) => { e.stopPropagation(); hub.openCourseSpace?.(c.id); };
+        row.addEventListener('click', open);
+        row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(e); } });
         const dot = el('i', undefined, 'hm-course-dot');
         dot.style.background = c.color || 'var(--brand)';
         row.append(dot, el('span', `${periods[c.start - 1]?.start || ''} ${c.name}`, 'hm-course-name'));
@@ -201,8 +211,10 @@ export function initHome(hub) {
       sample.type = 'button';
       sample.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (store.loadSampleSchedule()) render();
-        else hub.showView('schedule');
+        if (store.loadSampleSchedule()) {
+          if (confirm('已载入示例课表。要顺带载入 3 条演示 DDL（考试 / 作业 / 论文）吗？')) store.loadSampleDeadlines();
+          render();
+        } else hub.showView('schedule');
       });
       courseLines.push(sample);
     }
@@ -256,6 +268,25 @@ export function initHome(hub) {
     }));
     wrap.append(stats);
 
+    // ---- 近期 DDL 与考试倒计时 ----
+    const undone = s.deadlines.filter(d => !d.done);
+    const ddlHead = el('div', undefined, 'hm-section-head');
+    ddlHead.append(el('h2', '近期 DDL 与考试倒计时'), el('span', `${undone.length} 项待完成`, 'hm-section-sub'));
+    const addDdl = el('button', '+ 添加 DDL', 'hm-stat-btn hm-ddl-add');
+    addDdl.type = 'button';
+    addDdl.addEventListener('click', () => openDeadlineDialog());
+    ddlHead.append(addDdl);
+    wrap.append(ddlHead);
+    const ddlList = el('div', undefined, 'ddl-list hm-ddl-list');
+    const shown = s.deadlines.slice(0, 6);
+    if (shown.length) {
+      shown.forEach(d => ddlList.append(deadlineRow(d, { showCourse: true })));
+      if (s.deadlines.length > 6) ddlList.append(el('p', `还有 ${s.deadlines.length - 6} 项，去课程空间查看…`, 'hm-ddl-empty'));
+    } else {
+      ddlList.append(el('p', '暂无 DDL。点「+ 添加 DDL」记录考试与作业截止时间，倒计时会自动提醒。', 'hm-ddl-empty'));
+    }
+    wrap.append(ddlList);
+
     // ---- 六个工作台入口 ----
     const head = el('div', undefined, 'hm-section-head');
     head.append(el('h2', '学习工作台'), el('span', '六个模块 · 数据互通', 'hm-section-sub'));
@@ -276,6 +307,10 @@ export function initHome(hub) {
     });
     wrap.append(grid);
   }
+
+  const rerenderIfVisible = () => { if (!byId('view-home').hidden) render(); };
+  store.subscribe('deadlines', rerenderIfVisible);
+  store.subscribe('focusLogs', rerenderIfVisible);
 
   return { onShow: render };
 }

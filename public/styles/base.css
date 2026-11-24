@@ -210,6 +210,58 @@ body.sidebar-collapsed .floating-open { display: inline-flex; }
 .topbar-kicker { display: block; margin-bottom: 3px; color: var(--text-faint); font-size: 8px; font-weight: 650; letter-spacing: .16em; }
 .conversation-heading h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: 13px; font-weight: 550; }
 .topbar-actions { display: flex; align-items: center; gap: 18px; }
+
+/* 顶栏番茄钟专注胶囊 */
+.focus-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 36px; padding: 0 12px;
+  border: 1px solid var(--border); border-radius: 999px;
+  background: var(--surface-soft); color: var(--text-muted);
+  font-size: 12px; font-family: inherit; font-variant-numeric: tabular-nums; cursor: pointer;
+  transition: color .2s ease, border-color .2s ease, background-color .2s ease;
+}
+.focus-pill:hover { color: var(--text); border-color: var(--border-strong); }
+.focus-emoji { font-size: 13px; }
+.focus-pill.running { color: var(--brand); border-color: var(--brand-line); background: var(--brand-soft); }
+.focus-pill.running .focus-time { animation: focus-tick 1s ease infinite; }
+.focus-pill.paused { color: var(--warn); border-color: var(--warn); }
+.focus-pill.done { color: var(--ok); border-color: var(--ok); }
+@keyframes focus-tick { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+.focus-course { max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; }
+.focus-panel {
+  position: fixed; top: 66px; right: 22px; z-index: 130;
+  width: min(320px, calc(100vw - 16px)); padding: 16px;
+  border: 1px solid var(--border-strong); border-radius: 16px;
+  background: var(--modal-bg); box-shadow: var(--composer-shadow);
+  animation: cp-in .16s ease;
+}
+.fp-title { font-size: 13px; font-weight: 600; margin-bottom: 11px; }
+.fp-modes { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fp-mode {
+  min-height: 29px; padding: 0 11px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--surface-soft); color: var(--text-muted); font-size: 11px; cursor: pointer;
+  transition: background-color .18s ease, color .18s ease, border-color .18s ease;
+}
+.fp-mode:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong); }
+.fp-mode.sel { color: var(--brand-ink); background: var(--brand); border-color: transparent; }
+.fp-mode:disabled { opacity: .55; cursor: default; }
+.fp-custom { display: inline-flex; align-items: center; gap: 5px; color: var(--text-muted); font-size: 10.5px; }
+.fp-custom input {
+  width: 58px; height: 29px; padding: 0 7px;
+  border: 1px solid var(--border); border-radius: 9px; outline: 0;
+  background: var(--input-bg); color: var(--text); font-size: 11px;
+}
+.fp-course { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--text-muted); font-size: 11px; }
+.fp-course select {
+  flex: 1; min-width: 0; height: 32px; padding: 0 8px;
+  border: 1px solid var(--border); border-radius: 9px; outline: 0;
+  background: var(--input-bg); color: var(--text); font-size: 11px;
+}
+.fp-time { margin: 13px 0; text-align: center; font-size: 36px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.fp-actions { display: flex; gap: 7px; }
+.fp-actions .m-btn { flex: 1; min-height: 34px; padding: 0 8px; }
+.fp-status { margin-top: 9px; min-height: 15px; color: var(--ok); font-size: 11px; line-height: 1.5; }
+.fp-hint { margin-top: 5px; color: var(--text-faint); font-size: 10px; line-height: 1.6; }
 .theme-toggle { border: 1px solid var(--border); background: var(--surface-soft); }
 .theme-toggle svg { transition: transform .45s cubic-bezier(.22, 1, .36, 1), opacity .2s ease; }
 .theme-toggle:hover svg { transform: rotate(24deg); }
@@ -360,6 +412,18 @@ body.light .ctx-menu { box-shadow: 0 18px 42px rgba(43, 48, 37, .16); }
   .topbar-actions { gap: 8px; }
   .topbar-kicker { display: none; }
   .conversation-heading h2 { max-width: 52vw; font-size: 12px; }
+  .focus-pill { padding: 0 9px; }
+  .focus-course { display: none; }
+  .focus-panel { top: 58px; right: 8px; }
+}
+@media (max-width: 480px) {
+  .topbar { padding: 0 10px; gap: 6px; }
+  .topbar-left { gap: 6px; min-width: 0; }
+  .topbar-actions { gap: 4px; }
+  .topbar .icon-btn { width: 32px; height: 32px; }
+  .focus-pill { height: 32px; padding: 0 7px; font-size: 11px; gap: 4px; }
+  .top-card-btn { height: 32px; padding: 0 8px; gap: 5px; }
+  .conversation-heading h2 { max-width: 22vw; font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
