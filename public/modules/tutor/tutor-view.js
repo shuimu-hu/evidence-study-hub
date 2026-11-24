@@ -38,6 +38,8 @@ export function mountTutorModule(rootEl, hooks = {}) {
   let currentScript = null;
   let llmBusy = false;
   let streamText = '';
+  let streamPaused = false;
+  let pausedBuf = '';
   let streamCtrl = null;
   let streamSess = null;
   let pdfState = null; // { name, pages: [{page, text}], from, to, loading, message, controller }
@@ -47,14 +49,26 @@ export function mountTutorModule(rootEl, hooks = {}) {
     if (!streamCtrl) return;
     const ctrl = streamCtrl;
     const sess = streamSess;
-    const text = streamText;
+    const text = streamText + pausedBuf;
     streamCtrl = null;
     streamSess = null;
     llmBusy = false;
+    streamPaused = false;
+    pausedBuf = '';
     streamText = '';
     ctrl.abort();
     if (sess && text.trim()) {
       store.addMessage(sess.id, { role: 'tutor', text, move: 'probe', badge: reason, interrupted: true });
+    }
+    render();
+  }
+
+  function togglePauseStream() {
+    if (!llmBusy) return;
+    streamPaused = !streamPaused;
+    if (!streamPaused && pausedBuf) {
+      streamText += pausedBuf;
+      pausedBuf = '';
     }
     render();
   }
@@ -70,12 +84,20 @@ export function mountTutorModule(rootEl, hooks = {}) {
   }
 
   function render() {
+    const prevInput = rootEl.querySelector('[data-field="user-input"]');
+    const draftVal = prevInput ? prevInput.value : '';
+    const wasFocused = prevInput && document.activeElement === prevInput;
     const st = store.getState();
     const sess = store.getActiveSession();
     rootEl.innerHTML = buildLayout(st, sess);
     bindEvents(st, sess);
+    const nextInput = rootEl.querySelector('[data-field="user-input"]');
+    if (nextInput && draftVal) {
+      nextInput.value = draftVal;
+      if (wasFocused) nextInput.focus();
+    }
     renderMath();
-    scrollChat();
+    if (!streamPaused) scrollChat();
   }
 
   function buildLayout(st, sess) {
@@ -424,6 +446,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
       <div class="tutor-input-row">
         <input class="tutor-input tutor-chat-input" data-field="user-input" placeholder="${llmBusy ? 'AI 回复中，可直接输入插话打断…' : '输入你的思考...'}" />
         <button class="tutor-btn-send" data-action="send">${llmBusy ? '插话发送' : '发送'}</button>
+        ${llmBusy ? `<button class="tutor-btn-pause" data-action="pause-stream" title="${streamPaused ? '继续显示后续内容' : '暂停滚动与输出显示'}">${streamPaused ? '▶ 继续' : '⏸ 暂停'}</button>` : ''}
         ${llmBusy ? '<button class="tutor-btn-stop" data-action="stop-stream" title="停止生成，保留已输出内容">■ 停止</button>' : ''}
       </div>
     </div>`;
@@ -516,6 +539,8 @@ export function mountTutorModule(rootEl, hooks = {}) {
       sendBtn.onclick = () => { if (inputEl.value.trim()) { handleFreeInput(sess, inputEl.value.trim()); inputEl.value = ''; } };
       inputEl.onkeydown = (e) => { if (e.key === 'Enter' && inputEl.value.trim()) { handleFreeInput(sess, inputEl.value.trim()); inputEl.value = ''; } };
     }
+    const pauseBtn = rootEl.querySelector('[data-action="pause-stream"]');
+    if (pauseBtn) pauseBtn.onclick = () => togglePauseStream();
     const stopBtn = rootEl.querySelector('[data-action="stop-stream"]');
     if (stopBtn) stopBtn.onclick = () => stopStream('已手动停止');
     const cleanBtn = rootEl.querySelector('[data-action="clear-zero"]');
@@ -688,13 +713,19 @@ export function mountTutorModule(rootEl, hooks = {}) {
       }
       const done = await readSse(res.body, evt => {
         if (evt.event === 'delta') {
-          streamText += evt.data.text || '';
-          paintStream();
+          if (streamPaused) {
+            pausedBuf += evt.data.text || '';
+          } else {
+            streamText += evt.data.text || '';
+            paintStream();
+          }
         } else if (evt.event === 'error') {
           throw new Error(evt.data.error || '流式响应中断');
         }
       });
       if (ctrl.signal.aborted) return;
+      if (pausedBuf) { streamText += pausedBuf; pausedBuf = ''; }
+      streamPaused = false;
       const data = done || {};
       const feynmanScore = sanitizeScorecard(data.feynmanScore);
       store.addMessage(sess.id, {
@@ -874,18 +905,16 @@ export function mountTutorModule(rootEl, hooks = {}) {
     ]);
     const llmConfig = (cleanDraft ? hooks.getLlmConfig?.('vision') : null) || hooks.getLlmConfig?.();
     const openingText = cleanDraft
-      ? `我收到了本题和你的手写草稿。${question ? `\n\n${question}\n\n` : '\n\n'}${llmConfig ? '正在识读你的草稿步骤，稍后直接针对你的推导过程追问…' : '请在右上角设置中配置支持识图的多模态模型，即可直读手写步骤。'}`
+      ? (question ? `已载入本题与你的手写草稿：\n\n${question}` : '已载入你的手写草稿。') + (llmConfig ? '' : '\n\n请在右上角设置中配置支持识图的多模态模型，即可直读手写步骤。')
       : question
-        ? `我收到了来自「${sourceModule || '其他模块'}」的一道题目。让我来引导你思考：\n\n${question}\n\n先别急着看答案——告诉我你的第一步思路是什么？`
+        ? `我收到了来自「${sourceModule || '其他模块'}」的一道题目：\n\n${question}\n\n先别急着看答案——请先告诉我你的第一步思路是什么？`
         : `来自「${sourceModule || '其他模块'}」的学习任务：${topic || title}。你对这个内容目前有什么困惑？`;
-    store.addMessage(sess.id, { role: 'tutor', text: openingText, move: 'diagnose', badge: '诊断定位' });
+    store.addMessage(sess.id, { role: 'tutor', text: openingText, move: 'diagnose', badge: cleanDraft ? '题目与草稿' : '诊断定位' });
     store.setMode('free');
     render();
-    if (llmConfig && (cleanDraft || material || question)) {
-      const kickoff = cleanDraft
-        ? '请直接查看我附带的手写草稿纸图片，结合题干逐行辨认我目前已写的推导步骤：先肯定写对的部分，再精准追问我出错或卡住的那一步（不要直接给最终答案）。'
-        : '请结合题干与参考材料，直接给我一个简短的苏格拉底式诊断追问（不要直接给最终答案）。';
-      callLlmTurn(sess, kickoff);
+    // 只有携带手写草稿时才自动发起视觉首轮诊断；纯题目模式等待学生先说出自己思路，不抢问下一题！
+    if (llmConfig && cleanDraft) {
+      callLlmTurn(sess, '请直接查看我附带的手写草稿纸图片，结合题干逐行辨认我目前已写的推导步骤：先肯定写对的部分，再精准追问我出错或卡住的那一步（不要直接给最终答案）。');
     }
   }
 

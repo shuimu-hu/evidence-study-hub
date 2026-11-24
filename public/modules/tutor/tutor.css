@@ -437,6 +437,12 @@ body.light .tutor-root .tutor-msg-tutor.tutor-msg-confirm .tutor-msg-body { back
   background: none; color: var(--text2); font-size: 0.7rem; cursor: pointer; text-align: left;
 }
 .tutor-root .tutor-clean-zero:hover { border-color: var(--danger); color: var(--danger); }
+.tutor-root .tutor-btn-pause {
+  background: none; border: 1px solid var(--border); color: var(--text);
+  padding: 7px 11px; min-height: 34px; border-radius: 8px; font-weight: 600;
+  cursor: pointer; white-space: nowrap; font-size: 0.8rem;
+}
+.tutor-root .tutor-btn-pause:hover { border-color: var(--accent); color: var(--accent); }
 .tutor-root .tutor-btn-stop {
   background: none; border: 1px solid var(--danger); color: var(--danger);
   padding: 7px 12px; min-height: 34px; border-radius: 8px; font-weight: 600;
