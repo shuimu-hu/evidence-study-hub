@@ -375,7 +375,7 @@ export function mountDeepLearning(rootEl, hooks = {}) {
       render();
     });
     actions.appendChild(checkBtn);
-    const llm = hooks.getLlmConfig?.() || null;
+    const llm = hooks.getLlmConfig?.('fast') || null;
     const aiBtn = btn('vc-btn', 'AI 翻译精评', () => reviewTranslation(item, textarea.value, aiBtn, aiResult), llm ? undefined : '配置模型后可启用 AI 精评；本地核对不受影响');
     aiBtn.disabled = !llm || !textarea.value.trim();
     textarea.addEventListener('input', () => {
@@ -457,7 +457,7 @@ export function mountDeepLearning(rootEl, hooks = {}) {
         body: JSON.stringify({
           type: 'translation', level: item.level, sentence: item.sentence,
           userTranslation: translation, reference: item.translation,
-          llm: hooks.getLlmConfig?.() || null,
+          llm: hooks.getLlmConfig?.('fast') || null,
         }),
       });
       const data = await response.json().catch(() => ({}));

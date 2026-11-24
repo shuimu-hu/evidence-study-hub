@@ -472,7 +472,7 @@ export function initVerify(hub) {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: action.controller.signal,
-          body: JSON.stringify({ claim, paragraphs, previous, addedIds, llm: store.analyzeLlmConfig() }),
+          body: JSON.stringify({ claim, paragraphs, previous, addedIds, llm: store.analyzeLlmConfig('reasoning') }),
         });
         raw = await response.json();
         if (!response.ok || raw?.error) throw new Error(raw?.error || '模型请求失败。');
@@ -896,7 +896,7 @@ export function initVerify(hub) {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             signal: controller.signal,
-            body: JSON.stringify({ claim: item.claim, paragraphs: spec.paragraphs, previous, addedIds: spec.addedIds, llm: store.analyzeLlmConfig() }),
+            body: JSON.stringify({ claim: item.claim, paragraphs: spec.paragraphs, previous, addedIds: spec.addedIds, llm: store.analyzeLlmConfig('reasoning') }),
           });
           raw = await response.json();
           if (!response.ok || raw?.error) throw new Error(raw?.error || '模型请求失败。');

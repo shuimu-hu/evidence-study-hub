@@ -60,6 +60,11 @@ export function upsertProfile(profile) {
 export function removeProfile(id) {
   profiles = profiles.filter(p => p.id !== id);
   if (activeId === id) activeId = profiles[0]?.id || null;
+  let routingChanged = false;
+  for (const task of ROUTING_TASKS) {
+    if (routing[task] === id) { routing[task] = ''; routingChanged = true; }
+  }
+  if (routingChanged) write('llmRouting', routing);
   persistProfiles();
 }
 export function updateActiveThinking(thinking) {
@@ -80,9 +85,35 @@ export function setTavilyKey(key) {
   else localStorage.removeItem('tavilyKey');
 }
 
-// 发给 /api/analyze 的模型配置（不含 thinking 等无关字段）
-export function analyzeLlmConfig() {
-  const p = activeProfile();
+// ---- 按任务分流（fast / reasoning / vision，空串 = 跟随当前默认激活配置） ----
+const ROUTING_TASKS = ['fast', 'reasoning', 'vision'];
+let routing = { fast: '', reasoning: '', vision: '' };
+{
+  const saved = read('llmRouting', null);
+  if (saved && typeof saved === 'object') {
+    for (const task of ROUTING_TASKS) {
+      if (typeof saved[task] === 'string') routing[task] = saved[task];
+    }
+  }
+}
+export function getLlmRouting() { return { ...routing }; }
+export function setLlmRouting(patch) {
+  for (const task of ROUTING_TASKS) {
+    if (typeof patch?.[task] === 'string') routing[task] = patch[task];
+  }
+  write('llmRouting', routing);
+  emit('routing');
+}
+export function profileForTask(task) {
+  const id = routing[task];
+  const p = id ? profiles.find(x => x.id === id) : null;
+  if (p && p.baseUrl && p.apiKey && p.model) return p;
+  return activeProfile();
+}
+
+// 发给 /api/analyze 等接口的模型配置（不含 thinking 等无关字段）；task 可选走分流
+export function analyzeLlmConfig(task) {
+  const p = task ? profileForTask(task) : activeProfile();
   if (!p || !p.baseUrl || !p.model) return undefined;
   return { baseUrl: p.baseUrl, apiKey: p.apiKey || '', model: p.model };
 }

@@ -13,7 +13,8 @@ let vocabHandle = null;
 let quizApi = null;
 let quizMountPromise = null;
 
-const getLlmConfig = () => store.analyzeLlmConfig() || null;
+// 默认走推理核查槽位；识图（草稿批改）与快速（翻译精评）由调用方显式传 task
+const getLlmConfig = (task) => store.analyzeLlmConfig(task || 'reasoning') || null;
 
 // ---- 联动①：跨模块唤起辅助学习 ----
 export function askTutor(payload) {

@@ -1,0 +1,17 @@
+{
+  "name": "循证学习工作台",
+  "short_name": "循证学习",
+  "description": "一手检索、依据核查、辅助学习、循证刷题、英语词卡、复习中心与本周课表，六合一让每个结论都有据可查。",
+  "lang": "zh-CN",
+  "display": "standalone",
+  "start_url": "/",
+  "scope": "/",
+  "theme_color": "#0b0c0e",
+  "background_color": "#0b0c0e",
+  "icons": [
+    { "src": "/assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/assets/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

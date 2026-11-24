@@ -606,7 +606,7 @@ export function initSearch(hub) {
         role: m.role,
         content: m.kind === 'evidence' ? (m.report?.text || m.text || '') : (m.text || ''),
       }));
-      await streamPost('/api/chat/stream', { messages, llm: store.activeProfile(), enableTools: true, tavilyKey: store.getTavilyKey() || undefined }, (ev, data) => {
+      await streamPost('/api/chat/stream', { messages, llm: store.profileForTask('fast'), enableTools: true, tavilyKey: store.getTavilyKey() || undefined }, (ev, data) => {
         if (ev === 'step') { steps.push(data); const s = stepText(data); wl.add(s.status, s.text, data); }
         else if (ev === 'answer') out = data;
         else if (ev === 'error') throw new Error(data.error);

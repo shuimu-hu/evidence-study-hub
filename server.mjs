@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { mountChatRoutes } from './server/chat.js';
 import { mountAnalyzeRoutes, getModelConfig } from './server/analyze.js';
 import { mountModulesApi } from './server/modules-api.js';
+import { mountWebdavRoutes } from './server/webdav.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 8787);
@@ -27,6 +28,7 @@ app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'evidence-st
 mountChatRoutes(app);
 mountAnalyzeRoutes(app, envConfig);
 mountModulesApi(app);
+mountWebdavRoutes(app);
 
 const pdfjsRoot = path.resolve(__dirname, 'node_modules/pdfjs-dist');
 app.get('/pdfjs/pdf.mjs', (_req, res) => res.sendFile(path.join(pdfjsRoot, 'build/pdf.mjs')));

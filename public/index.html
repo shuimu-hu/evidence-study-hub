@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="循证学习工作台：一手检索、依据核查、辅助学习、循证刷题、英语词卡（四六级+考研）、本周课表，六合一让每个结论都有据可查。">
 <title>循证学习工作台</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0b0c0e">
+<link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23c8f57a'/%3E%3Cstop offset='1' stop-color='%235ad8c8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='%230b0c0e'/%3E%3Cpath d='M32 10l6 16 16 6-16 6-6 16-6-16-16-6 16-6z' fill='url(%23g)'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/styles/base.css">
 <link rel="stylesheet" href="/styles/home.css">
@@ -341,6 +344,13 @@
       <div class="f-row"><label for="llmModel">模型名称</label><input id="llmModel" placeholder="gpt-4o-mini" maxlength="100"></div>
       <div class="f-row"><label for="llmThink">思考等级</label><select id="llmThink"><option value="auto">自动（接口默认）</option><option value="off">关闭</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></div>
       <div class="f-row"><label for="llmTavily">Tavily API Key（可选 · 搜索增强）</label><input id="llmTavily" type="password" placeholder="tvly-…（留空走免费通道；tavily.com 免费 1000 次/月）" maxlength="200" autocomplete="off"></div>
+      <details class="route-block" id="routeBlock">
+        <summary>按任务分流（可选）</summary>
+        <p class="bk-hint">为不同任务指定不同的已存配置：快速任务走轻量模型，核查与批改走深度推理模型，草稿识图走多模态模型。保持「跟随当前默认配置」则统一使用当前激活模型。</p>
+        <div class="f-row"><label for="routeFast">快速模型（词卡翻译精评 / 检索对话）</label><select id="routeFast"></select></div>
+        <div class="f-row"><label for="routeReasoning">推理核查模型（依据核查 / 辅助学习 / 刷题解析 / 作文批改）</label><select id="routeReasoning"></select></div>
+        <div class="f-row"><label for="routeVision">识图模型（草稿纸 AI 查草稿）</label><select id="routeVision"></select></div>
+      </details>
       <div class="m-actions"><button class="m-btn reset" id="llmClear">删除该模型</button><button class="m-btn" id="llmCancel">取消</button><button class="m-btn primary" id="llmSave">保存</button></div>
       <div class="backup-block">
         <div class="bk-head"><span>全站学习档案备份</span><span class="bk-safe">不含 API Key</span></div>
@@ -352,6 +362,22 @@
         </div>
         <p class="bk-status" id="backupStatus" role="status"></p>
       </div>
+      <details class="webdav-block" id="webdavBlock">
+        <summary>WebDAV 云同步（可选 · 坚果云 / Nextcloud）</summary>
+        <p class="bk-hint">把与上方完全相同的一份<strong>不含任何密钥</strong>的学习档案同步到你自己的 WebDAV 网盘，换设备后一键拉取恢复。密码仅经服务端代理发送到你填写的 WebDAV 地址，绝不写入备份文件；默认只在本机记住地址与用户名。</p>
+        <div class="f-row"><label for="wdUrl">WebDAV 文件完整 URL</label><input id="wdUrl" placeholder="https://dav.jianguoyun.com/dav/evidence-study-hub/backup.json" maxlength="300" autocomplete="off"></div>
+        <div class="f-2col">
+          <div class="f-row"><label for="wdUser">用户名</label><input id="wdUser" maxlength="120" autocomplete="off"></div>
+          <div class="f-row"><label for="wdPass">应用密码</label><input id="wdPass" type="password" maxlength="120" autocomplete="off"></div>
+        </div>
+        <label class="wd-remember"><input type="checkbox" id="wdRemember"><span>仅在当前浏览器记住连接信息（勾选后含应用密码，仅存本机 localStorage，绝不进入备份或同步包）</span></label>
+        <div class="bk-actions">
+          <button class="m-btn" id="wdTest" type="button">测试连接</button>
+          <button class="m-btn primary" id="wdPush" type="button">上传到云端（Push）</button>
+          <button class="m-btn" id="wdPull" type="button">从云端拉取恢复（Pull）</button>
+        </div>
+        <p class="bk-status" id="wdStatus" role="status"></p>
+      </details>
     </div>
   </div>
 

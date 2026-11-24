@@ -156,7 +156,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   const pad = mountScratchpad({
     onChange: () => { syncPadButtons(); syncCompare(); },
     onLearnWithDraft: info => learnWithDraft(info),
-    getLlmConfig: () => hooks.getLlmConfig?.() || null,
+    getLlmConfig: () => hooks.getLlmConfig?.('vision') || null,
     getQuestionInfo: uid => {
       const q = store.getQuestion(uid);
       if (!q) return null;

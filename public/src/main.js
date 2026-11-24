@@ -10,6 +10,7 @@ import { initReview } from './views/review.js';
 import { initCommandPalette } from './command-palette.js';
 import { initCourseSpace } from './views/course-space.js';
 import { initFocusTimer } from './focus-timer.js';
+import { initWebdav } from './webdav.js';
 
 // 拖拽选择时 click 会落在按下/松开的共同祖先上，仅凭 click 目标判断「点外面」会误关面板
 let mouseDownTarget = null;
@@ -111,9 +112,34 @@ function syncProfileSelect() {
   sel.value = editId || '';
 }
 
+// ---- 按任务分流（可选）：三个槽位引用已存配置 ID，删除配置时 store 自动清理 ----
+const ROUTE_SELECTS = { fast: 'routeFast', reasoning: 'routeReasoning', vision: 'routeVision' };
+function syncRoutingSelects() {
+  const routing = store.getLlmRouting();
+  const profiles = store.getProfiles();
+  for (const [task, id] of Object.entries(ROUTE_SELECTS)) {
+    const sel = byId(id);
+    sel.replaceChildren();
+    const follow = el('option', '跟随当前默认配置');
+    follow.value = '';
+    sel.appendChild(follow);
+    for (const pr of profiles) {
+      const o = el('option', pr.name || pr.model);
+      o.value = pr.id;
+      sel.appendChild(o);
+    }
+    sel.value = profiles.some(p => p.id === routing[task]) ? routing[task] : '';
+  }
+}
+for (const [task, id] of Object.entries(ROUTE_SELECTS)) {
+  byId(id).addEventListener('change', (e) => store.setLlmRouting({ [task]: e.target.value }));
+}
+store.subscribe('profiles', syncRoutingSelects);
+
 export function openLlmModal() {
   editId = store.getActiveId();
   syncProfileSelect();
+  syncRoutingSelects();
   fillLlmFields(store.getProfiles().find(p => p.id === editId));
   syncLlmStatus();
   llmOverlay.classList.add('open');
@@ -157,14 +183,14 @@ byId('llmClear').addEventListener('click', () => {
 store.subscribe('profiles', syncLlmStatus);
 syncLlmStatus();
 
-// ---- 全站学习档案备份（严格不含 llmProfiles / tavilyKey 等任何密钥） ----
+// ---- 全站学习档案备份（严格不含 llmProfiles / tavilyKey / llmRouting / webdavConnection 等任何密钥与本机配置） ----
 const BACKUP_KEYS = ['schedule', 'reviewCards', 'chats', 'evidenceQuiz.v1', 'evidenceQuiz.scratchpad.v1', 'vocabModule.v1', 'tutor-module-state', 'hub.verifyRuns.v1', 'deadlines', 'focusLogs', 'verifyMaterials'];
 const backupStatus = byId('backupStatus');
 function setBackupStatus(msg, isErr) {
   backupStatus.textContent = msg;
   backupStatus.classList.toggle('err', !!isErr);
 }
-byId('backupExport').addEventListener('click', () => {
+function buildBackupPayload() {
   const data = {};
   for (const key of BACKUP_KEYS) {
     try {
@@ -172,7 +198,21 @@ byId('backupExport').addEventListener('click', () => {
       if (raw != null) data[key] = JSON.parse(raw);
     } catch { /* 损坏的单项跳过，不影响其余备份 */ }
   }
-  const payload = { app: 'evidence-study-hub', kind: 'full-backup', version: 1, exportedAt: new Date().toISOString(), data };
+  return { app: 'evidence-study-hub', kind: 'full-backup', version: 1, exportedAt: new Date().toISOString(), data };
+}
+function validBackupPayload(payload) {
+  return !!(payload && payload.app === 'evidence-study-hub' && payload.kind === 'full-backup' && payload.version === 1 && payload.data && typeof payload.data === 'object');
+}
+async function applyBackupPayload(payload) {
+  for (const key of BACKUP_KEYS) {
+    if (payload.data[key] !== undefined) localStorage.setItem(key, JSON.stringify(payload.data[key]));
+  }
+  store.restoreExternalData(payload.data);
+  await reloadAfterRestore();
+  views[activeView]?.onShow?.();
+}
+byId('backupExport').addEventListener('click', () => {
+  const payload = buildBackupPayload();
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = el('a');
@@ -181,7 +221,7 @@ byId('backupExport').addEventListener('click', () => {
   a.download = `学习档案备份-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
-  setBackupStatus(`已导出 ${Object.keys(data).length} 项学习数据（不含任何 API Key）。`);
+  setBackupStatus(`已导出 ${Object.keys(payload.data).length} 项学习数据（不含任何 API Key）。`);
 });
 byId('backupImport').addEventListener('click', () => byId('backupFile').click());
 byId('backupFile').addEventListener('change', async (e) => {
@@ -190,23 +230,19 @@ byId('backupFile').addEventListener('change', async (e) => {
   if (!file) return;
   try {
     const payload = JSON.parse(await file.text());
-    if (!payload || payload.app !== 'evidence-study-hub' || payload.kind !== 'full-backup' || payload.version !== 1 || !payload.data || typeof payload.data !== 'object') {
+    if (!validBackupPayload(payload)) {
       setBackupStatus('不是本工作台导出的学习档案文件（app / kind / version 不匹配）。', true);
       return;
     }
     if (!confirm('导入将覆盖本机当前的课表、复习卡、检索对话与全部学习进度，确定继续？')) return;
-    for (const key of BACKUP_KEYS) {
-      if (payload.data[key] !== undefined) localStorage.setItem(key, JSON.stringify(payload.data[key]));
-    }
-    store.restoreExternalData(payload.data);
-    await reloadAfterRestore();
-    views[activeView]?.onShow?.();
+    await applyBackupPayload(payload);
     const when = payload.exportedAt ? new Date(payload.exportedAt).toLocaleString('zh-CN') : '未知时间';
     setBackupStatus(`已恢复学习档案（导出于 ${when}），所有模块已刷新。`);
   } catch (err) {
     setBackupStatus('导入失败：' + (err.message || '文件无法解析'), true);
   }
 });
+initWebdav({ buildBackupPayload, validBackupPayload, applyBackupPayload });
 
 // ---- 右键快捷菜单 ----
 const ctxMenu = byId('ctxMenu');
@@ -267,6 +303,40 @@ hub.prefillSearchQuestion = (q) => { showView('search'); views.search.prefillQue
 initCommandPalette(hub);
 byId('cardsBtn').addEventListener('click', () => openReviewCardsDialog());
 showView('home');
+
+// ---- PWA：SW 注册 / 安装入口 / 离线徽章 ----
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => { /* 不支持或注册失败时静默跳过 */ });
+  });
+}
+let installPrompt = null;
+const installBtn = el('button', '安装到桌面 / 平板', 'pwa-install-btn');
+installBtn.type = 'button';
+installBtn.hidden = true;
+document.querySelector('.sidebar-footer').before(installBtn);
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  installBtn.hidden = false;
+});
+installBtn.addEventListener('click', async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  try { await installPrompt.userChoice; } catch { /* 用户取消 */ }
+  installPrompt = null;
+  installBtn.hidden = true;
+});
+window.addEventListener('appinstalled', () => { installPrompt = null; installBtn.hidden = true; });
+
+const offlineBadge = el('div', '当前离线：刷题 / 词卡 / 复习中心 / 课表仍可正常使用', 'offline-badge');
+offlineBadge.setAttribute('role', 'status');
+offlineBadge.hidden = true;
+document.body.appendChild(offlineBadge);
+function syncOnlineBadge() { offlineBadge.hidden = navigator.onLine; }
+window.addEventListener('online', syncOnlineBadge);
+window.addEventListener('offline', syncOnlineBadge);
+syncOnlineBadge();
 
 document.addEventListener('contextmenu', (e) => {
   e.preventDefault();

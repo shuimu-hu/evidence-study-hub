@@ -362,6 +362,25 @@ body.light .theme-toggle .moon { display: none; }
 .bk-status { margin-top: 9px; color: var(--ok); font-size: 11px; line-height: 1.6; min-height: 0; }
 .bk-status.err { color: var(--danger); }
 
+/* 按任务分流 / WebDAV 云同步（设置弹窗内折叠区） */
+.route-block, .webdav-block { margin-top: 14px; padding: 13px 16px; border: 1px solid var(--border-strong); border-radius: 16px; background: var(--surface-soft); }
+.route-block summary, .webdav-block summary { cursor: pointer; font-size: 12.5px; font-weight: 600; }
+.route-block[open] summary, .webdav-block[open] summary { margin-bottom: 10px; }
+.route-block .f-row, .webdav-block .f-row { margin-bottom: 11px; }
+.wd-remember { display: flex; align-items: flex-start; gap: 7px; margin: 2px 0 12px; color: var(--text-muted); font-size: 10.5px; line-height: 1.6; cursor: pointer; }
+.wd-remember input { margin-top: 2px; accent-color: var(--brand); }
+
+/* PWA：安装入口与离线徽章 */
+.pwa-install-btn { margin: 10px 10px 0; padding: 9px 12px; border: 1px solid var(--brand-line); border-radius: 11px; background: var(--brand-soft); color: var(--brand); font-size: 11px; cursor: pointer; text-align: center; }
+.pwa-install-btn:hover { background: color-mix(in srgb, var(--brand-soft) 78%, var(--brand)); }
+.offline-badge {
+  position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 120;
+  max-width: min(92vw, 480px); padding: 8px 14px;
+  border: 1px solid var(--border-strong); border-radius: 999px;
+  background: var(--modal-bg); color: var(--text-secondary); font-size: 11px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .25);
+}
+
 /* 右键快捷菜单 */
 .ctx-menu {
   position: fixed; z-index: 300; min-width: 172px; padding: 6px;
