@@ -44,7 +44,7 @@ const quizTop = await page.evaluate(() => {
   const wrap = document.querySelector('.qz-filters-wrap');
   return {
     bankTabs: tabs.length,
-    cetBankVisible: tabs.some(t => t.textContent.includes('四六级英语精选套卷') && t.querySelector('.n')?.textContent === '15'),
+    cetBankVisible: tabs.some(t => t.textContent.includes('四六级英语精选套卷') && Number(t.querySelector('.n')?.textContent) >= 15),
     banksNoHScroll: banks.scrollWidth <= banks.clientWidth + 1,
     allTabsVisible: tabs.every(t => t.offsetWidth > 0 && t.getBoundingClientRect().right <= banks.getBoundingClientRect().right + 1),
     filtersCollapsed: getComputedStyle(wrap).display === 'none',

@@ -1,6 +1,6 @@
 {
-  "name": "四六级英语精选套卷 · CET-4 与 CET-6",
-  "description": "15 道原创四六级英语题：CET-4 社区修理咖啡馆仔细阅读 5 题、CET-6 数字孪生学术阅读 5 题、语境词汇单选 3 题、文化与技术汉译英 2 题。阅读题附完整原文、逐题定位句及干扰项分析。",
+  "name": "四六级英语精选套卷 · CET-4 四套全真题型",
+  "description": "60 道原创四六级英语套卷（4 套完整题组）：含 8 篇高质量仔细阅读（40 题，每题附 100% 逐字命中定位句与全干扰项解析）、12 道语境高频词汇单选、8 道文化与现代生活段落汉译英。",
   "questions": [
     {
       "id": 1,
@@ -293,6 +293,882 @@
         "While artificial intelligence can improve productivity, it may also put some workers at a disadvantage; therefore, the benefits of technological progress should be shared more widely."
       ],
       "explanation": "【解析】“在……的同时”可用 While 引导让步状语从句；“使部分劳动者处于不利地位”对应固定搭配 put some workers at a disadvantage，不能直译为 make… in a bad position。“因此”用 therefore 连接结果；“成果应当被更广泛地分享”处理为 the benefits… should be shared more widely，其中 benefits 比 achievements 更自然地表示发展带来的实际收益。\n【高频考点词】artificial intelligence 人工智能；productivity 生产效率；at a disadvantage 处于不利地位；therefore 因此；benefit 益处、成果；technological progress 技术进步；share 分享。"
+    },
+    {
+      "id": 16,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "16",
+      "score": 2,
+      "paper": "四级精选套卷一 · 仔细阅读 Passage A",
+      "chapter": "四级套卷一·阅读A",
+      "chNo": 4,
+      "source": "四级精选套卷一 · CET-4 Set 1 · Passage A · 第1题",
+      "stem": "【阅读原文 · CET-4 Set 1 · Passage A】\n\nOver the past two semesters, lecture halls across many universities have grown noticeably quieter as laptops and AI transcription apps replace spiral notebooks. With a single tap, students can record a ninety-minute talk, receive a neat summary, and search for key formulas before exams. On the surface, the shift seems like an obvious victory for efficiency.\n\nYet cognitive researchers warn that frictionless note-taking can come at a hidden cost. When students write by hand, they cannot copy every word the professor says. Instead, they must listen selectively, compress complex explanations into their own phrases, and organize relationships on the page. That mental effort, inconvenient as it feels in the moment, is precisely what strengthens long-term recall.\n\nBy contrast, automatic transcripts encourage a passive habit that psychologists call the illusion of competence. Looking at a clean, complete document stored in the cloud makes learners feel as though they have mastered the material, even when their attention drifted throughout the class. When test questions require applying a principle to an unfamiliar case, students who only skimmed AI summaries often struggle to reconstruct the reasoning.\n\nThis does not mean students should abandon digital tools altogether. In a recent campus trial, instructors asked one group to take brief handwritten notes during class and then compare them afterward with an AI-generated outline to catch missed definitions. That hybrid group outperformed both pure-handwriting and pure-AI peers on conceptual exams taken three weeks later.\n\nThe lesson for modern learners is less about choosing paper over screens than about keeping the brain actively engaged. Technology works best as a second-round editor that checks blind spots rather than a substitute that does the initial thinking for you.\n\n【题目】Why do cognitive researchers think handwritten note-taking aids long-term recall?",
+      "options": [
+        "It produces cleaner summaries than digital applications.",
+        "It allows students to record every word spoken in class.",
+        "It forces learners to filter and rephrase ideas actively.",
+        "It prevents students from using laptops before exams."
+      ],
+      "answer": "C",
+      "explanation": "【定位句】Instead, they must listen selectively, compress complex explanations into their own phrases, and organize relationships on the page.\n【解析】第二段指出，手写笔记无法逐字抄录教授的话，因此学生必须有选择地倾听、用自己的话压缩复杂解释并梳理逻辑关系，这种主动认知加工正是强化长期记忆的关键，选 C。\n【干扰项】B 与原文 cannot copy every word 相反；D 原文未说手写是为了阻止考前用电脑；A 更整洁的摘要是 AI 软件的特点而非手写优势。\n【高频考点词】frictionless 无阻力的；selectively 有选择地；compress 压缩、提炼；long-term recall 长期记忆。"
+    },
+    {
+      "id": 17,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "17",
+      "score": 2,
+      "paper": "四级精选套卷一 · 仔细阅读 Passage A",
+      "chapter": "四级套卷一·阅读A",
+      "chNo": 4,
+      "source": "四级精选套卷一 · CET-4 Set 1 · Passage A · 第2题",
+      "stem": "【阅读原文 · CET-4 Set 1 · Passage A】\n\nOver the past two semesters, lecture halls across many universities have grown noticeably quieter as laptops and AI transcription apps replace spiral notebooks. With a single tap, students can record a ninety-minute talk, receive a neat summary, and search for key formulas before exams. On the surface, the shift seems like an obvious victory for efficiency.\n\nYet cognitive researchers warn that frictionless note-taking can come at a hidden cost. When students write by hand, they cannot copy every word the professor says. Instead, they must listen selectively, compress complex explanations into their own phrases, and organize relationships on the page. That mental effort, inconvenient as it feels in the moment, is precisely what strengthens long-term recall.\n\nBy contrast, automatic transcripts encourage a passive habit that psychologists call the illusion of competence. Looking at a clean, complete document stored in the cloud makes learners feel as though they have mastered the material, even when their attention drifted throughout the class. When test questions require applying a principle to an unfamiliar case, students who only skimmed AI summaries often struggle to reconstruct the reasoning.\n\nThis does not mean students should abandon digital tools altogether. In a recent campus trial, instructors asked one group to take brief handwritten notes during class and then compare them afterward with an AI-generated outline to catch missed definitions. That hybrid group outperformed both pure-handwriting and pure-AI peers on conceptual exams taken three weeks later.\n\nThe lesson for modern learners is less about choosing paper over screens than about keeping the brain actively engaged. Technology works best as a second-round editor that checks blind spots rather than a substitute that does the initial thinking for you.\n\n【题目】What does \"the illusion of competence\" in Paragraph 3 refer to?",
+      "options": [
+        "The confidence gained from solving unfamiliar exam problems",
+        "The anxiety caused by losing notes stored in the cloud",
+        "The belief that AI software can replace university professors",
+        "The false sense of mastery created by owning neat transcripts"
+      ],
+      "answer": "D",
+      "explanation": "【定位句】Looking at a clean, complete document stored in the cloud makes learners feel as though they have mastered the material, even when their attention drifted throughout the class.\n【解析】第三段明确解释了“能力错觉”：看着云端里干净完整的转写稿，学习者会误以为自己已经掌握了内容，即便上课时一直走神。D 准确概括这一含义。\n【干扰项】C 原文未提取代教授；A 原文指出遇陌生题时这类学生反而吃力；B 原文未提云端丢失笔记引发焦虑。\n【高频考点词】transcript 转写稿；illusion of competence 能力错觉；drift 走神、漂移；reconstruct 重建。"
+    },
+    {
+      "id": 18,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "18",
+      "score": 2,
+      "paper": "四级精选套卷一 · 仔细阅读 Passage A",
+      "chapter": "四级套卷一·阅读A",
+      "chNo": 4,
+      "source": "四级精选套卷一 · CET-4 Set 1 · Passage A · 第3题",
+      "stem": "【阅读原文 · CET-4 Set 1 · Passage A】\n\nOver the past two semesters, lecture halls across many universities have grown noticeably quieter as laptops and AI transcription apps replace spiral notebooks. With a single tap, students can record a ninety-minute talk, receive a neat summary, and search for key formulas before exams. On the surface, the shift seems like an obvious victory for efficiency.\n\nYet cognitive researchers warn that frictionless note-taking can come at a hidden cost. When students write by hand, they cannot copy every word the professor says. Instead, they must listen selectively, compress complex explanations into their own phrases, and organize relationships on the page. That mental effort, inconvenient as it feels in the moment, is precisely what strengthens long-term recall.\n\nBy contrast, automatic transcripts encourage a passive habit that psychologists call the illusion of competence. Looking at a clean, complete document stored in the cloud makes learners feel as though they have mastered the material, even when their attention drifted throughout the class. When test questions require applying a principle to an unfamiliar case, students who only skimmed AI summaries often struggle to reconstruct the reasoning.\n\nThis does not mean students should abandon digital tools altogether. In a recent campus trial, instructors asked one group to take brief handwritten notes during class and then compare them afterward with an AI-generated outline to catch missed definitions. That hybrid group outperformed both pure-handwriting and pure-AI peers on conceptual exams taken three weeks later.\n\nThe lesson for modern learners is less about choosing paper over screens than about keeping the brain actively engaged. Technology works best as a second-round editor that checks blind spots rather than a substitute that does the initial thinking for you.\n\n【题目】What did the campus trial in Paragraph 4 reveal?",
+      "options": [
+        "Combining brief handwritten notes with AI review worked best.",
+        "Instructors banned AI transcription apps after three weeks.",
+        "Pure handwriting always beat every digital method by a wide margin.",
+        "Students using only AI summaries scored highest on conceptual tests."
+      ],
+      "answer": "A",
+      "explanation": "【定位句】That hybrid group outperformed both pure-handwriting and pure-AI peers on conceptual exams taken three weeks later.\n【解析】第四段说明，课上先简短手写笔记、课后再对照 AI 大纲查漏补缺的混合组，在三周后的概念考试中同时胜过纯手写组和纯 AI 组，选 A。\n【干扰项】C 忽略了混合组表现优于纯手写组；D 与结果相反；B 原文未提禁用软件。\n【高频考点词】hybrid 混合的；outperform 表现优于；conceptual 概念性的；outline 大纲。"
+    },
+    {
+      "id": 19,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "19",
+      "score": 2,
+      "paper": "四级精选套卷一 · 仔细阅读 Passage A",
+      "chapter": "四级套卷一·阅读A",
+      "chNo": 4,
+      "source": "四级精选套卷一 · CET-4 Set 1 · Passage A · 第4题",
+      "stem": "【阅读原文 · CET-4 Set 1 · Passage A】\n\nOver the past two semesters, lecture halls across many universities have grown noticeably quieter as laptops and AI transcription apps replace spiral notebooks. With a single tap, students can record a ninety-minute talk, receive a neat summary, and search for key formulas before exams. On the surface, the shift seems like an obvious victory for efficiency.\n\nYet cognitive researchers warn that frictionless note-taking can come at a hidden cost. When students write by hand, they cannot copy every word the professor says. Instead, they must listen selectively, compress complex explanations into their own phrases, and organize relationships on the page. That mental effort, inconvenient as it feels in the moment, is precisely what strengthens long-term recall.\n\nBy contrast, automatic transcripts encourage a passive habit that psychologists call the illusion of competence. Looking at a clean, complete document stored in the cloud makes learners feel as though they have mastered the material, even when their attention drifted throughout the class. When test questions require applying a principle to an unfamiliar case, students who only skimmed AI summaries often struggle to reconstruct the reasoning.\n\nThis does not mean students should abandon digital tools altogether. In a recent campus trial, instructors asked one group to take brief handwritten notes during class and then compare them afterward with an AI-generated outline to catch missed definitions. That hybrid group outperformed both pure-handwriting and pure-AI peers on conceptual exams taken three weeks later.\n\nThe lesson for modern learners is less about choosing paper over screens than about keeping the brain actively engaged. Technology works best as a second-round editor that checks blind spots rather than a substitute that does the initial thinking for you.\n\n【题目】What role should technology play in note-taking according to the last paragraph?",
+      "options": [
+        "A replacement for listening attentively during lectures",
+        "A reviewer that helps learners spot missed points afterward",
+        "A storage system meant only for memorizing key formulas",
+        "A tool reserved exclusively for complex science courses"
+      ],
+      "answer": "B",
+      "explanation": "【定位句】Technology works best as a second-round editor that checks blind spots rather than a substitute that does the initial thinking for you.\n【解析】末段强调技术最适合充当“第二轮编辑”，用来检查知识盲点，而不是替你完成最初的思考，B 与此精准对应。\n【干扰项】A 与 rather than a substitute 相反；C、D 均属无中生有且过于绝对。\n【高频考点词】blind spot 盲点；substitute 替代品；initial 最初的；engaged 投入的。"
+    },
+    {
+      "id": 20,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "20",
+      "score": 2,
+      "paper": "四级精选套卷一 · 仔细阅读 Passage A",
+      "chapter": "四级套卷一·阅读A",
+      "chNo": 4,
+      "source": "四级精选套卷一 · CET-4 Set 1 · Passage A · 第5题",
+      "stem": "【阅读原文 · CET-4 Set 1 · Passage A】\n\nOver the past two semesters, lecture halls across many universities have grown noticeably quieter as laptops and AI transcription apps replace spiral notebooks. With a single tap, students can record a ninety-minute talk, receive a neat summary, and search for key formulas before exams. On the surface, the shift seems like an obvious victory for efficiency.\n\nYet cognitive researchers warn that frictionless note-taking can come at a hidden cost. When students write by hand, they cannot copy every word the professor says. Instead, they must listen selectively, compress complex explanations into their own phrases, and organize relationships on the page. That mental effort, inconvenient as it feels in the moment, is precisely what strengthens long-term recall.\n\nBy contrast, automatic transcripts encourage a passive habit that psychologists call the illusion of competence. Looking at a clean, complete document stored in the cloud makes learners feel as though they have mastered the material, even when their attention drifted throughout the class. When test questions require applying a principle to an unfamiliar case, students who only skimmed AI summaries often struggle to reconstruct the reasoning.\n\nThis does not mean students should abandon digital tools altogether. In a recent campus trial, instructors asked one group to take brief handwritten notes during class and then compare them afterward with an AI-generated outline to catch missed definitions. That hybrid group outperformed both pure-handwriting and pure-AI peers on conceptual exams taken three weeks later.\n\nThe lesson for modern learners is less about choosing paper over screens than about keeping the brain actively engaged. Technology works best as a second-round editor that checks blind spots rather than a substitute that does the initial thinking for you.\n\n【题目】What is the author's attitude toward digital note-taking tools?",
+      "options": [
+        "Completely hostile",
+        "Blindly enthusiastic",
+        "Balanced and pragmatic",
+        "Indifferent and skeptical"
+      ],
+      "answer": "C",
+      "explanation": "【定位句】This does not mean students should abandon digital tools altogether.\n【解析】作者既指出纯依赖 AI 笔记会带来“能力错觉”，又明确表示不必全盘抛弃数字工具，而是倡导手写初记 + AI 复盘的务实组合，态度客观平衡，选 C。\n【干扰项】A 过于极端；B 忽略了文章对被动依赖的警示；D 漠不关心与作者积极提出教学建议不符。\n【高频考点词】abandon 抛弃；pragmatic 务实的；hostile 敌对的；indifferent 漠不关心的。"
+    },
+    {
+      "id": 21,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "21",
+      "score": 2,
+      "paper": "四级精选套卷一 · 仔细阅读 Passage B",
+      "chapter": "四级套卷一·阅读B",
+      "chNo": 5,
+      "source": "四级精选套卷一 · CET-4 Set 1 · Passage B · 第1题",
+      "stem": "【阅读原文 · CET-4 Set 1 · Passage B】\n\nIn crowded megacities, large central parks often sit far from the neighborhoods where students and office workers spend most of their week. Recognizing this gap, urban planners have increasingly turned to pocket parks—tiny green spaces built on vacant corner lots, beneath elevated bridges, or along narrow alleyways. Though some cover less than half the size of a basketball court, their impact on daily well-being can be surprisingly large.\n\nEnvironmental psychologists trace this benefit to what they call attention restoration. Navigating traffic, checking notifications, and meeting tight deadlines drain our directed attention, leaving people irritable and mentally exhausted. Brief contact with moving leaves, dappled sunlight, and birdsong allows the brain's focus system to rest without demanding conscious effort.\n\nField studies suggest that even a twelve-minute break in a shaded pocket park can measurably lower heart rates and improve performance on subsequent memory tasks. Crucially, proximity matters more than grandeur. Residents rarely travel forty minutes across town for a casual afternoon stroll, whereas a bench framed by bamboo and flowering shrubs two blocks away becomes part of their everyday routine.\n\nDesigning a successful micro-park, however, requires more than planting grass and setting out a few chairs. Poorly lit spaces tucked behind blank walls tend to feel unsafe and remain empty after dusk. Planners who invite nearby shopkeepers, retirees, and college students to co-design seating, shade canopies, and small community book boxes report far higher visitor numbers and much lower maintenance costs, because neighbors take pride in caring for the site.\n\nAs cities densify, pocket parks show that restorative nature need not be reserved for weekend excursions. Woven thoughtfully into ordinary street corners, small patches of green can turn a stressful commute into a brief moment of recovery.\n\n【题目】Why have urban planners increasingly developed pocket parks?",
+      "options": [
+        "City governments can no longer afford to maintain big parks.",
+        "Basketball courts have fallen out of favor with young residents.",
+        "Elevated bridges require grass underneath to remain safe.",
+        "Large central parks are often too far for residents to use daily."
+      ],
+      "answer": "D",
+      "explanation": "【定位句】In crowded megacities, large central parks often sit far from the neighborhoods where students and office workers spend most of their week.\n【解析】首段指出，大城市里的大型中央公园往往离学生和上班族平时居住、工作的街区太远，规划者因此利用边角空地建造口袋公园来弥补这一空缺，选 D。\n【干扰项】A 原文未提财政无力维护大公园；B 篮球场只是用来类比面积大小；C 原文未提桥梁安全需要种草。\n【高频考点词】megacity 超大城市；vacant 空置的；elevated bridge 高架桥；well-being 身心健康。"
+    },
+    {
+      "id": 22,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "22",
+      "score": 2,
+      "paper": "四级精选套卷一 · 仔细阅读 Passage B",
+      "chapter": "四级套卷一·阅读B",
+      "chNo": 5,
+      "source": "四级精选套卷一 · CET-4 Set 1 · Passage B · 第2题",
+      "stem": "【阅读原文 · CET-4 Set 1 · Passage B】\n\nIn crowded megacities, large central parks often sit far from the neighborhoods where students and office workers spend most of their week. Recognizing this gap, urban planners have increasingly turned to pocket parks—tiny green spaces built on vacant corner lots, beneath elevated bridges, or along narrow alleyways. Though some cover less than half the size of a basketball court, their impact on daily well-being can be surprisingly large.\n\nEnvironmental psychologists trace this benefit to what they call attention restoration. Navigating traffic, checking notifications, and meeting tight deadlines drain our directed attention, leaving people irritable and mentally exhausted. Brief contact with moving leaves, dappled sunlight, and birdsong allows the brain's focus system to rest without demanding conscious effort.\n\nField studies suggest that even a twelve-minute break in a shaded pocket park can measurably lower heart rates and improve performance on subsequent memory tasks. Crucially, proximity matters more than grandeur. Residents rarely travel forty minutes across town for a casual afternoon stroll, whereas a bench framed by bamboo and flowering shrubs two blocks away becomes part of their everyday routine.\n\nDesigning a successful micro-park, however, requires more than planting grass and setting out a few chairs. Poorly lit spaces tucked behind blank walls tend to feel unsafe and remain empty after dusk. Planners who invite nearby shopkeepers, retirees, and college students to co-design seating, shade canopies, and small community book boxes report far higher visitor numbers and much lower maintenance costs, because neighbors take pride in caring for the site.\n\nAs cities densify, pocket parks show that restorative nature need not be reserved for weekend excursions. Woven thoughtfully into ordinary street corners, small patches of green can turn a stressful commute into a brief moment of recovery.\n\n【题目】How does brief contact with natural elements help exhausted city dwellers?",
+      "options": [
+        "It allows directed attention to recover without deliberate effort.",
+        "It increases heart rates enough to boost physical endurance.",
+        "It eliminates the pressure of meeting workplace deadlines.",
+        "It trains people to ignore all mobile notifications permanently."
+      ],
+      "answer": "A",
+      "explanation": "【定位句】Brief contact with moving leaves, dappled sunlight, and birdsong allows the brain's focus system to rest without demanding conscious effort.\n【解析】第二段解释了“注意力恢复”机制：摇曳的树叶、斑驳的阳光和鸟鸣能让大脑的专注系统在不费意识力气的情况下得到休整，选 A。\n【干扰项】D 原文未说永久忽略通知；B 与第三段 lower heart rates 相反；C 公园无法直接消除截止日期压力。\n【高频考点词】restoration 恢复；directed attention 定向注意力；irritable 易怒的；dappled 斑驳的。"
+    },
+    {
+      "id": 23,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "23",
+      "score": 2,
+      "paper": "四级精选套卷一 · 仔细阅读 Passage B",
+      "chapter": "四级套卷一·阅读B",
+      "chNo": 5,
+      "source": "四级精选套卷一 · CET-4 Set 1 · Passage B · 第3题",
+      "stem": "【阅读原文 · CET-4 Set 1 · Passage B】\n\nIn crowded megacities, large central parks often sit far from the neighborhoods where students and office workers spend most of their week. Recognizing this gap, urban planners have increasingly turned to pocket parks—tiny green spaces built on vacant corner lots, beneath elevated bridges, or along narrow alleyways. Though some cover less than half the size of a basketball court, their impact on daily well-being can be surprisingly large.\n\nEnvironmental psychologists trace this benefit to what they call attention restoration. Navigating traffic, checking notifications, and meeting tight deadlines drain our directed attention, leaving people irritable and mentally exhausted. Brief contact with moving leaves, dappled sunlight, and birdsong allows the brain's focus system to rest without demanding conscious effort.\n\nField studies suggest that even a twelve-minute break in a shaded pocket park can measurably lower heart rates and improve performance on subsequent memory tasks. Crucially, proximity matters more than grandeur. Residents rarely travel forty minutes across town for a casual afternoon stroll, whereas a bench framed by bamboo and flowering shrubs two blocks away becomes part of their everyday routine.\n\nDesigning a successful micro-park, however, requires more than planting grass and setting out a few chairs. Poorly lit spaces tucked behind blank walls tend to feel unsafe and remain empty after dusk. Planners who invite nearby shopkeepers, retirees, and college students to co-design seating, shade canopies, and small community book boxes report far higher visitor numbers and much lower maintenance costs, because neighbors take pride in caring for the site.\n\nAs cities densify, pocket parks show that restorative nature need not be reserved for weekend excursions. Woven thoughtfully into ordinary street corners, small patches of green can turn a stressful commute into a brief moment of recovery.\n\n【题目】What makes a pocket park more likely to become part of residents' daily routine?",
+      "options": [
+        "Its impressive size and rare plant species",
+        "Its closeness to where people live and work",
+        "Its reputation as a famous weekend attraction",
+        "Its strict rules limiting visits to twelve minutes"
+      ],
+      "answer": "B",
+      "explanation": "【定位句】Crucially, proximity matters more than grandeur.\n【解析】第三段强调“近在咫尺比宏伟壮观更重要”，居民很少为下午散步坐车四十分钟，但离家两个街区的小绿地就能融入日常，选 B。\n【干扰项】A 与 proximity matters more than grandeur 相反；C 末段强调非仅限周末远游；D 12 分钟是研究中的休憩时长，并非公园限流规定。\n【高频考点词】proximity 邻近、距离近；grandeur 宏伟；subsequent 随后的；stroll 散步。"
+    },
+    {
+      "id": 24,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "24",
+      "score": 2,
+      "paper": "四级精选套卷一 · 仔细阅读 Passage B",
+      "chapter": "四级套卷一·阅读B",
+      "chNo": 5,
+      "source": "四级精选套卷一 · CET-4 Set 1 · Passage B · 第4题",
+      "stem": "【阅读原文 · CET-4 Set 1 · Passage B】\n\nIn crowded megacities, large central parks often sit far from the neighborhoods where students and office workers spend most of their week. Recognizing this gap, urban planners have increasingly turned to pocket parks—tiny green spaces built on vacant corner lots, beneath elevated bridges, or along narrow alleyways. Though some cover less than half the size of a basketball court, their impact on daily well-being can be surprisingly large.\n\nEnvironmental psychologists trace this benefit to what they call attention restoration. Navigating traffic, checking notifications, and meeting tight deadlines drain our directed attention, leaving people irritable and mentally exhausted. Brief contact with moving leaves, dappled sunlight, and birdsong allows the brain's focus system to rest without demanding conscious effort.\n\nField studies suggest that even a twelve-minute break in a shaded pocket park can measurably lower heart rates and improve performance on subsequent memory tasks. Crucially, proximity matters more than grandeur. Residents rarely travel forty minutes across town for a casual afternoon stroll, whereas a bench framed by bamboo and flowering shrubs two blocks away becomes part of their everyday routine.\n\nDesigning a successful micro-park, however, requires more than planting grass and setting out a few chairs. Poorly lit spaces tucked behind blank walls tend to feel unsafe and remain empty after dusk. Planners who invite nearby shopkeepers, retirees, and college students to co-design seating, shade canopies, and small community book boxes report far higher visitor numbers and much lower maintenance costs, because neighbors take pride in caring for the site.\n\nAs cities densify, pocket parks show that restorative nature need not be reserved for weekend excursions. Woven thoughtfully into ordinary street corners, small patches of green can turn a stressful commute into a brief moment of recovery.\n\n【题目】Why do co-designed pocket parks tend to have lower maintenance costs?",
+      "options": [
+        "Volunteers replace municipal workers in every city district.",
+        "They require neither lighting nor shade structures.",
+        "Local residents feel proud of the space and help look after it.",
+        "Nearby shopkeepers pay all construction expenses upfront."
+      ],
+      "answer": "C",
+      "explanation": "【定位句】Planners who invite nearby shopkeepers, retirees, and college students to co-design seating, shade canopies, and small community book boxes report far higher visitor numbers and much lower maintenance costs, because neighbors take pride in caring for the site.\n【解析】第四段说明，邀请周边商户、退休老人和大学生共同设计后，邻里会对这片空间产生自豪感并主动爱护它，从而显著降低维护成本，选 C。\n【干扰项】A 过于绝对；B 与文中强调良好照明和遮阳棚相反；D 原文未提商户承担建设费。\n【高频考点词】canopy 遮阳棚；maintenance 维护；take pride in 以……为傲；dusk 黄昏。"
+    },
+    {
+      "id": 25,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "25",
+      "score": 2,
+      "paper": "四级精选套卷一 · 仔细阅读 Passage B",
+      "chapter": "四级套卷一·阅读B",
+      "chNo": 5,
+      "source": "四级精选套卷一 · CET-4 Set 1 · Passage B · 第5题",
+      "stem": "【阅读原文 · CET-4 Set 1 · Passage B】\n\nIn crowded megacities, large central parks often sit far from the neighborhoods where students and office workers spend most of their week. Recognizing this gap, urban planners have increasingly turned to pocket parks—tiny green spaces built on vacant corner lots, beneath elevated bridges, or along narrow alleyways. Though some cover less than half the size of a basketball court, their impact on daily well-being can be surprisingly large.\n\nEnvironmental psychologists trace this benefit to what they call attention restoration. Navigating traffic, checking notifications, and meeting tight deadlines drain our directed attention, leaving people irritable and mentally exhausted. Brief contact with moving leaves, dappled sunlight, and birdsong allows the brain's focus system to rest without demanding conscious effort.\n\nField studies suggest that even a twelve-minute break in a shaded pocket park can measurably lower heart rates and improve performance on subsequent memory tasks. Crucially, proximity matters more than grandeur. Residents rarely travel forty minutes across town for a casual afternoon stroll, whereas a bench framed by bamboo and flowering shrubs two blocks away becomes part of their everyday routine.\n\nDesigning a successful micro-park, however, requires more than planting grass and setting out a few chairs. Poorly lit spaces tucked behind blank walls tend to feel unsafe and remain empty after dusk. Planners who invite nearby shopkeepers, retirees, and college students to co-design seating, shade canopies, and small community book boxes report far higher visitor numbers and much lower maintenance costs, because neighbors take pride in caring for the site.\n\nAs cities densify, pocket parks show that restorative nature need not be reserved for weekend excursions. Woven thoughtfully into ordinary street corners, small patches of green can turn a stressful commute into a brief moment of recovery.\n\n【题目】What is the main message of the passage?",
+      "options": [
+        "Weekend trips to national forests are ineffective for relieving stress.",
+        "Megacities should replace narrow alleyways with sports facilities.",
+        "Community book boxes are the primary reason people visit parks.",
+        "Small, well-designed urban green spaces offer accessible daily restoration."
+      ],
+      "answer": "D",
+      "explanation": "【定位句】Woven thoughtfully into ordinary street corners, small patches of green can turn a stressful commute into a brief moment of recovery.\n【解析】全文围绕口袋公园如何以小体量、高可达性和共建设计为都市人提供日常注意力恢复展开，D 完整准确概括主旨。\n【干扰项】A 原文并未否定周末郊游；B 偏离绿地主题；C 社区书箱只是设计元素之一，非主要原因。\n【高频考点词】densify 密集化；restorative 有助恢复精力的；excursion 短途远足；patch 一小块。"
+    },
+    {
+      "id": 26,
+      "type": "single",
+      "typeLabel": "语境词汇",
+      "no": "26",
+      "score": 2,
+      "paper": "四级精选套卷一 · 词汇理解",
+      "chapter": "四级套卷一·词汇",
+      "chNo": 5,
+      "source": "四级精选套卷一 · 词汇单选 · 第1题",
+      "stem": "Freshmen often need a few weeks to ______ to the faster pace and greater independence of university life.",
+      "options": [
+        "adapt",
+        "adept",
+        "adore",
+        "adopt"
+      ],
+      "answer": "A",
+      "explanation": "【解析】固定搭配 adapt to 表示“适应……”，句意为“大一新生通常需要几周时间来适应大学更快的节奏和更高的独立性”。adopt 意为“采纳、收养”；adept 是形容词“熟练的”；adore 意为“热爱、崇拜”。\n【高频考点词】adapt to 适应；adopt 采纳、收养；adept 熟练的；independence 独立性。"
+    },
+    {
+      "id": 27,
+      "type": "single",
+      "typeLabel": "语境词汇",
+      "no": "27",
+      "score": 2,
+      "paper": "四级精选套卷一 · 词汇理解",
+      "chapter": "四级套卷一·词汇",
+      "chNo": 5,
+      "source": "四级精选套卷一 · 词汇单选 · 第2题",
+      "stem": "Local historians launched a digital archive to ______ folk songs and dialects before they fade from memory.",
+      "options": [
+        "reserve",
+        "preserve",
+        "deserve",
+        "observe"
+      ],
+      "answer": "B",
+      "explanation": "【解析】由 before they fade from memory（在它们从记忆中消逝之前）可知，建数字档案馆是为了“保护、保存”民歌与方言，选 preserve。deserve 值得；observe 观察、遵守；reserve 预订、保留（座位/权利等）。\n【高频考点词】preserve 保护、保存；dialect 方言；fade 消逝；archive 档案馆。"
+    },
+    {
+      "id": 28,
+      "type": "single",
+      "typeLabel": "语境词汇",
+      "no": "28",
+      "score": 2,
+      "paper": "四级精选套卷一 · 词汇理解",
+      "chapter": "四级套卷一·词汇",
+      "chNo": 5,
+      "source": "四级精选套卷一 · 词汇单选 · 第3题",
+      "stem": "Regular exercise and balanced meals both ______ significantly to a student's ability to stay focused during exam week.",
+      "options": [
+        "attribute",
+        "distribute",
+        "contribute",
+        "substitute"
+      ],
+      "answer": "C",
+      "explanation": "【解析】固定搭配 contribute to 意为“有助于、促成”，句意为“规律运动和均衡饮食都有助于学生在考试周保持专注”。attribute A to B 把 A 归因于 B；distribute 分发；substitute 替代。\n【高频考点词】contribute to 有助于；attribute 归因于；distribute 分发；balanced 均衡的。"
+    },
+    {
+      "id": 29,
+      "type": "subjective",
+      "typeLabel": "汉译英",
+      "no": "29",
+      "score": 2,
+      "paper": "四级精选套卷一 · 段落汉译英",
+      "chapter": "四级套卷一·翻译",
+      "chNo": 6,
+      "source": "四级精选套卷一 · 汉译英 · 第1题",
+      "stem": "请将下列段落译成英文：\n二十四节气（the 24 Solar Terms）反映了中国古人对气候与农时变化的细致观察。如今，许多家庭依然保留着按节气调整饮食的传统，比如冬至吃饺子、立春吃春饼，以此表达对健康与团圆的美好祝愿。",
+      "answer": [
+        "The 24 Solar Terms reflect ancient Chinese people's careful observation of changes in climate and farming seasons. Today, many families still maintain the tradition of adjusting their diet according to the solar terms—such as eating dumplings on the Winter Solstice and spring pancakes on the Beginning of Spring—to express their warm wishes for health and family reunion."
+      ],
+      "explanation": "【解析】首句主干为 The 24 Solar Terms reflect...，“细致观察”译为 careful observation，“农时变化”处理为 changes in climate and farming seasons。第二句用 maintain the tradition of doing 表示“保留……传统”，冬至（Winter Solstice）、立春（Beginning of Spring）用破折号或 such as 顺滑插入，末尾用不定式 to express... 表目的。\n【高频考点词】solar terms 节气；adjust 调整；Winter Solstice 冬至；reunion 团圆；maintain 保持。"
+    },
+    {
+      "id": 30,
+      "type": "subjective",
+      "typeLabel": "汉译英",
+      "no": "30",
+      "score": 2,
+      "paper": "四级精选套卷一 · 段落汉译英",
+      "chapter": "四级套卷一·翻译",
+      "chNo": 6,
+      "source": "四级精选套卷一 · 汉译英 · 第2题",
+      "stem": "请将下列段落译成英文：\n近年来，中国高速铁路网络不断延伸，大大缩短了城市之间的旅行时间。无论是平时商务出差，还是假期返乡探亲，越来越多的人选择乘坐高铁，享受安全、准点而又舒适的出行体验。",
+      "answer": [
+        "In recent years, China's high-speed railway network has continuously expanded, greatly shortening travel time between cities. Whether for routine business trips or returning home to visit relatives during holidays, more and more people choose to travel by high-speed train to enjoy a safe, punctual, and comfortable journey."
+      ],
+      "explanation": "【解析】“近年来”用 In recent years 配现在完成时 has continuously expanded；“大大缩短……”作结果状语用分词 greatly shortening...。“无论是……还是……”用 Whether for... or... 衔接，“准点”用 punctual 比 on-time 更地道简洁。\n【高频考点词】expand 延伸、扩展；shorten 缩短；punctual 准点的；routine 日常的；relatives 亲友。"
+    },
+    {
+      "id": 31,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "31",
+      "score": 2,
+      "paper": "四级精选套卷二 · 仔细阅读 Passage A",
+      "chapter": "四级套卷二·阅读A",
+      "chNo": 7,
+      "source": "四级精选套卷二 · CET-4 Set 2 · Passage A · 第1题",
+      "stem": "【阅读原文 · CET-4 Set 2 · Passage A】\n\nEvery September, university bookstores fill with freshmen carrying tall stacks of crisp textbooks, many of which will be opened for only sixteen weeks before gathering dust in a dormitory closet. Because specialized editions in economics, engineering, and medicine are frequently updated, purchasing every volume new can consume a substantial share of a student's semester budget.\n\nTo ease this burden and cut paper waste, student unions at dozens of campuses have launched circular textbook exchanges. Graduating seniors donate or sell their clean copies at fixed discounts, while incoming students borrow or purchase them through a campus catalog. Rather than letting useful books disappear into recycling bins, each copy stays in active circulation for four or five cohorts.\n\nUnexpectedly, many participants say the greatest appeal of secondhand textbooks is not the lower price alone, but the thoughtful margin notes left behind by earlier readers. A penciled reminder about a tricky theorem or a cross-reference to a past exam problem can turn a solitary late-night study session into a quiet conversation across academic years. To protect readability, organizers ask contributors to use light pencil and avoid obscuring printed diagrams.\n\nThe model still faces practical hurdles. Some professors assign online homework platforms that require a single-use access code bundled only with brand-new books, effectively locking secondhand copies out of the course. Student representatives are now working with faculty committees to adopt open-access course packs or separate digital homework fees from printed textbooks.\n\nWhen institutions align their policies with circular habits, campus sustainability stops being an abstract slogan printed on posters. A well-traveled textbook saves money, lowers carbon emissions, and reminds students that knowledge grows richer when it is shared.\n\n【题目】Why can buying new textbooks be a heavy financial burden for freshmen?",
+      "options": [
+        "Dormitories charge extra fees for storing printed books.",
+        "Freshmen are required to purchase copies for their classmates.",
+        "University bookstores refuse to accept electronic payments.",
+        "Specialized titles are updated often and used for only one term."
+      ],
+      "answer": "D",
+      "explanation": "【定位句】Because specialized editions in economics, engineering, and medicine are frequently updated, purchasing every volume new can consume a substantial share of a student's semester budget.\n【解析】首段指出，专业教材更新频繁，而往往只用十六周（一个学期），全买新书会占去学生学期预算的很大一部分，选 D。\n【干扰项】C、A、B 在原文均无依据。\n【高频考点词】edition 版本；volume 册、卷；substantial 相当大的；budget 预算。"
+    },
+    {
+      "id": 32,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "32",
+      "score": 2,
+      "paper": "四级精选套卷二 · 仔细阅读 Passage A",
+      "chapter": "四级套卷二·阅读A",
+      "chNo": 7,
+      "source": "四级精选套卷二 · CET-4 Set 2 · Passage A · 第2题",
+      "stem": "【阅读原文 · CET-4 Set 2 · Passage A】\n\nEvery September, university bookstores fill with freshmen carrying tall stacks of crisp textbooks, many of which will be opened for only sixteen weeks before gathering dust in a dormitory closet. Because specialized editions in economics, engineering, and medicine are frequently updated, purchasing every volume new can consume a substantial share of a student's semester budget.\n\nTo ease this burden and cut paper waste, student unions at dozens of campuses have launched circular textbook exchanges. Graduating seniors donate or sell their clean copies at fixed discounts, while incoming students borrow or purchase them through a campus catalog. Rather than letting useful books disappear into recycling bins, each copy stays in active circulation for four or five cohorts.\n\nUnexpectedly, many participants say the greatest appeal of secondhand textbooks is not the lower price alone, but the thoughtful margin notes left behind by earlier readers. A penciled reminder about a tricky theorem or a cross-reference to a past exam problem can turn a solitary late-night study session into a quiet conversation across academic years. To protect readability, organizers ask contributors to use light pencil and avoid obscuring printed diagrams.\n\nThe model still faces practical hurdles. Some professors assign online homework platforms that require a single-use access code bundled only with brand-new books, effectively locking secondhand copies out of the course. Student representatives are now working with faculty committees to adopt open-access course packs or separate digital homework fees from printed textbooks.\n\nWhen institutions align their policies with circular habits, campus sustainability stops being an abstract slogan printed on posters. A well-traveled textbook saves money, lowers carbon emissions, and reminds students that knowledge grows richer when it is shared.\n\n【题目】How do campus circular textbook exchanges work?",
+      "options": [
+        "Students pass clean copies across several incoming classes.",
+        "Bookstores recycle all books automatically after sixteen weeks.",
+        "Freshmen write new chapters to replace outdated editions.",
+        "Publishers rent out e-books directly to graduating seniors."
+      ],
+      "answer": "A",
+      "explanation": "【定位句】Rather than letting useful books disappear into recycling bins, each copy stays in active circulation for four or five cohorts.\n【解析】第二段说明，毕业生以固定折扣捐赠或出售整洁的旧书，新生通过校园目录借阅或购买，让每本书在四五届学生间循环使用，选 A。\n【干扰项】D 并非出版商出租电子书；B 与原文不让书进回收箱相反；C 无中生有。\n【高频考点词】circular 循环的；cohort 一届/一批学生；circulation 流通；catalog 目录。"
+    },
+    {
+      "id": 33,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "33",
+      "score": 2,
+      "paper": "四级精选套卷二 · 仔细阅读 Passage A",
+      "chapter": "四级套卷二·阅读A",
+      "chNo": 7,
+      "source": "四级精选套卷二 · CET-4 Set 2 · Passage A · 第3题",
+      "stem": "【阅读原文 · CET-4 Set 2 · Passage A】\n\nEvery September, university bookstores fill with freshmen carrying tall stacks of crisp textbooks, many of which will be opened for only sixteen weeks before gathering dust in a dormitory closet. Because specialized editions in economics, engineering, and medicine are frequently updated, purchasing every volume new can consume a substantial share of a student's semester budget.\n\nTo ease this burden and cut paper waste, student unions at dozens of campuses have launched circular textbook exchanges. Graduating seniors donate or sell their clean copies at fixed discounts, while incoming students borrow or purchase them through a campus catalog. Rather than letting useful books disappear into recycling bins, each copy stays in active circulation for four or five cohorts.\n\nUnexpectedly, many participants say the greatest appeal of secondhand textbooks is not the lower price alone, but the thoughtful margin notes left behind by earlier readers. A penciled reminder about a tricky theorem or a cross-reference to a past exam problem can turn a solitary late-night study session into a quiet conversation across academic years. To protect readability, organizers ask contributors to use light pencil and avoid obscuring printed diagrams.\n\nThe model still faces practical hurdles. Some professors assign online homework platforms that require a single-use access code bundled only with brand-new books, effectively locking secondhand copies out of the course. Student representatives are now working with faculty committees to adopt open-access course packs or separate digital homework fees from printed textbooks.\n\nWhen institutions align their policies with circular habits, campus sustainability stops being an abstract slogan printed on posters. A well-traveled textbook saves money, lowers carbon emissions, and reminds students that knowledge grows richer when it is shared.\n\n【题目】What unexpected benefit do many students find in secondhand textbooks?",
+      "options": [
+        "Free access codes tucked inside the back cover",
+        "Helpful margin notes written by previous students",
+        "Color diagrams added by university bookstores",
+        "Shorter chapters that save reading time"
+      ],
+      "answer": "B",
+      "explanation": "【定位句】Unexpectedly, many participants say the greatest appeal of secondhand textbooks is not the lower price alone, but the thoughtful margin notes left behind by earlier readers.\n【解析】第三段提到，许多参与者认为二手教材最意外的魅力在于前辈留下的用心批注（margin notes），选 B。\n【干扰项】A 第四段明确说明访问码是一次性的；C、D 原文未提及。\n【高频考点词】margin note 页边批注；solitary 独自的；obscure 遮挡、使模糊；theorem 定理。"
+    },
+    {
+      "id": 34,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "34",
+      "score": 2,
+      "paper": "四级精选套卷二 · 仔细阅读 Passage A",
+      "chapter": "四级套卷二·阅读A",
+      "chNo": 7,
+      "source": "四级精选套卷二 · CET-4 Set 2 · Passage A · 第4题",
+      "stem": "【阅读原文 · CET-4 Set 2 · Passage A】\n\nEvery September, university bookstores fill with freshmen carrying tall stacks of crisp textbooks, many of which will be opened for only sixteen weeks before gathering dust in a dormitory closet. Because specialized editions in economics, engineering, and medicine are frequently updated, purchasing every volume new can consume a substantial share of a student's semester budget.\n\nTo ease this burden and cut paper waste, student unions at dozens of campuses have launched circular textbook exchanges. Graduating seniors donate or sell their clean copies at fixed discounts, while incoming students borrow or purchase them through a campus catalog. Rather than letting useful books disappear into recycling bins, each copy stays in active circulation for four or five cohorts.\n\nUnexpectedly, many participants say the greatest appeal of secondhand textbooks is not the lower price alone, but the thoughtful margin notes left behind by earlier readers. A penciled reminder about a tricky theorem or a cross-reference to a past exam problem can turn a solitary late-night study session into a quiet conversation across academic years. To protect readability, organizers ask contributors to use light pencil and avoid obscuring printed diagrams.\n\nThe model still faces practical hurdles. Some professors assign online homework platforms that require a single-use access code bundled only with brand-new books, effectively locking secondhand copies out of the course. Student representatives are now working with faculty committees to adopt open-access course packs or separate digital homework fees from printed textbooks.\n\nWhen institutions align their policies with circular habits, campus sustainability stops being an abstract slogan printed on posters. A well-traveled textbook saves money, lowers carbon emissions, and reminds students that knowledge grows richer when it is shared.\n\n【题目】What obstacle currently limits the spread of secondhand textbooks?",
+      "options": [
+        "Most seniors are unwilling to donate clean copies.",
+        "Student unions lack space to store donated books.",
+        "One-time digital homework codes are tied to brand-new books.",
+        "University libraries prohibit sharing printed notes."
+      ],
+      "answer": "C",
+      "explanation": "【定位句】Some professors assign online homework platforms that require a single-use access code bundled only with brand-new books, effectively locking secondhand copies out of the course.\n【解析】第四段指出，部分课程的在线作业平台要求使用仅随全新教材捆绑的一次性访问码，导致二手书无法使用，选 C。\n【干扰项】A、B、D 均未在原文作为障碍提及。\n【高频考点词】hurdle 障碍；bundle 捆绑销售；single-use 一次性的；open-access 开放获取的。"
+    },
+    {
+      "id": 35,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "35",
+      "score": 2,
+      "paper": "四级精选套卷二 · 仔细阅读 Passage A",
+      "chapter": "四级套卷二·阅读A",
+      "chNo": 7,
+      "source": "四级精选套卷二 · CET-4 Set 2 · Passage A · 第5题",
+      "stem": "【阅读原文 · CET-4 Set 2 · Passage A】\n\nEvery September, university bookstores fill with freshmen carrying tall stacks of crisp textbooks, many of which will be opened for only sixteen weeks before gathering dust in a dormitory closet. Because specialized editions in economics, engineering, and medicine are frequently updated, purchasing every volume new can consume a substantial share of a student's semester budget.\n\nTo ease this burden and cut paper waste, student unions at dozens of campuses have launched circular textbook exchanges. Graduating seniors donate or sell their clean copies at fixed discounts, while incoming students borrow or purchase them through a campus catalog. Rather than letting useful books disappear into recycling bins, each copy stays in active circulation for four or five cohorts.\n\nUnexpectedly, many participants say the greatest appeal of secondhand textbooks is not the lower price alone, but the thoughtful margin notes left behind by earlier readers. A penciled reminder about a tricky theorem or a cross-reference to a past exam problem can turn a solitary late-night study session into a quiet conversation across academic years. To protect readability, organizers ask contributors to use light pencil and avoid obscuring printed diagrams.\n\nThe model still faces practical hurdles. Some professors assign online homework platforms that require a single-use access code bundled only with brand-new books, effectively locking secondhand copies out of the course. Student representatives are now working with faculty committees to adopt open-access course packs or separate digital homework fees from printed textbooks.\n\nWhen institutions align their policies with circular habits, campus sustainability stops being an abstract slogan printed on posters. A well-traveled textbook saves money, lowers carbon emissions, and reminds students that knowledge grows richer when it is shared.\n\n【题目】What does the author conclude about circular textbook programs?",
+      "options": [
+        "They should replace all online homework platforms immediately.",
+        "They benefit engineering majors far more than other students.",
+        "They rely mainly on campus posters to change student habits.",
+        "They turn sustainability into practical economic and environmental gains."
+      ],
+      "answer": "D",
+      "explanation": "【定位句】A well-traveled textbook saves money, lowers carbon emissions, and reminds students that knowledge grows richer when it is shared.\n【解析】末段总结：当学校政策与循环习惯对齐时，可持续发展不再是抽象口号，而是兼具省钱、降碳与知识共享的切实行动，选 D。\n【干扰项】A 原文建议将作业费与纸质书解绑而非废除平台；B 原文未做专业对比；C 与 stops being an abstract slogan printed on posters 相反。\n【高频考点词】align 使一致；sustainability 可持续性；emission 排放；slogan 口号。"
+    },
+    {
+      "id": 36,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "36",
+      "score": 2,
+      "paper": "四级精选套卷二 · 仔细阅读 Passage B",
+      "chapter": "四级套卷二·阅读B",
+      "chNo": 8,
+      "source": "四级精选套卷二 · CET-4 Set 2 · Passage B · 第1题",
+      "stem": "【阅读原文 · CET-4 Set 2 · Passage B】\n\nOver the last five years, short, skill-focused certificates known as micro-credentials have surged in popularity among college students and young professionals. Offered by universities, industry associations, and technology platforms, these compact programs typically last four to twelve weeks and verify concrete abilities such as data visualization, clinical trial compliance, or bilingual technical editing.\n\nTheir appeal reflects a real mismatch in the job market. Traditional four-year degrees build broad analytical foundations, yet formal curricula often evolve slowly compared with fast-moving workplace tools. Employers looking for graduates who can contribute during their first month frequently treat a verified project portfolio from a micro-credential as reassuring proof of readiness.\n\nEven so, labor economists caution against assuming that stackable certificates will soon replace university degrees. Hiring surveys show that while micro-credentials help applicants stand out during initial resume screening, long-term career advancement still relies heavily on deep disciplinary thinking, ethical judgment, and the ability to frame ambiguous problems—capacities that rarely develop in a six-week sprint.\n\nQuality control poses another serious challenge. Because the credential market has expanded faster than accreditation standards, two certificates with nearly identical titles can represent vastly different levels of rigor. One may demand peer-reviewed capstone projects and proctored exams, whereas another awards a shiny badge simply for watching recorded videos.\n\nRather than viewing degrees and micro-credentials as rivals, forward-looking educators recommend treating them as complements. A solid degree supplies the enduring compass, while carefully vetted micro-credentials sharpen timely tools along the journey.\n\n【题目】Why have micro-credentials attracted strong interest from employers?",
+      "options": [
+        "They demonstrate practical skills needed right after hiring.",
+        "They guarantee that applicants have four years of experience.",
+        "They eliminate the need for job interviews completely.",
+        "They take less money to advertise than university degrees."
+      ],
+      "answer": "A",
+      "explanation": "【定位句】Employers looking for graduates who can contribute during their first month frequently treat a verified project portfolio from a micro-credential as reassuring proof of readiness.\n【解析】第二段说明，雇主希望毕业生入职首月就能上手贡献，微证书附带的经过验证的项目作品集恰恰提供了即战力证明，选 A。\n【干扰项】D、C 无中生有；B 微证书通常仅需 4–12 周，并非四年经验。\n【高频考点词】micro-credential 微证书；mismatch 错配；portfolio 作品集；reassuring 令人放心的。"
+    },
+    {
+      "id": 37,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "37",
+      "score": 2,
+      "paper": "四级精选套卷二 · 仔细阅读 Passage B",
+      "chapter": "四级套卷二·阅读B",
+      "chNo": 8,
+      "source": "四级精选套卷二 · CET-4 Set 2 · Passage B · 第2题",
+      "stem": "【阅读原文 · CET-4 Set 2 · Passage B】\n\nOver the last five years, short, skill-focused certificates known as micro-credentials have surged in popularity among college students and young professionals. Offered by universities, industry associations, and technology platforms, these compact programs typically last four to twelve weeks and verify concrete abilities such as data visualization, clinical trial compliance, or bilingual technical editing.\n\nTheir appeal reflects a real mismatch in the job market. Traditional four-year degrees build broad analytical foundations, yet formal curricula often evolve slowly compared with fast-moving workplace tools. Employers looking for graduates who can contribute during their first month frequently treat a verified project portfolio from a micro-credential as reassuring proof of readiness.\n\nEven so, labor economists caution against assuming that stackable certificates will soon replace university degrees. Hiring surveys show that while micro-credentials help applicants stand out during initial resume screening, long-term career advancement still relies heavily on deep disciplinary thinking, ethical judgment, and the ability to frame ambiguous problems—capacities that rarely develop in a six-week sprint.\n\nQuality control poses another serious challenge. Because the credential market has expanded faster than accreditation standards, two certificates with nearly identical titles can represent vastly different levels of rigor. One may demand peer-reviewed capstone projects and proctored exams, whereas another awards a shiny badge simply for watching recorded videos.\n\nRather than viewing degrees and micro-credentials as rivals, forward-looking educators recommend treating them as complements. A solid degree supplies the enduring compass, while carefully vetted micro-credentials sharpen timely tools along the journey.\n\n【题目】According to labor economists, what do traditional degrees provide that short courses rarely match?",
+      "options": [
+        "Immediate familiarity with the latest software shortcuts",
+        "Deep disciplinary judgment and handling of complex ambiguity",
+        "Guaranteed promotion during the first month of employment",
+        "Lower tuition costs across every academic field"
+      ],
+      "answer": "B",
+      "explanation": "【定位句】Hiring surveys show that while micro-credentials help applicants stand out during initial resume screening, long-term career advancement still relies heavily on deep disciplinary thinking, ethical judgment, and the ability to frame ambiguous problems—capacities that rarely develop in a six-week sprint.\n【解析】第三段指出，长期职业发展依然依赖深厚的学科思维、伦理判断和界定模糊问题的能力，这些很难在六周速成课里练就，选 B。\n【干扰项】A 是微证书的优势；C、D 原文未提及。\n【高频考点词】screening 筛选；disciplinary 学科的；ambiguous 模糊不清的；sprint 冲刺。"
+    },
+    {
+      "id": 38,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "38",
+      "score": 2,
+      "paper": "四级精选套卷二 · 仔细阅读 Passage B",
+      "chapter": "四级套卷二·阅读B",
+      "chNo": 8,
+      "source": "四级精选套卷二 · CET-4 Set 2 · Passage B · 第3题",
+      "stem": "【阅读原文 · CET-4 Set 2 · Passage B】\n\nOver the last five years, short, skill-focused certificates known as micro-credentials have surged in popularity among college students and young professionals. Offered by universities, industry associations, and technology platforms, these compact programs typically last four to twelve weeks and verify concrete abilities such as data visualization, clinical trial compliance, or bilingual technical editing.\n\nTheir appeal reflects a real mismatch in the job market. Traditional four-year degrees build broad analytical foundations, yet formal curricula often evolve slowly compared with fast-moving workplace tools. Employers looking for graduates who can contribute during their first month frequently treat a verified project portfolio from a micro-credential as reassuring proof of readiness.\n\nEven so, labor economists caution against assuming that stackable certificates will soon replace university degrees. Hiring surveys show that while micro-credentials help applicants stand out during initial resume screening, long-term career advancement still relies heavily on deep disciplinary thinking, ethical judgment, and the ability to frame ambiguous problems—capacities that rarely develop in a six-week sprint.\n\nQuality control poses another serious challenge. Because the credential market has expanded faster than accreditation standards, two certificates with nearly identical titles can represent vastly different levels of rigor. One may demand peer-reviewed capstone projects and proctored exams, whereas another awards a shiny badge simply for watching recorded videos.\n\nRather than viewing degrees and micro-credentials as rivals, forward-looking educators recommend treating them as complements. A solid degree supplies the enduring compass, while carefully vetted micro-credentials sharpen timely tools along the journey.\n\n【题目】What problem is highlighted in Paragraph 4?",
+      "options": [
+        "Peer-reviewed projects are too difficult for young professionals.",
+        "Accreditation bodies have banned video-based learning.",
+        "Similarly named certificates can vary dramatically in rigor.",
+        "Universities refuse to offer any short-term skill programs."
+      ],
+      "answer": "C",
+      "explanation": "【定位句】Because the credential market has expanded faster than accreditation standards, two certificates with nearly identical titles can represent vastly different levels of rigor.\n【解析】第四段点出质量参差不齐的问题：由于市场扩张快于认证标准，两个名称几乎相同的证书可能含金量天差地别，选 C。\n【干扰项】B、D 与原文不符；A 原文用同伴评审项目说明严谨度，未说太难。\n【高频考点词】accreditation 认证；rigor 严谨度；capstone 毕业综合项目；proctored 监考的。"
+    },
+    {
+      "id": 39,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "39",
+      "score": 2,
+      "paper": "四级精选套卷二 · 仔细阅读 Passage B",
+      "chapter": "四级套卷二·阅读B",
+      "chNo": 8,
+      "source": "四级精选套卷二 · CET-4 Set 2 · Passage B · 第4题",
+      "stem": "【阅读原文 · CET-4 Set 2 · Passage B】\n\nOver the last five years, short, skill-focused certificates known as micro-credentials have surged in popularity among college students and young professionals. Offered by universities, industry associations, and technology platforms, these compact programs typically last four to twelve weeks and verify concrete abilities such as data visualization, clinical trial compliance, or bilingual technical editing.\n\nTheir appeal reflects a real mismatch in the job market. Traditional four-year degrees build broad analytical foundations, yet formal curricula often evolve slowly compared with fast-moving workplace tools. Employers looking for graduates who can contribute during their first month frequently treat a verified project portfolio from a micro-credential as reassuring proof of readiness.\n\nEven so, labor economists caution against assuming that stackable certificates will soon replace university degrees. Hiring surveys show that while micro-credentials help applicants stand out during initial resume screening, long-term career advancement still relies heavily on deep disciplinary thinking, ethical judgment, and the ability to frame ambiguous problems—capacities that rarely develop in a six-week sprint.\n\nQuality control poses another serious challenge. Because the credential market has expanded faster than accreditation standards, two certificates with nearly identical titles can represent vastly different levels of rigor. One may demand peer-reviewed capstone projects and proctored exams, whereas another awards a shiny badge simply for watching recorded videos.\n\nRather than viewing degrees and micro-credentials as rivals, forward-looking educators recommend treating them as complements. A solid degree supplies the enduring compass, while carefully vetted micro-credentials sharpen timely tools along the journey.\n\n【题目】How does the author describe the ideal relationship between degrees and micro-credentials?",
+      "options": [
+        "Temporary trends that will vanish within five years",
+        "Separate tracks meant for entirely different industries",
+        "Fierce competitors fighting for the same learners",
+        "Mutually reinforcing parts of a lifelong learning path"
+      ],
+      "answer": "D",
+      "explanation": "【定位句】Rather than viewing degrees and micro-credentials as rivals, forward-looking educators recommend treating them as complements.\n【解析】末段明确指出不应将二者视为对手，而应视为互补（complements）：学位提供持久指南针，微证书打磨应时工具，选 D。\n【干扰项】C 与 rather than viewing... as rivals 相反；A、B 原文未提及。\n【高频考点词】rival 对手；complement 互补物；enduring 持久的；vet 严格审查。"
+    },
+    {
+      "id": 40,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "40",
+      "score": 2,
+      "paper": "四级精选套卷二 · 仔细阅读 Passage B",
+      "chapter": "四级套卷二·阅读B",
+      "chNo": 8,
+      "source": "四级精选套卷二 · CET-4 Set 2 · Passage B · 第5题",
+      "stem": "【阅读原文 · CET-4 Set 2 · Passage B】\n\nOver the last five years, short, skill-focused certificates known as micro-credentials have surged in popularity among college students and young professionals. Offered by universities, industry associations, and technology platforms, these compact programs typically last four to twelve weeks and verify concrete abilities such as data visualization, clinical trial compliance, or bilingual technical editing.\n\nTheir appeal reflects a real mismatch in the job market. Traditional four-year degrees build broad analytical foundations, yet formal curricula often evolve slowly compared with fast-moving workplace tools. Employers looking for graduates who can contribute during their first month frequently treat a verified project portfolio from a micro-credential as reassuring proof of readiness.\n\nEven so, labor economists caution against assuming that stackable certificates will soon replace university degrees. Hiring surveys show that while micro-credentials help applicants stand out during initial resume screening, long-term career advancement still relies heavily on deep disciplinary thinking, ethical judgment, and the ability to frame ambiguous problems—capacities that rarely develop in a six-week sprint.\n\nQuality control poses another serious challenge. Because the credential market has expanded faster than accreditation standards, two certificates with nearly identical titles can represent vastly different levels of rigor. One may demand peer-reviewed capstone projects and proctored exams, whereas another awards a shiny badge simply for watching recorded videos.\n\nRather than viewing degrees and micro-credentials as rivals, forward-looking educators recommend treating them as complements. A solid degree supplies the enduring compass, while carefully vetted micro-credentials sharpen timely tools along the journey.\n\n【题目】Which of the following is the best title for the passage?",
+      "options": [
+        "Micro-Credentials: Complementing Rather Than Replacing Degrees",
+        "The Complete Guide to Passing Resume Screening",
+        "Why Four-Year Degrees Are Becoming Obsolete",
+        "How Online Videos Replaced Proctored Exams"
+      ],
+      "answer": "A",
+      "explanation": "【定位句】A solid degree supplies the enduring compass, while carefully vetted micro-credentials sharpen timely tools along the journey.\n【解析】全文先写微证书兴起与优势，再剖析其局限与质量隐患，最后落脚在“与传统学位互补而非取代”，A 最贴切。\n【干扰项】C 与全文立场相反；D、B 均以偏概全。\n【高频考点词】obsolete 过时的；compass 指南针；sharpen 打磨、提升；timely 及时的。"
+    },
+    {
+      "id": 41,
+      "type": "single",
+      "typeLabel": "语境词汇",
+      "no": "41",
+      "score": 2,
+      "paper": "四级精选套卷二 · 词汇理解",
+      "chapter": "四级套卷二·词汇",
+      "chNo": 8,
+      "source": "四级精选套卷二 · 词汇单选 · 第1题",
+      "stem": "Sharing a kitchen and cooking together turned out to be a much more ______ way for the roommates to manage monthly expenses.",
+      "options": [
+        "economic",
+        "economical",
+        "electric",
+        "elementary"
+      ],
+      "answer": "B",
+      "explanation": "【解析】四级超高频易混词辨析：economical 意为“省钱的、经济实惠的”，修饰省钱的做法；economic 意为“经济学的、经济领域的”（如 economic growth）。句中强调室友一起做饭更省钱，选 B。\n【高频考点词】economical 节俭的、省钱的；economic 经济的；expense 开支；turn out 结果是。"
+    },
+    {
+      "id": 42,
+      "type": "single",
+      "typeLabel": "语境词汇",
+      "no": "42",
+      "score": 2,
+      "paper": "四级精选套卷二 · 词汇理解",
+      "chapter": "四级套卷二·词汇",
+      "chNo": 8,
+      "source": "四级精选套卷二 · 词汇单选 · 第2题",
+      "stem": "Backing up your thesis draft to two separate drives is a ______ precaution before the final submission week.",
+      "options": [
+        "sensory",
+        "sensitive",
+        "sensible",
+        "sentimental"
+      ],
+      "answer": "C",
+      "explanation": "【解析】sensible 意为“明智的、合情理的”，与 precaution（预防措施）搭配自然；sensitive 意为“敏感的”；sentimental 多愁善感的；sensory 感官的。\n【高频考点词】sensible 明智的；sensitive 敏感的；precaution 预防措施；thesis 论文。"
+    },
+    {
+      "id": 43,
+      "type": "single",
+      "typeLabel": "语境词汇",
+      "no": "43",
+      "score": 2,
+      "paper": "四级精选套卷二 · 词汇理解",
+      "chapter": "四级套卷二·词汇",
+      "chNo": 8,
+      "source": "四级精选套卷二 · 词汇单选 · 第3题",
+      "stem": "After months of lab revisions, the team achieved a ______ reduction in battery charging time without sacrificing safety.",
+      "options": [
+        "suspicious",
+        "subsequent",
+        "superficial",
+        "substantial"
+      ],
+      "answer": "D",
+      "explanation": "【解析】substantial 意为“大幅度的、实质性的”，常与 reduction / improvement 搭配；superficial 表面的、肤浅的；suspicious 可疑的；subsequent 随后的。\n【高频考点词】substantial 实质性的、大幅的；superficial 肤浅的；sacrifice 牺牲；revision 修订。"
+    },
+    {
+      "id": 44,
+      "type": "subjective",
+      "typeLabel": "汉译英",
+      "no": "44",
+      "score": 2,
+      "paper": "四级精选套卷二 · 段落汉译英",
+      "chapter": "四级套卷二·翻译",
+      "chNo": 9,
+      "source": "四级精选套卷二 · 汉译英 · 第1题",
+      "stem": "请将下列段落译成英文：\n剪纸是中国历史悠久的民间艺术之一，常用红纸剪出花鸟和吉祥图案，在春节或婚礼时贴在窗户上。如今，许多年轻设计师把剪纸元素融入文创产品和数字动画，使这门传统手艺焕发了新的活力。",
+      "answer": [
+        "Paper-cutting is one of China's time-honored folk arts, often using red paper to create flowers, birds, and auspicious patterns that are pasted on windows during the Spring Festival or weddings. Today, many young designers incorporate paper-cutting elements into cultural creative products and digital animation, breathing new life into this traditional craft."
+      ],
+      "explanation": "【解析】“历史悠久的”用地道复合词 time-honored；“吉祥图案”译为 auspicious patterns；“融入”用高频动词 incorporate A into B；“焕发新活力”用 breathe new life into / revitalize 非常加分。\n【高频考点词】time-honored 历史悠久的；auspicious 吉祥的；incorporate 融入；craft 手艺。"
+    },
+    {
+      "id": 45,
+      "type": "subjective",
+      "typeLabel": "汉译英",
+      "no": "45",
+      "score": 2,
+      "paper": "四级精选套卷二 · 段落汉译英",
+      "chapter": "四级套卷二·翻译",
+      "chNo": 9,
+      "source": "四级精选套卷二 · 汉译英 · 第2题",
+      "stem": "请将下列段落译成英文：\n随着专用自行车道不断完善，骑行正成为越来越多城市居民的日常选择。它不仅有助于缓解交通拥堵、减少碳排放，还能让人们在忙碌的工作之余欣赏沿途风景、锻炼身体。",
+      "answer": [
+        "With dedicated bike lanes continuously improving, cycling is becoming a daily choice for more and more urban residents. It not only helps ease traffic congestion and reduce carbon emissions, but also enables people to enjoy the scenery along the way and stay fit outside their busy work schedules."
+      ],
+      "explanation": "【解析】“随着……”用 With + 名词 + doing 独立结构简洁利落；“缓解交通拥堵”固定搭配 ease traffic congestion；后半句用 not only... but also... 构成工整并列。\n【高频考点词】dedicated 专用的；traffic congestion 交通拥堵；carbon emissions 碳排放；stay fit 保持健康。"
+    },
+    {
+      "id": 46,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "46",
+      "score": 2,
+      "paper": "四级精选套卷三 · 仔细阅读 Passage A",
+      "chapter": "四级套卷三·阅读A",
+      "chNo": 10,
+      "source": "四级精选套卷三 · CET-4 Set 3 · Passage A · 第1题",
+      "stem": "【阅读原文 · CET-4 Set 3 · Passage A】\n\nFor generations, the public library was defined by hushed reading rooms and towering wooden shelves. Walk into a renovated city branch today, however, and you are just as likely to hear the soft hum of a 3D printer, see seniors learning how to spot online financial scams, or watch teenagers recording a history podcast in a soundproof booth.\n\nThis transformation is not an abandonment of reading, librarians insist, but an expansion of the library's historic mission: equal access to the tools of knowledge. A century ago, printed books were expensive resources that ordinary families could not afford to own individually. Today, high-speed internet, design software, and quiet workspaces play an equally decisive role in educational opportunity.\n\nIn lower-income districts, library makerspaces and laptop lending counters help narrow the digital divide. College students living in cramped shared rooms rely on reservable study pods for remote interviews, while freelance illustrators borrow drawing tablets they could not otherwise test before buying. Unlike commercial cafés, the library welcomes everyone without expecting them to purchase a single cup of coffee.\n\nStill, broadening services has stretched staff and budgets thin. Librarians trained in cataloging and reference work now find themselves troubleshooting hardware, mediating noisy youth zones, and assisting visitors with complex digital government forms. Without stable municipal funding and dedicated technical specialists, ambitious renovations risk burning out the very people who keep these spaces welcoming.\n\nDespite those pressures, rising foot traffic proves that physical libraries remain vital in an era of smartphones. People do not visit merely to download information; they come for a trusted civic place where learning happens side by side.\n\n【题目】How do librarians view the addition of 3D printers and podcast booths?",
+      "options": [
+        "As a natural extension of ensuring equal access to knowledge",
+        "As a commercial strategy to compete with local cafés",
+        "As a temporary project aimed solely at teenagers",
+        "As a regrettable departure from traditional reading"
+      ],
+      "answer": "A",
+      "explanation": "【定位句】This transformation is not an abandonment of reading, librarians insist, but an expansion of the library's historic mission: equal access to the tools of knowledge.\n【解析】第二段指出，馆员认为这种转型并不是抛弃阅读，而是延续并拓展了图书馆“让所有人平等获取知识工具”的历史使命，选 A。\n【干扰项】D 与 not an abandonment 相反；B 第三段明确说图书馆不靠卖咖啡营利；C 服务的对象包含老人、大学生、自由职业者等各群体。\n【高频考点词】extension 延伸；historic 历史性的；scam 诈骗；soundproof 隔音的。"
+    },
+    {
+      "id": 47,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "47",
+      "score": 2,
+      "paper": "四级精选套卷三 · 仔细阅读 Passage A",
+      "chapter": "四级套卷三·阅读A",
+      "chNo": 10,
+      "source": "四级精选套卷三 · CET-4 Set 3 · Passage A · 第2题",
+      "stem": "【阅读原文 · CET-4 Set 3 · Passage A】\n\nFor generations, the public library was defined by hushed reading rooms and towering wooden shelves. Walk into a renovated city branch today, however, and you are just as likely to hear the soft hum of a 3D printer, see seniors learning how to spot online financial scams, or watch teenagers recording a history podcast in a soundproof booth.\n\nThis transformation is not an abandonment of reading, librarians insist, but an expansion of the library's historic mission: equal access to the tools of knowledge. A century ago, printed books were expensive resources that ordinary families could not afford to own individually. Today, high-speed internet, design software, and quiet workspaces play an equally decisive role in educational opportunity.\n\nIn lower-income districts, library makerspaces and laptop lending counters help narrow the digital divide. College students living in cramped shared rooms rely on reservable study pods for remote interviews, while freelance illustrators borrow drawing tablets they could not otherwise test before buying. Unlike commercial cafés, the library welcomes everyone without expecting them to purchase a single cup of coffee.\n\nStill, broadening services has stretched staff and budgets thin. Librarians trained in cataloging and reference work now find themselves troubleshooting hardware, mediating noisy youth zones, and assisting visitors with complex digital government forms. Without stable municipal funding and dedicated technical specialists, ambitious renovations risk burning out the very people who keep these spaces welcoming.\n\nDespite those pressures, rising foot traffic proves that physical libraries remain vital in an era of smartphones. People do not visit merely to download information; they come for a trusted civic place where learning happens side by side.\n\n【题目】What distinguishes public libraries from commercial cafés according to Paragraph 3?",
+      "options": [
+        "Libraries serve free coffee to students preparing for interviews.",
+        "Libraries provide equipment and space without requiring purchases.",
+        "Commercial cafés offer better drawing tablets for illustrators.",
+        "Libraries are located exclusively in lower-income districts."
+      ],
+      "answer": "B",
+      "explanation": "【定位句】Unlike commercial cafés, the library welcomes everyone without expecting them to purchase a single cup of coffee.\n【解析】第三段末尾点出：与商业咖啡馆不同，图书馆欢迎所有人进来使用学习舱和设备，不要求你买哪怕一杯咖啡，选 B。\n【干扰项】A 并非送免费咖啡；C、D 原文均无依据。\n【高频考点词】digital divide 数字鸿沟；reservable 可预订的；freelance 自由职业的；commercial 商业的。"
+    },
+    {
+      "id": 48,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "48",
+      "score": 2,
+      "paper": "四级精选套卷三 · 仔细阅读 Passage A",
+      "chapter": "四级套卷三·阅读A",
+      "chNo": 10,
+      "source": "四级精选套卷三 · CET-4 Set 3 · Passage A · 第3题",
+      "stem": "【阅读原文 · CET-4 Set 3 · Passage A】\n\nFor generations, the public library was defined by hushed reading rooms and towering wooden shelves. Walk into a renovated city branch today, however, and you are just as likely to hear the soft hum of a 3D printer, see seniors learning how to spot online financial scams, or watch teenagers recording a history podcast in a soundproof booth.\n\nThis transformation is not an abandonment of reading, librarians insist, but an expansion of the library's historic mission: equal access to the tools of knowledge. A century ago, printed books were expensive resources that ordinary families could not afford to own individually. Today, high-speed internet, design software, and quiet workspaces play an equally decisive role in educational opportunity.\n\nIn lower-income districts, library makerspaces and laptop lending counters help narrow the digital divide. College students living in cramped shared rooms rely on reservable study pods for remote interviews, while freelance illustrators borrow drawing tablets they could not otherwise test before buying. Unlike commercial cafés, the library welcomes everyone without expecting them to purchase a single cup of coffee.\n\nStill, broadening services has stretched staff and budgets thin. Librarians trained in cataloging and reference work now find themselves troubleshooting hardware, mediating noisy youth zones, and assisting visitors with complex digital government forms. Without stable municipal funding and dedicated technical specialists, ambitious renovations risk burning out the very people who keep these spaces welcoming.\n\nDespite those pressures, rising foot traffic proves that physical libraries remain vital in an era of smartphones. People do not visit merely to download information; they come for a trusted civic place where learning happens side by side.\n\n【题目】What challenge has accompanied the expansion of library services?",
+      "options": [
+        "A steady decline in the number of daily visitors",
+        "A shortage of physical space for wooden bookshelves",
+        "Heavy strain on librarians' workload and municipal budgets",
+        "Strong resistance from senior citizens learning digital skills"
+      ],
+      "answer": "C",
+      "explanation": "【定位句】Still, broadening services has stretched staff and budgets thin.\n【解析】第四段说明，服务拓展让员工与预算捉襟见肘，馆员既要管编目又要修硬件、调解噪音、帮办电子政务，亟需稳定拨款与专业技术人员，选 C。\n【干扰项】A 与末段 rising foot traffic 相反；B、D 原文未提。\n【高频考点词】stretch thin 使捉襟见肘；troubleshoot 排查故障；municipal 市政的；burn out 精疲力竭。"
+    },
+    {
+      "id": 49,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "49",
+      "score": 2,
+      "paper": "四级精选套卷三 · 仔细阅读 Passage A",
+      "chapter": "四级套卷三·阅读A",
+      "chNo": 10,
+      "source": "四级精选套卷三 · CET-4 Set 3 · Passage A · 第4题",
+      "stem": "【阅读原文 · CET-4 Set 3 · Passage A】\n\nFor generations, the public library was defined by hushed reading rooms and towering wooden shelves. Walk into a renovated city branch today, however, and you are just as likely to hear the soft hum of a 3D printer, see seniors learning how to spot online financial scams, or watch teenagers recording a history podcast in a soundproof booth.\n\nThis transformation is not an abandonment of reading, librarians insist, but an expansion of the library's historic mission: equal access to the tools of knowledge. A century ago, printed books were expensive resources that ordinary families could not afford to own individually. Today, high-speed internet, design software, and quiet workspaces play an equally decisive role in educational opportunity.\n\nIn lower-income districts, library makerspaces and laptop lending counters help narrow the digital divide. College students living in cramped shared rooms rely on reservable study pods for remote interviews, while freelance illustrators borrow drawing tablets they could not otherwise test before buying. Unlike commercial cafés, the library welcomes everyone without expecting them to purchase a single cup of coffee.\n\nStill, broadening services has stretched staff and budgets thin. Librarians trained in cataloging and reference work now find themselves troubleshooting hardware, mediating noisy youth zones, and assisting visitors with complex digital government forms. Without stable municipal funding and dedicated technical specialists, ambitious renovations risk burning out the very people who keep these spaces welcoming.\n\nDespite those pressures, rising foot traffic proves that physical libraries remain vital in an era of smartphones. People do not visit merely to download information; they come for a trusted civic place where learning happens side by side.\n\n【题目】What does rising visitor traffic indicate in the final paragraph?",
+      "options": [
+        "Printed books are more affordable now than a century ago.",
+        "Most visitors come to libraries only to download government forms.",
+        "Smartphones are losing popularity among college students.",
+        "People still value shared civic spaces for learning together."
+      ],
+      "answer": "D",
+      "explanation": "【定位句】People do not visit merely to download information; they come for a trusted civic place where learning happens side by side.\n【解析】末段强调，客流上升说明在智能手机时代，人们来图书馆不仅是为了下载信息，更是为了一个值得信赖、能并肩学习的公共空间，选 D。\n【干扰项】C、A 非末段结论；B 与 do not visit merely to download information 相反。\n【高频考点词】foot traffic 客流量；vital 至关重要的；civic 公民的、公共的；side by side 并肩。"
+    },
+    {
+      "id": 50,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "50",
+      "score": 2,
+      "paper": "四级精选套卷三 · 仔细阅读 Passage A",
+      "chapter": "四级套卷三·阅读A",
+      "chNo": 10,
+      "source": "四级精选套卷三 · CET-4 Set 3 · Passage A · 第5题",
+      "stem": "【阅读原文 · CET-4 Set 3 · Passage A】\n\nFor generations, the public library was defined by hushed reading rooms and towering wooden shelves. Walk into a renovated city branch today, however, and you are just as likely to hear the soft hum of a 3D printer, see seniors learning how to spot online financial scams, or watch teenagers recording a history podcast in a soundproof booth.\n\nThis transformation is not an abandonment of reading, librarians insist, but an expansion of the library's historic mission: equal access to the tools of knowledge. A century ago, printed books were expensive resources that ordinary families could not afford to own individually. Today, high-speed internet, design software, and quiet workspaces play an equally decisive role in educational opportunity.\n\nIn lower-income districts, library makerspaces and laptop lending counters help narrow the digital divide. College students living in cramped shared rooms rely on reservable study pods for remote interviews, while freelance illustrators borrow drawing tablets they could not otherwise test before buying. Unlike commercial cafés, the library welcomes everyone without expecting them to purchase a single cup of coffee.\n\nStill, broadening services has stretched staff and budgets thin. Librarians trained in cataloging and reference work now find themselves troubleshooting hardware, mediating noisy youth zones, and assisting visitors with complex digital government forms. Without stable municipal funding and dedicated technical specialists, ambitious renovations risk burning out the very people who keep these spaces welcoming.\n\nDespite those pressures, rising foot traffic proves that physical libraries remain vital in an era of smartphones. People do not visit merely to download information; they come for a trusted civic place where learning happens side by side.\n\n【题目】What is needed to sustain renovated public libraries according to Paragraph 4?",
+      "options": [
+        "Consistent public funding and specialized technical staff",
+        "Closing youth zones during weekday evenings",
+        "Moving all reference work entirely onto smartphone apps",
+        "Charging visitors a small hourly fee for study pods"
+      ],
+      "answer": "A",
+      "explanation": "【定位句】Without stable municipal funding and dedicated technical specialists, ambitious renovations risk burning out the very people who keep these spaces welcoming.\n【解析】第四段明确指出，若没有稳定的市政拨款和专职技术人员，改造后的图书馆会耗尽馆员心力，反推可知二者是可持续运营的关键，选 A。\n【干扰项】D 违背免费公益宗旨；B、C 原文未提。\n【高频考点词】consistent 稳定的；specialist 专业人员；renovation 翻新改造；welcoming 友好的。"
+    },
+    {
+      "id": 51,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "51",
+      "score": 2,
+      "paper": "四级精选套卷三 · 仔细阅读 Passage B",
+      "chapter": "四级套卷三·阅读B",
+      "chNo": 11,
+      "source": "四级精选套卷三 · CET-4 Set 3 · Passage B · 第1题",
+      "stem": "【阅读原文 · CET-4 Set 3 · Passage B】\n\nBefore midterm and final exam weeks, library lights stay on well past midnight as students trade sleep for extra hours of review. Many reassure themselves with a familiar bargain: stay up until three in the morning on weekdays, then sleep until noon on Saturday to pay back the sleep debt.\n\nSleep neuroscientists, however, report that the brain does not balance its ledger quite so neatly. During deep slow-wave sleep and rapid-eye-movement stages, the hippocampus transfers fragile daytime memories into more stable cortical networks. When a student cuts sleep short right after studying, a significant portion of what was crammed that night never completes this consolidation process.\n\nWeekend catch-up sleep can reduce daytime drowsiness and restore basic alertness, which explains why students feel subjectively refreshed on Sunday afternoon. Yet controlled laboratory trials reveal that irregular sleep schedules still impair complex problem-solving, emotional regulation, and metabolic health. Shifting bedtime by three or four hours between weekdays and weekends creates a pattern researchers call social jet lag, comparable to flying across time zones every Friday.\n\nInterestingly, brief strategic naps offer a more effective daytime reset than marathon weekend sleep-ins. A twenty-minute early-afternoon nap improves reaction speed and working memory without plunging the sleeper into deep inertia, whereas napping after four o'clock often delays nighttime sleep and worsens the cycle.\n\nFor students aiming for peak exam performance, protecting a consistent seven-to-eight-hour window is not laziness—it is part of the study strategy itself. An extra hour of solid sleep frequently yields higher test scores than an exhausted midnight reread.\n\n【题目】Why does cutting sleep right after late-night cramming hurt exam retention?",
+      "options": [
+        "It eliminates all slow-wave sleep during the following weekend.",
+        "It prevents the brain from transferring daytime memories into stable storage.",
+        "It forces the hippocampus to erase notes taken during morning classes.",
+        "It makes students forget how to use library computers the next day."
+      ],
+      "answer": "B",
+      "explanation": "【定位句】When a student cuts sleep short right after studying, a significant portion of what was crammed that night never completes this consolidation process.\n【解析】第二段解释了记忆巩固原理：深睡与 REM 睡眠期间海马体会把脆弱的短期记忆转存到更稳定的大脑皮层网络；熬夜压缩睡眠会让当晚突击的内容无法完成巩固，选 B。\n【干扰项】C、D、A 均属夸大或原文未提及。\n【高频考点词】cram 考前突击；consolidation 巩固；fragile 脆弱的；cortical 大脑皮层的。"
+    },
+    {
+      "id": 52,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "52",
+      "score": 2,
+      "paper": "四级精选套卷三 · 仔细阅读 Passage B",
+      "chapter": "四级套卷三·阅读B",
+      "chNo": 11,
+      "source": "四级精选套卷三 · CET-4 Set 3 · Passage B · 第2题",
+      "stem": "【阅读原文 · CET-4 Set 3 · Passage B】\n\nBefore midterm and final exam weeks, library lights stay on well past midnight as students trade sleep for extra hours of review. Many reassure themselves with a familiar bargain: stay up until three in the morning on weekdays, then sleep until noon on Saturday to pay back the sleep debt.\n\nSleep neuroscientists, however, report that the brain does not balance its ledger quite so neatly. During deep slow-wave sleep and rapid-eye-movement stages, the hippocampus transfers fragile daytime memories into more stable cortical networks. When a student cuts sleep short right after studying, a significant portion of what was crammed that night never completes this consolidation process.\n\nWeekend catch-up sleep can reduce daytime drowsiness and restore basic alertness, which explains why students feel subjectively refreshed on Sunday afternoon. Yet controlled laboratory trials reveal that irregular sleep schedules still impair complex problem-solving, emotional regulation, and metabolic health. Shifting bedtime by three or four hours between weekdays and weekends creates a pattern researchers call social jet lag, comparable to flying across time zones every Friday.\n\nInterestingly, brief strategic naps offer a more effective daytime reset than marathon weekend sleep-ins. A twenty-minute early-afternoon nap improves reaction speed and working memory without plunging the sleeper into deep inertia, whereas napping after four o'clock often delays nighttime sleep and worsens the cycle.\n\nFor students aiming for peak exam performance, protecting a consistent seven-to-eight-hour window is not laziness—it is part of the study strategy itself. An extra hour of solid sleep frequently yields higher test scores than an exhausted midnight reread.\n\n【题目】Why do students often believe weekend catch-up sleep works?",
+      "options": [
+        "It prevents social jet lag from occurring on Friday nights.",
+        "It completely reverses metabolic and cognitive damage.",
+        "It eases sleepiness and makes them feel subjectively refreshed.",
+        "It doubles their working memory on Monday morning."
+      ],
+      "answer": "C",
+      "explanation": "【定位句】Weekend catch-up sleep can reduce daytime drowsiness and restore basic alertness, which explains why students feel subjectively refreshed on Sunday afternoon.\n【解析】第三段指出，周末补觉能减轻白天困倦、恢复基本警觉度，让人在周日下午主观上觉得精神焕发，但这并不代表深层认知和节律损伤消失，选 C。\n【干扰项】B、A 与后文 still impair... / social jet lag 相反；D 无中生有。\n【高频考点词】drowsiness 困倦；alertness 警觉度；subjectively 主观上；impair 损害。"
+    },
+    {
+      "id": 53,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "53",
+      "score": 2,
+      "paper": "四级精选套卷三 · 仔细阅读 Passage B",
+      "chapter": "四级套卷三·阅读B",
+      "chNo": 11,
+      "source": "四级精选套卷三 · CET-4 Set 3 · Passage B · 第3题",
+      "stem": "【阅读原文 · CET-4 Set 3 · Passage B】\n\nBefore midterm and final exam weeks, library lights stay on well past midnight as students trade sleep for extra hours of review. Many reassure themselves with a familiar bargain: stay up until three in the morning on weekdays, then sleep until noon on Saturday to pay back the sleep debt.\n\nSleep neuroscientists, however, report that the brain does not balance its ledger quite so neatly. During deep slow-wave sleep and rapid-eye-movement stages, the hippocampus transfers fragile daytime memories into more stable cortical networks. When a student cuts sleep short right after studying, a significant portion of what was crammed that night never completes this consolidation process.\n\nWeekend catch-up sleep can reduce daytime drowsiness and restore basic alertness, which explains why students feel subjectively refreshed on Sunday afternoon. Yet controlled laboratory trials reveal that irregular sleep schedules still impair complex problem-solving, emotional regulation, and metabolic health. Shifting bedtime by three or four hours between weekdays and weekends creates a pattern researchers call social jet lag, comparable to flying across time zones every Friday.\n\nInterestingly, brief strategic naps offer a more effective daytime reset than marathon weekend sleep-ins. A twenty-minute early-afternoon nap improves reaction speed and working memory without plunging the sleeper into deep inertia, whereas napping after four o'clock often delays nighttime sleep and worsens the cycle.\n\nFor students aiming for peak exam performance, protecting a consistent seven-to-eight-hour window is not laziness—it is part of the study strategy itself. An extra hour of solid sleep frequently yields higher test scores than an exhausted midnight reread.\n\n【题目】What does \"social jet lag\" in Paragraph 3 describe?",
+      "options": [
+        "Exhaustion felt by students returning from international travel",
+        "Difficulty waking up after taking a twenty-minute afternoon nap",
+        "Fatigue caused by studying with friends in noisy cafés",
+        "Body-clock disruption from shifting weekday and weekend sleep times"
+      ],
+      "answer": "D",
+      "explanation": "【定位句】Shifting bedtime by three or four hours between weekdays and weekends creates a pattern researchers call social jet lag, comparable to flying across time zones every Friday.\n【解析】第三段明确给出定义：工作日和周末作息相差三四个小时所造成的生物钟紊乱，就像每周五跨时区飞行，被称为“社交时差”，选 D。\n【干扰项】C、A、B 均曲解了原文比喻或偷换概念。\n【高频考点词】disruption 紊乱；comparable to 堪比；metabolic 代谢的；regulation 调节。"
+    },
+    {
+      "id": 54,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "54",
+      "score": 2,
+      "paper": "四级精选套卷三 · 仔细阅读 Passage B",
+      "chapter": "四级套卷三·阅读B",
+      "chNo": 11,
+      "source": "四级精选套卷三 · CET-4 Set 3 · Passage B · 第4题",
+      "stem": "【阅读原文 · CET-4 Set 3 · Passage B】\n\nBefore midterm and final exam weeks, library lights stay on well past midnight as students trade sleep for extra hours of review. Many reassure themselves with a familiar bargain: stay up until three in the morning on weekdays, then sleep until noon on Saturday to pay back the sleep debt.\n\nSleep neuroscientists, however, report that the brain does not balance its ledger quite so neatly. During deep slow-wave sleep and rapid-eye-movement stages, the hippocampus transfers fragile daytime memories into more stable cortical networks. When a student cuts sleep short right after studying, a significant portion of what was crammed that night never completes this consolidation process.\n\nWeekend catch-up sleep can reduce daytime drowsiness and restore basic alertness, which explains why students feel subjectively refreshed on Sunday afternoon. Yet controlled laboratory trials reveal that irregular sleep schedules still impair complex problem-solving, emotional regulation, and metabolic health. Shifting bedtime by three or four hours between weekdays and weekends creates a pattern researchers call social jet lag, comparable to flying across time zones every Friday.\n\nInterestingly, brief strategic naps offer a more effective daytime reset than marathon weekend sleep-ins. A twenty-minute early-afternoon nap improves reaction speed and working memory without plunging the sleeper into deep inertia, whereas napping after four o'clock often delays nighttime sleep and worsens the cycle.\n\nFor students aiming for peak exam performance, protecting a consistent seven-to-eight-hour window is not laziness—it is part of the study strategy itself. An extra hour of solid sleep frequently yields higher test scores than an exhausted midnight reread.\n\n【题目】What advice does Paragraph 4 give regarding daytime naps?",
+      "options": [
+        "Keep naps around twenty minutes in the early afternoon.",
+        "Avoid daytime naps altogether during final exam weeks.",
+        "Replace seven hours of night sleep with three short naps.",
+        "Take a two-hour nap after four o'clock to repay weekday debt."
+      ],
+      "answer": "A",
+      "explanation": "【定位句】A twenty-minute early-afternoon nap improves reaction speed and working memory without plunging the sleeper into deep inertia, whereas napping after four o'clock often delays nighttime sleep and worsens the cycle.\n【解析】第四段建议在午后早些时候小睡 20 分钟，既能提升反应速度和工作记忆又不会陷入昏沉，同时提醒下午四点后再睡会推迟夜间入睡，选 A。\n【干扰项】D 与原文警示相反；B、C 均与原文不符。\n【高频考点词】strategic 有策略的；inertia 惰性、昏沉；working memory 工作记忆；worsen 恶化。"
+    },
+    {
+      "id": 55,
+      "type": "single",
+      "typeLabel": "仔细阅读",
+      "no": "55",
+      "score": 2,
+      "paper": "四级精选套卷三 · 仔细阅读 Passage B",
+      "chapter": "四级套卷三·阅读B",
+      "chNo": 11,
+      "source": "四级精选套卷三 · CET-4 Set 3 · Passage B · 第5题",
+      "stem": "【阅读原文 · CET-4 Set 3 · Passage B】\n\nBefore midterm and final exam weeks, library lights stay on well past midnight as students trade sleep for extra hours of review. Many reassure themselves with a familiar bargain: stay up until three in the morning on weekdays, then sleep until noon on Saturday to pay back the sleep debt.\n\nSleep neuroscientists, however, report that the brain does not balance its ledger quite so neatly. During deep slow-wave sleep and rapid-eye-movement stages, the hippocampus transfers fragile daytime memories into more stable cortical networks. When a student cuts sleep short right after studying, a significant portion of what was crammed that night never completes this consolidation process.\n\nWeekend catch-up sleep can reduce daytime drowsiness and restore basic alertness, which explains why students feel subjectively refreshed on Sunday afternoon. Yet controlled laboratory trials reveal that irregular sleep schedules still impair complex problem-solving, emotional regulation, and metabolic health. Shifting bedtime by three or four hours between weekdays and weekends creates a pattern researchers call social jet lag, comparable to flying across time zones every Friday.\n\nInterestingly, brief strategic naps offer a more effective daytime reset than marathon weekend sleep-ins. A twenty-minute early-afternoon nap improves reaction speed and working memory without plunging the sleeper into deep inertia, whereas napping after four o'clock often delays nighttime sleep and worsens the cycle.\n\nFor students aiming for peak exam performance, protecting a consistent seven-to-eight-hour window is not laziness—it is part of the study strategy itself. An extra hour of solid sleep frequently yields higher test scores than an exhausted midnight reread.\n\n【题目】What is the main takeaway of the last paragraph?",
+      "options": [
+        "Universities should close libraries before ten every evening.",
+        "Consistent adequate sleep is itself an effective exam strategy.",
+        "Students who sleep eight hours rarely need to review textbooks.",
+        "Midnight rereading works best for memorizing math formulas."
+      ],
+      "answer": "B",
+      "explanation": "【定位句】For students aiming for peak exam performance, protecting a consistent seven-to-eight-hour window is not laziness—it is part of the study strategy itself.\n【解析】末段点睛：保证规律的 7–8 小时睡眠不是偷懒，而是高效备考策略本身的一部分，往往比疲惫的午夜重读更提分，选 B。\n【干扰项】C、D、A 均偏离末段主张。\n【高频考点词】peak 巅峰的；consistent 规律一致的；yield 产出、带来；exhausted 筋疲力尽的。"
+    },
+    {
+      "id": 56,
+      "type": "single",
+      "typeLabel": "语境词汇",
+      "no": "56",
+      "score": 2,
+      "paper": "四级精选套卷三 · 词汇理解",
+      "chapter": "四级套卷三·词汇",
+      "chNo": 11,
+      "source": "四级精选套卷三 · 词汇单选 · 第1题",
+      "stem": "With the rapid rise of remote collaboration, learning how to communicate clearly in writing has become almost ______.",
+      "options": [
+        "incredible",
+        "irrelevant",
+        "inevitable",
+        "invisible"
+      ],
+      "answer": "C",
+      "explanation": "【解析】inevitable 意为“不可避免的、必然的”，符合远程协作兴起使书面清晰沟通成为必然趋势的语境。invisible 看不见的；incredible 难以置信的；irrelevant 不相关的。\n【高频考点词】inevitable 不可避免的；collaboration 协作；irrelevant 不相关的。"
+    },
+    {
+      "id": 57,
+      "type": "single",
+      "typeLabel": "语境词汇",
+      "no": "57",
+      "score": 2,
+      "paper": "四级精选套卷三 · 词汇理解",
+      "chapter": "四级套卷三·词汇",
+      "chNo": 11,
+      "source": "四级精选套卷三 · 词汇单选 · 第2题",
+      "stem": "Many first-year students are ______ to ask questions in a large lecture hall for fear of sounding unprepared.",
+      "options": [
+        "reliable",
+        "remarkable",
+        "redundant",
+        "reluctant"
+      ],
+      "answer": "D",
+      "explanation": "【解析】be reluctant to do sth. 为四级核心固定搭配，意为“不情愿做某事、犹豫不敢做某事”，与后文 for fear of sounding unprepared（怕显得没准备）呼应。redundant 多余的；reliable 可靠的；remarkable 显著的。\n【高频考点词】reluctant 不情愿的；for fear of 唯恐；unprepared 未做好准备的。"
+    },
+    {
+      "id": 58,
+      "type": "single",
+      "typeLabel": "语境词汇",
+      "no": "58",
+      "score": 2,
+      "paper": "四级精选套卷三 · 词汇理解",
+      "chapter": "四级套卷三·词汇",
+      "chNo": 11,
+      "source": "四级精选套卷三 · 词汇单选 · 第3题",
+      "stem": "The speaker presented ______ evidence from three long-term surveys to support her proposal on campus mental health.",
+      "options": [
+        "compelling",
+        "competing",
+        "complaining",
+        "completing"
+      ],
+      "answer": "A",
+      "explanation": "【解析】compelling evidence 意为“令人信服的、强有力的证据”，四级阅读与作文高频搭配。competing 竞争的；complaining 抱怨的；completing 完成的。\n【高频考点词】compelling 令人信服的；proposal 提议；long-term 长期的；survey 调查。"
+    },
+    {
+      "id": 59,
+      "type": "subjective",
+      "typeLabel": "汉译英",
+      "no": "59",
+      "score": 2,
+      "paper": "四级精选套卷三 · 段落汉译英",
+      "chapter": "四级套卷三·翻译",
+      "chNo": 12,
+      "source": "四级精选套卷三 · 汉译英 · 第1题",
+      "stem": "请将下列段落译成英文：\n茶在中国人的日常生活中占有重要地位，不仅是一种广受欢迎的饮品，也是待客礼仪的重要象征。邀请朋友坐下来品一杯热茶，往往能拉近彼此的距离，营造轻松愉快的交流氛围。",
+      "answer": [
+        "Tea holds an important place in Chinese people's daily lives, serving not only as a widely enjoyed beverage but also as a key symbol of hospitality. Inviting a friend to sit down over a cup of hot tea often brings people closer together and creates a relaxed and pleasant atmosphere for conversation."
+      ],
+      "explanation": "【解析】“占有重要地位”译为 holds an important place；“待客礼仪”用名词 hospitality 非常地道；第二句动名词 Inviting a friend to sit down over a cup of hot tea 作主语，“拉近彼此距离”用 bring people closer together。\n【高频考点词】hospitality 好客、待客之道；beverage 饮品；atmosphere 氛围；symbol 象征。"
+    },
+    {
+      "id": 60,
+      "type": "subjective",
+      "typeLabel": "汉译英",
+      "no": "60",
+      "score": 2,
+      "paper": "四级精选套卷三 · 段落汉译英",
+      "chapter": "四级套卷三·翻译",
+      "chNo": 12,
+      "source": "四级精选套卷三 · 汉译英 · 第2题",
+      "stem": "请将下列段落译成英文：\n随着智能手机和电子阅读器的普及，数字阅读让人们随时随地都能获取海量图书资源。不过，仍有不少读者偏爱纸质书的质感与专注体验，在快节奏的生活中为自己保留一片安静的阅读空间。",
+      "answer": [
+        "With the popularity of smartphones and e-readers, digital reading enables people to access vast book resources anytime and anywhere. Nevertheless, many readers still prefer the texture of printed books and the focused experience they offer, reserving a quiet reading space for themselves amid a fast-paced life."
+      ],
+      "explanation": "【解析】“普及”可用 popularity / widespread use；“获取海量资源”用 access vast book resources；“不过”用转折副词 Nevertheless；“纸质书的质感”用 texture of printed books，“快节奏生活”用 fast-paced life。\n【高频考点词】popularity 普及；texture 质感；focused 专注的；fast-paced 快节奏的；reserve 保留。"
     }
   ]
 }

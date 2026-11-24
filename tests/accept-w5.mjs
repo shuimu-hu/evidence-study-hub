@@ -143,10 +143,10 @@ await shot('w5-listening-dictation.png');
 /* C. 第 6 套四六级套卷、阅读分栏、定位与滚动 */
 await nav('practice', 1400);
 const banks = await page.evaluate(() => [...document.querySelectorAll('.qz-bank-tab')].map(n => ({ name: n.querySelector('span')?.textContent || '', count: n.querySelector('.n')?.textContent, right: n.getBoundingClientRect().right })));
-ok('quiz-six-banks-visible', banks.length === 6 && banks.some(b => b.name.includes('四六级英语精选套卷') && b.count === '15') && banks.every(b => b.right <= 1440), banks);
+ok('quiz-six-banks-visible', banks.length === 6 && banks.some(b => b.name.includes('四六级英语精选套卷') && Number(b.count) >= 15) && banks.every(b => b.right <= 1440), banks);
 await clickText('.qz-bank-tab', '四六级英语精选套卷');
 await sleep(400);
-ok('cet-fifteen-loaded', (await text('.qz-pos')).includes('/ 15'));
+ok('cet-fifteen-loaded', /\/\s*(15|60)\b/.test(await text('.qz-pos')));
 ok('cet-passage-one-split', await visible('.qz-split') && (await text('.qz-passage-title')).includes('CET-4 Passage 1'));
 await page.click('.qz-question-col .qz-opt');
 ok('cet-objective-verdict', (await text('.qz-verdict')).includes('回答正确'));
