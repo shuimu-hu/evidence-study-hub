@@ -1,4 +1,4 @@
-// 今日学习总览：读取各模块真实本地数据，聚合展示 + 一键直达
+// 今日学习总览：14 号 Claude × Linear × Perplexity 单平面架构，100% 读取真实本地数据 + 聚合指令直达
 import { byId, el } from '../dom.js';
 import * as store from '../store.js';
 import { openReviewCardsDialog, gotoQuizMistakes } from './modules.js';
@@ -10,12 +10,19 @@ const LAST_VIEW_KEY = 'hub.lastView.v1';
 const VIEW_LABELS = { search: '一手检索', verify: '依据核查', learn: '辅助学习', practice: '循证刷题', vocab: '英语词卡', review: '复习中心', schedule: '本周课表' };
 
 const WORKSPACES = [
-  { view: 'search', title: '一手检索', desc: '有疑问先找原始出处：论文原文、官方数据、引语考证，免配置直接用。', hue: 'blue', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M8.5 11h5M11 8.5v5"/></svg>' },
-  { view: 'verify', title: '依据核查', desc: '把组会上要说的话对着原文逐句核对，练出「每句都有出处」的表达。', hue: 'cyan', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5c0 4.5 3 8.2 7.5 10 4.5-1.8 7.5-5.5 7.5-10V6Z"/><path d="m9 11.5 2.2 2.2L15.5 9"/></svg>' },
-  { view: 'learn', title: '辅助学习', desc: '卡住时让导师一步步引导你思考，不直接给答案，真正学会为止。', hue: 'lime', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5c-3.5-.5-6.5 0-8.5 1.5Z"/><path d="M12 6.5v13"/></svg>' },
-  { view: 'practice', title: '循证刷题', desc: '竞赛与考研真题带出处刷题，错题连对两次才算消灭，草稿纸随手演算。', hue: 'amber', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11.5 11.2 14 15.5 9.5"/><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8 3.5V2M16 3.5V2"/></svg>' },
-  { view: 'vocab', title: '英语词卡', desc: '四六级 + 考研 13,582 词离线背，间隔重复安排复习，阅读里划词即查。', hue: 'magenta', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/><path d="m9.5 12 2.5-6 2.5 6M10.3 10h3.4"/></svg>' },
-  { view: 'schedule', title: '本周课表', desc: '排好一周课程，点开任意一门课就能跳到对应题库、导师和复习卡。', hue: 'violet', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5V5.5M16 2.5V5.5M8 13h3M8 17h5"/></svg>' },
+  { num: '01', meta: '5 通道 · 7 列矩阵', view: 'search', title: '一手检索', desc: '直连论文原文、官方统计与技术文档，呈现行内引用、共识分布与撤稿警示。' },
+  { num: '02', meta: 'FActScore · Diff', view: 'verify', title: '依据核查', desc: '左栏原文热力定位，右栏整篇智能抽句自检、词级红绿修订与外部补证闭环。' },
+  { num: '03', meta: 'Studio 导图', view: 'learn', title: '辅助学习', desc: '互动思维导图与概念实验室，阶梯式苏格拉底引导，不直接甩答案。' },
+  { num: '04', meta: '76 套 · 4,675 题', view: 'practice', title: '循证刷题', desc: '2015–2026 四级历年真题与考研竞赛题库，配希沃草稿白板与错题连对机制。' },
+  { num: '05', meta: '13,582 词 · 离线', view: 'vocab', title: '英语词卡', desc: '四六级与考研离线词库，间隔重复科学排期，阅读界面支持划词即查入卡。' },
+  { num: '06', meta: '1–20 周 · AI 识课', view: 'schedule', title: '本周课表', desc: '单双周点阵与 AI 截图识课表，点击任意课程直达关联题库、导师与复习卡。' },
+];
+
+const COMPOSER_MODES = [
+  { id: 'search', label: '一手检索', ph: '输入待核实的论文论断、数据说法或 DOI，直连一手来源考证…' },
+  { id: 'verify', label: '依据核查', ph: '粘贴一段汇报句或拖入 PDF / DOCX 论文，逐句核对并打 FActScore…' },
+  { id: 'learn', label: '辅助学习', ph: '输入卡壳的定理、公式或研究概念，启动思维导图与阶梯引导…' },
+  { id: 'practice', label: '循证刷题', ph: '直达 76 套四级历年真题、考研题库或错题本…' },
 ];
 
 function readJSON(key, fallback) {
@@ -33,7 +40,6 @@ function isMistakeRecord(r) {
   return !!r && (r.inBook === true || (r.inBook === undefined && (r.status === 'wrong' || r.status === 'unsure')));
 }
 
-// uid -> 章节映射（懒加载一次，用于「最薄弱章节」）
 let chapterMapPromise = null;
 function getChapterMap() {
   if (!chapterMapPromise) {
@@ -95,7 +101,6 @@ function collectStats() {
   }
   const notebook = (vocab?.notebook || []).length;
 
-  // 连续学习天数：词卡打卡 / 刷题 / 存卡 / 辅助学习 任一活动即算
   const activeDays = new Set();
   for (const [d, n] of Object.entries(vocab?.heat || {})) if (n > 0) activeDays.add(d);
   for (const [, r] of records) if (r?.updatedAt) activeDays.add(dateKey(new Date(r.updatedAt)));
@@ -116,35 +121,55 @@ function collectStats() {
   return { today, quiz, mistakes, mistakeUids, done, quizToday, vocabDaily, vocabGoal, due, notebook, cards, streak, todayCourses, focusToday, deadlines };
 }
 
-function statCard({ hue, icon, label, value, unit, lines, action, onAction, onOpen }) {
+function statCard({ hue, label, value, unit, lines, action, onAction, onOpen }) {
   const card = el('article', undefined, `hm-stat hm-hue-${hue}`);
   card.tabIndex = 0;
   card.setAttribute('role', 'button');
+
+  const top = el('div', undefined, 'hm-stat-top');
   const head = el('div', undefined, 'hm-stat-head');
-  const ic = el('span', undefined, 'hm-stat-icon');
-  ic.insertAdjacentHTML('afterbegin', icon); // 内置静态 SVG
-  head.append(ic, el('span', label, 'hm-stat-label'));
+  head.append(el('span', label, 'hm-stat-label'));
   const val = el('div', undefined, 'hm-stat-value');
-  val.append(el('b', String(value)), unit ? el('span', unit, 'hm-stat-unit') : el('span'));
-  card.append(head, val);
+  val.append(el('b', String(value)));
+  if (unit) val.append(el('span', unit, 'hm-stat-unit'));
+  top.append(head, val);
+  card.append(top);
+
+  const body = el('div', undefined, 'hm-stat-body');
+  const lineWrap = el('div', undefined, 'hm-stat-lines');
   for (const line of lines) {
-    if (typeof line === 'string') card.append(el('p', line, 'hm-stat-line'));
-    else card.append(line);
+    if (typeof line === 'string') lineWrap.append(el('p', line, 'hm-stat-line'));
+    else lineWrap.append(line);
   }
+  body.append(lineWrap);
   if (action) {
     const btn = el('button', action, 'hm-stat-btn');
     btn.type = 'button';
     btn.addEventListener('click', (e) => { e.stopPropagation(); onAction(); });
-    card.append(btn);
+    body.append(btn);
   }
+  card.append(body);
+
   const open = () => (onOpen || onAction)?.();
   card.addEventListener('click', open);
   card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
   return card;
 }
 
+function forwardFileToVerify(hub, file) {
+  hub.showView('verify');
+  const input = byId('pdf-file');
+  if (input && file && typeof DataTransfer !== 'undefined') {
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+}
+
 export function initHome(hub) {
   const wrap = byId('homeWrap');
+  let activeMode = 'search';
 
   function render() {
     const s = collectStats();
@@ -157,33 +182,144 @@ export function initHome(hub) {
 
     wrap.replaceChildren();
 
-    // ---- 问候 + 继续上次学习 ----
+    // ---- Zone 1: 问候 + 进度 + 聚合指令台 ----
+    const heroZone = el('section', undefined, 'hm-hero-zone');
     const hero = el('div', undefined, 'hm-hero');
     const heroText = el('div', undefined, 'hm-hero-text');
-    heroText.append(el('span', `TODAY · ${now.getFullYear()} 年 ${now.getMonth() + 1} 月 ${now.getDate()} 日 ${DAY_NAMES[now.getDay()]}`, 'hm-eyebrow'));
+    heroText.append(el('span', `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')} · ${DAY_NAMES[now.getDay()]}`, 'hm-eyebrow'));
     const h1 = el('h1', undefined, 'hm-title');
-    h1.append(document.createTextNode(greet + '，'));
-    h1.append(el('span', '今天也扎实推进一点。', 'hm-title-brand'));
+    h1.append(document.createTextNode(`${greet}，从`));
+    h1.append(el('em', '一手证据', 'hm-title-brand'));
+    h1.append(document.createTextNode('开始今天。'));
     heroText.append(h1);
     heroText.append(el('p', (s.streak > 0
-      ? `已连续学习 ${s.streak} 天 · 今日完成 ${doneToday} / ${goalTotal}（词卡 + 刷题）`
-      : '今天还没有学习记录，从下面任意一张卡片开始吧。') + ` · 今日专注 ${s.focusToday} 分钟`, 'hm-hero-sub'));
-    const lastView = localStorage.getItem(LAST_VIEW_KEY);
-    const cont = el('button', undefined, 'hm-continue');
-    cont.type = 'button';
-    cont.append(el('span', lastView && VIEW_LABELS[lastView] ? `继续上次学习 · ${VIEW_LABELS[lastView]}` : '开始今天的学习', 'hm-continue-label'));
-    cont.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>');
-    cont.addEventListener('click', () => hub.showView(lastView && VIEW_LABELS[lastView] ? lastView : 'practice'));
-    hero.append(heroText, cont);
-    wrap.append(hero);
+      ? `连续学习 ${s.streak} 天 · 今日完成 ${doneToday} / ${goalTotal}（词卡 + 刷题）`
+      : '从下方输入框发起考证，或直接点进任意学习工坊。') + ` · 今日专注 ${s.focusToday} 分钟`, 'hm-hero-sub'));
 
+    const heroRight = el('div', undefined, 'hm-hero-right');
     const progress = el('div', undefined, 'hm-progress');
     const track = el('div', undefined, 'hm-progress-track');
     const fill = el('div', undefined, 'hm-progress-fill');
     fill.style.width = pct + '%';
     track.append(fill);
     progress.append(track, el('span', `${pct}%`, 'hm-progress-pct'));
-    wrap.append(progress);
+
+    const lastView = localStorage.getItem(LAST_VIEW_KEY);
+    const cont = el('button', undefined, 'hm-continue');
+    cont.type = 'button';
+    cont.append(el('span', lastView && VIEW_LABELS[lastView] ? `继续 · ${VIEW_LABELS[lastView]}` : '开始学习', 'hm-continue-label'));
+    cont.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>');
+    cont.addEventListener('click', () => hub.showView(lastView && VIEW_LABELS[lastView] ? lastView : 'practice'));
+    heroRight.append(progress, cont);
+    hero.append(heroText, heroRight);
+    heroZone.append(hero);
+
+    // 实体聚合指令框（支持切换模式 + 拖入 PDF/DOCX/PPTX 直达依据核查）
+    const composer = el('div', undefined, 'hm-composer');
+    const dropOverlay = el('div', '松手即可导入 PDF / DOCX / PPTX 并进入依据核查', 'hm-drop-overlay');
+    const compInput = el('textarea', undefined, 'hm-comp-input');
+    compInput.rows = 2;
+    compInput.setAttribute('aria-label', '快速发起一手检索、依据核查或学习');
+    const currentModeObj = COMPOSER_MODES.find(m => m.id === activeMode) || COMPOSER_MODES[0];
+    compInput.placeholder = currentModeObj.ph;
+
+    const compBar = el('div', undefined, 'hm-comp-bar');
+    const segScroll = el('div', undefined, 'hm-seg-scroll');
+    const seg = el('div', undefined, 'hm-seg');
+    seg.setAttribute('role', 'tablist');
+    seg.setAttribute('aria-label', '快捷工作模式');
+    const segInd = el('div', undefined, 'hm-seg-ind');
+    segInd.setAttribute('aria-hidden', 'true');
+    seg.append(segInd);
+
+    const segBtns = COMPOSER_MODES.map((m) => {
+      const b = el('button', m.label, 'hm-seg-btn' + (m.id === activeMode ? ' active' : ''));
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', m.id === activeMode ? 'true' : 'false');
+      b.dataset.mode = m.id;
+      b.addEventListener('click', () => {
+        activeMode = m.id;
+        segBtns.forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
+        compInput.placeholder = m.ph;
+        positionSegInd(b);
+        compInput.focus();
+      });
+      seg.append(b);
+      return b;
+    });
+    function positionSegInd(target) {
+      if (!target) return;
+      segInd.style.width = target.offsetWidth + 'px';
+      segInd.style.transform = `translateX(${target.offsetLeft - 3}px)`;
+    }
+    segScroll.append(seg);
+
+    const compRight = el('div', undefined, 'hm-comp-right');
+    const attachBtn = el('button', '导入论文', 'hm-comp-ghost');
+    attachBtn.type = 'button';
+    attachBtn.title = '选择 .pdf / .docx / .pptx / .md / .txt 进入依据核查';
+    attachBtn.addEventListener('click', () => { hub.showView('verify'); byId('pdf-file')?.click(); });
+
+    const submitBtn = el('button', '开始 ↵', 'hm-comp-submit');
+    submitBtn.type = 'button';
+    function dispatchComposer() {
+      const q = compInput.value.trim();
+      if (activeMode === 'search') {
+        if (q && hub.prefillSearchQuestion) hub.prefillSearchQuestion(q);
+        else hub.showView('search');
+      } else if (activeMode === 'verify') {
+        hub.showView('verify');
+        if (q) {
+          const claim = byId('claim') || byId('draft-input');
+          if (claim) { claim.value = q; claim.dispatchEvent(new Event('input', { bubbles: true })); claim.focus(); }
+        }
+      } else if (activeMode === 'learn') {
+        hub.showView('learn');
+      } else {
+        hub.showView('practice');
+      }
+    }
+    submitBtn.addEventListener('click', dispatchComposer);
+    compInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); dispatchComposer(); }
+    });
+
+    ['dragenter', 'dragover'].forEach(ev => composer.addEventListener(ev, (e) => {
+      e.preventDefault();
+      composer.classList.add('drag-over');
+    }));
+    ['dragleave', 'drop'].forEach(ev => composer.addEventListener(ev, (e) => {
+      e.preventDefault();
+      composer.classList.remove('drag-over');
+      if (ev === 'drop') {
+        const file = e.dataTransfer?.files?.[0];
+        if (file) forwardFileToVerify(hub, file);
+      }
+    }));
+
+    compRight.append(attachBtn, submitBtn);
+    compBar.append(segScroll, compRight);
+    composer.append(dropOverlay, compInput, compBar);
+    heroZone.append(composer);
+
+    // 快捷提示胶囊
+    const starters = el('div', undefined, 'hm-starters');
+    starters.append(el('span', '试试：', 'hm-starter-lbl'));
+    [
+      ['Attention 原文 BLEU 考证', () => hub.prefillSearchQuestion?.('Attention Is All You Need 在 WMT 2014 英德任务上的 BLEU 值是多少？')],
+      ['打开整篇论文依据核查', () => hub.showView('verify')],
+      ['四级历年真题刷题', () => hub.showView('practice')],
+    ].forEach(([label, fn]) => {
+      const chip = el('button', label, 'hm-starter');
+      chip.type = 'button';
+      chip.addEventListener('click', fn);
+      starters.append(chip);
+    });
+    heroZone.append(starters);
+    wrap.append(heroZone);
+
+    requestAnimationFrame(() => positionSegInd(segBtns.find(b => b.dataset.mode === activeMode) || segBtns[0]));
 
     // ---- 演示学习日沙盒：空白态引导横幅 / 已载入状态条 ----
     const seeded = isDemoSeeded();
@@ -214,9 +350,9 @@ export function initHome(hub) {
       banner.id = 'homeDemoBanner';
       const text = el('p', undefined, 'hm-demo-text');
       text.append(document.createTextNode('第一次打开？一键载入'));
-      text.append(el('b', '真实大学生学习日示例'));
-      text.append(document.createTextNode('（含 4 门课程、2 条考试 DDL、3 张跨学科复习卡、错题与错因标注、生词本原句与 65 分钟专注记录），3 秒看懂全站联动。'));
-      const load = el('button', '载入完整学习日示例', 'hm-demo-btn');
+      text.append(el('b', '真实大学生学习日档案'));
+      text.append(document.createTextNode('（含 4 门课程、2 条考试 DDL、3 张跨学科复习卡、错题复盘、生词原句与 65 分钟专注记录），快速体验全站联动。'));
+      const load = el('button', '载入完整学习日档案', 'hm-demo-btn');
       load.type = 'button';
       load.id = 'homeLoadDemo';
       load.addEventListener('click', async () => {
@@ -234,7 +370,15 @@ export function initHome(hub) {
       wrap.append(banner);
     }
 
-    // ---- 四张实时数据卡 ----
+    // ---- Zone 2: 非对称双栏今日案头（左：4 项真实学习进度流 · 右：近期 DDL 倒计时） ----
+    const deskSplit = el('section', undefined, 'hm-desk-split');
+
+    // 左栏：4 项实时数据流
+    const leftCol = el('div', undefined, 'hm-col');
+    const leftHead = el('div', undefined, 'hm-section-head');
+    leftHead.append(el('h2', '今日学习状态'), el('span', '4 项实时同步', 'hm-section-sub'));
+    leftCol.append(leftHead);
+
     const stats = el('div', undefined, 'hm-stats');
 
     const courseLines = [];
@@ -257,13 +401,13 @@ export function initHome(hub) {
       if (s.todayCourses.length > 3) list.append(el('p', `还有 ${s.todayCourses.length - 3} 节课…`, 'hm-stat-line'));
       courseLines.push(list);
     } else {
-      courseLines.push(el('p', '今天没有排课。还没有课表？先载入一份示例试试。', 'hm-stat-line'));
-      const sample = el('button', '✨ 一键载入大学生示例课表', 'hm-stat-btn hm-sample-btn');
+      courseLines.push(el('p', '今天暂无排课，可前往课表排课或载入一份课程表模板。', 'hm-stat-line'));
+      const sample = el('button', '载入课程表模板', 'hm-stat-btn hm-sample-btn');
       sample.type = 'button';
       sample.addEventListener('click', (e) => {
         e.stopPropagation();
         if (store.loadSampleSchedule()) {
-          if (confirm('已载入示例课表。要顺带载入 3 条演示 DDL（考试 / 作业 / 论文）吗？')) store.loadSampleDeadlines();
+          if (confirm('已载入示例课表。要顺带载入 3 条截稿倒计时（考试 / 作业 / 论文）吗？')) store.loadSampleDeadlines();
           render();
         } else hub.showView('schedule');
       });
@@ -271,16 +415,14 @@ export function initHome(hub) {
     }
     stats.append(statCard({
       hue: 'blue', label: '今日课程', value: s.todayCourses.length, unit: '节',
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5V5.5M16 2.5V5.5"/></svg>',
-      lines: courseLines, action: '查看本周课表',
+      lines: courseLines, action: '完整周表',
       onAction: () => hub.showView('schedule'),
     }));
 
     const quizCard = statCard({
       hue: 'amber', label: '待消灭错题', value: s.mistakes, unit: '道',
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11.5 11.2 14 15.5 9.5"/><rect x="4" y="3.5" width="16" height="17" rx="2.5"/></svg>',
-      lines: [el('p', `累计做过 ${s.done} 题 · 连对 2 次出库`, 'hm-stat-line'), el('p', '最薄弱章节：分析中…', 'hm-stat-line hm-weakest')],
-      action: s.mistakes ? '去攻克错题' : '去刷题',
+      lines: [el('p', `累计作答 ${s.done} 题 · 连对 2 次移出错题本`, 'hm-stat-line'), el('p', '最薄弱章节：分析中…', 'hm-stat-line hm-weakest')],
+      action: s.mistakes ? '攻克错题' : '去刷题',
       onAction: () => { s.mistakes ? gotoQuizMistakes() : hub.showView('practice'); },
       onOpen: () => hub.showView('practice'),
     });
@@ -298,13 +440,12 @@ export function initHome(hub) {
       });
     } else {
       const node = quizCard.querySelector('.hm-weakest');
-      if (node) node.textContent = '错题本空空如也，保持住！';
+      if (node) node.textContent = '错题本暂无积压，继续保持。';
     }
 
     stats.append(statCard({
       hue: 'magenta', label: '英语词卡进度', value: `${s.vocabDaily}/${s.vocabGoal}`, unit: '今日',
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>',
-      lines: [`待复习 ${s.due} 词 · 生词本 ${s.notebook} 词`, '四六级 + 考研词库离线可用'],
+      lines: [`待复习 ${s.due} 词 · 生词本 ${s.notebook} 词 · 四六级与考研离线词库`],
       action: '继续背词',
       onAction: () => hub.showView('vocab'),
     }));
@@ -312,51 +453,57 @@ export function initHome(hub) {
     const moduleCount = new Set(s.cards.map(c => c.module).filter(Boolean)).size;
     stats.append(statCard({
       hue: 'cyan', label: '统一复习卡', value: s.cards.length, unit: '张',
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="15" height="14" rx="2.5"/><path d="M6 3.5h13.5A1.5 1.5 0 0 1 21 5v12"/></svg>',
-      lines: [moduleCount ? `来自 ${moduleCount} 个模块的收藏` : '各模块存入的卡片都汇总在这里', '考前集中过一遍，效率翻倍'],
+      lines: [moduleCount ? `已汇集来自 ${moduleCount} 个模块的争点与错题卡` : '各模块收藏的争点卡与问答卡统一汇集于此'],
       action: '打开复习卡',
       onAction: () => openReviewCardsDialog(),
     }));
-    wrap.append(stats);
+    leftCol.append(stats);
 
-    // ---- 近期 DDL 与考试倒计时 ----
+    // 右栏：近期 DDL 与考试倒计时
+    const rightCol = el('aside', undefined, 'hm-col');
     const undone = s.deadlines.filter(d => !d.done);
     const ddlHead = el('div', undefined, 'hm-section-head');
-    ddlHead.append(el('h2', '近期 DDL 与考试倒计时'), el('span', `${undone.length} 项待完成`, 'hm-section-sub'));
-    const addDdl = el('button', '+ 添加 DDL', 'hm-stat-btn hm-ddl-add');
+    ddlHead.append(el('h2', `近期 DDL · ${undone.length} 项待办`));
+    const addDdl = el('button', '+ 添加', 'hm-stat-btn hm-ddl-add');
     addDdl.type = 'button';
     addDdl.addEventListener('click', () => openDeadlineDialog());
     ddlHead.append(addDdl);
-    wrap.append(ddlHead);
+    rightCol.append(ddlHead);
+
     const ddlList = el('div', undefined, 'ddl-list hm-ddl-list');
     const shown = s.deadlines.slice(0, 6);
     if (shown.length) {
       shown.forEach(d => ddlList.append(deadlineRow(d, { showCourse: true })));
-      if (s.deadlines.length > 6) ddlList.append(el('p', `还有 ${s.deadlines.length - 6} 项，去课程空间查看…`, 'hm-ddl-empty'));
+      if (s.deadlines.length > 6) ddlList.append(el('p', `还有 ${s.deadlines.length - 6} 项，前往课程空间查看…`, 'hm-ddl-empty'));
     } else {
-      ddlList.append(el('p', '暂无 DDL。点「+ 添加 DDL」记录考试与作业截止时间，倒计时会自动提醒。', 'hm-ddl-empty'));
+      ddlList.append(el('p', '暂无截稿日。点击「+ 添加」记录考试、作业与组会截止时间，系统会自动按紧迫度倒计时。', 'hm-ddl-empty'));
     }
-    wrap.append(ddlList);
+    rightCol.append(ddlList);
 
-    // ---- 六个工作台入口 ----
+    deskSplit.append(leftCol, rightCol);
+    wrap.append(deskSplit);
+
+    // ---- Zone 3: 瑞士共享发丝线六大工作台索引 ----
+    const idxSection = el('section', undefined, 'hm-index-section');
     const head = el('div', undefined, 'hm-section-head');
-    head.append(el('h2', '学习工作台'), el('span', '六个模块 · 数据互通', 'hm-section-sub'));
-    wrap.append(head);
+    head.append(el('h2', '全部工作台'), el('span', '6 个核心模块 · 本地隐私优先', 'hm-section-sub'));
+    idxSection.append(head);
+
     const grid = el('div', undefined, 'hm-grid');
-    WORKSPACES.forEach((w, i) => {
-      const card = el('button', undefined, `hm-entry hm-hue-${w.hue}`);
+    WORKSPACES.forEach((w) => {
+      const card = el('button', undefined, 'hm-entry');
       card.type = 'button';
-      card.style.setProperty('--hm-delay', `${i * 45}ms`);
-      const ic = el('span', undefined, 'hm-entry-icon');
-      ic.insertAdjacentHTML('afterbegin', w.icon);
-      const body = el('span', undefined, 'hm-entry-body');
-      body.append(el('b', w.title, 'hm-entry-title'), el('span', w.desc, 'hm-entry-desc'));
-      card.append(ic, body);
-      card.insertAdjacentHTML('beforeend', '<svg class="hm-entry-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>');
+      const top = el('div', undefined, 'hm-entry-top');
+      top.append(el('span', w.num, 'hm-entry-num'), el('span', w.meta));
+      const titleRow = el('div', undefined, 'hm-entry-head');
+      titleRow.append(el('b', w.title, 'hm-entry-title'));
+      titleRow.insertAdjacentHTML('beforeend', '<svg class="hm-entry-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>');
+      card.append(top, titleRow, el('span', w.desc, 'hm-entry-desc'));
       card.addEventListener('click', () => hub.showView(w.view));
       grid.append(card);
     });
-    wrap.append(grid);
+    idxSection.append(grid);
+    wrap.append(idxSection);
   }
 
   const rerenderIfVisible = () => { if (!byId('view-home').hidden) render(); };

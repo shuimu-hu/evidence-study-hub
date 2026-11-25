@@ -21,10 +21,15 @@ export const downInside = (sel) => !!(mouseDownTarget && mouseDownTarget.closest
 const mobileQuery = window.matchMedia('(max-width: 760px)');
 
 // ---- 主题 ----
-if (store.getTheme() === 'light') document.body.classList.add('light');
+function syncThemeColor(isLight) {
+  const m = byId('themeColorMeta');
+  if (m) m.setAttribute('content', isLight ? '#f7f5f0' : '#191816');
+}
+if (store.getTheme() === 'light') { document.body.classList.add('light'); syncThemeColor(true); }
 byId('themeBtn').addEventListener('click', () => {
   const light = document.body.classList.toggle('light');
   store.setTheme(light ? 'light' : 'dark');
+  syncThemeColor(light);
 });
 
 // ---- 侧边栏 ----
@@ -75,7 +80,7 @@ export function closeSidebarOnMobile() {
 }
 
 // ---- 弹窗通用 ----
-const overlays = ['courseOverlay', 'settingsOverlay', 'llmOverlay', 'ttImportOverlay'].map(byId);
+const overlays = ['courseOverlay', 'settingsOverlay', 'llmOverlay', 'ttImportOverlay', 'pwaOverlay'].map(byId);
 export function closeModals() {
   overlays.forEach(o => o.classList.remove('open'));
   byId('modelPop').hidden = true;
@@ -320,22 +325,30 @@ if ('serviceWorker' in navigator) {
   });
 }
 let installPrompt = null;
-const installBtn = el('button', '安装到桌面 / 平板', 'pwa-install-btn');
+const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+const isIosSafari = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+const installBtn = el('button', isIosSafari ? '添加到主屏幕 (App)' : '安装为独立 App', 'pwa-install-btn');
 installBtn.type = 'button';
-installBtn.hidden = true;
+installBtn.hidden = isStandalone || !isIosSafari;
 document.querySelector('.sidebar-footer').before(installBtn);
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   installPrompt = e;
+  installBtn.textContent = '安装为独立 App';
   installBtn.hidden = false;
 });
 installBtn.addEventListener('click', async () => {
-  if (!installPrompt) return;
-  installPrompt.prompt();
-  try { await installPrompt.userChoice; } catch { /* 用户取消 */ }
-  installPrompt = null;
-  installBtn.hidden = true;
+  if (installPrompt) {
+    installPrompt.prompt();
+    try { await installPrompt.userChoice; } catch { /* 用户取消 */ }
+    installPrompt = null;
+    installBtn.hidden = true;
+  } else {
+    byId('pwaOverlay')?.classList.add('open');
+  }
 });
+byId('pwaClose')?.addEventListener('click', () => byId('pwaOverlay')?.classList.remove('open'));
+byId('pwaOverlay')?.addEventListener('click', (e) => { if (e.target.id === 'pwaOverlay') e.target.classList.remove('open'); });
 window.addEventListener('appinstalled', () => { installPrompt = null; installBtn.hidden = true; });
 
 const offlineBadge = el('div', '当前离线：刷题 / 词卡 / 复习中心 / 课表仍可正常使用', 'offline-badge');
