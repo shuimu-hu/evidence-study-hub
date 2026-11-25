@@ -71,7 +71,7 @@
         </div>
       </div>
       <div class="topbar-actions">
-        <button class="focus-pill" id="focusBtn" title="番茄钟专注计时" aria-label="番茄钟专注计时" aria-haspopup="true"><span class="focus-emoji" aria-hidden="true">🍅</span><span class="focus-time" id="focusTime">25:00</span><span class="focus-course" id="focusCourse" hidden></span></button>
+        <button class="focus-pill" id="focusBtn" title="番茄钟专注计时" aria-label="番茄钟专注计时" aria-haspopup="true"><svg class="focus-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9.5 2.5h5M12 2.5V5"/></svg><span class="focus-time" id="focusTime">25:00</span><span class="focus-course" id="focusCourse" hidden></span></button>
         <button class="palette-trigger" id="paletteBtn" title="全局快捷搜索（Ctrl+K）" aria-label="全局快捷搜索"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="palette-trigger-label">搜索…</span><kbd id="paletteKbd">Ctrl K</kbd></button>
         <button class="cards-shortcut" id="cardsBtn" title="打开统一复习卡（全部模块）" aria-label="打开统一复习卡"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="15" height="14" rx="2.5"/><path d="M6 3.5h13.5A1.5 1.5 0 0 1 21 5v12"/><path d="M7 11h7M7 15h4"/></svg><span class="cards-label">复习卡</span><span class="cards-count" id="topCardCount">0</span></button>
         <button class="icon-btn" id="packsBtn" title="资源与知识库" aria-label="资源与知识库中心"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg></button>
@@ -190,8 +190,8 @@
               </div>
               <input id="pdf-file" type="file" accept=".pdf,.docx,.pptx,.md,.txt,application/pdf,text/markdown,text/plain" hidden>
               <div class="vleft-btns">
-                <button id="mat-lib-toggle" class="v-btn secondary" type="button" aria-expanded="false">📚 本地材料库 (0)</button>
-                <button id="kb-recall" class="v-btn secondary" type="button" title="向已启用的在线 / 离线知识库按需召回 Top-6 相关段落">🗂 知识库召回</button>
+                <button id="mat-lib-toggle" class="v-btn secondary" type="button" aria-expanded="false">本地材料库 (0)</button>
+                <button id="kb-recall" class="v-btn secondary" type="button" title="向已启用的在线 / 离线知识库按需召回 Top-6 相关段落">知识库召回</button>
                 <button id="paste-toggle" class="v-btn secondary" type="button" aria-expanded="false">粘贴原文</button>
               </div>
               <div id="mat-lib-list" hidden></div>
@@ -328,7 +328,7 @@
             <span class="tt-date" id="ttDate"></span>
           </div>
           <div class="tt-header-actions">
-            <button class="tt-btn" id="ttImageImportBtn" type="button">📷 截图识课表</button>
+            <button class="tt-btn" id="ttImageImportBtn" type="button">截图识课表</button>
             <button class="tt-btn" id="ttIcsImport" type="button">导入 .ics / 文本</button>
             <input type="file" id="ttIcsFile" accept=".ics,text/calendar" hidden>
             <button class="tt-btn" id="ttIcsExport" type="button">导出 .ics</button>
@@ -496,9 +496,9 @@
       </div>
       <p class="ph-sub">海量题库 / 知识库默认在线按需秒用，0 本地占用；可选一键离线下载到浏览器 IndexedDB，断网可用，随时释放空间。</p>
       <div class="mode-switch ph-tabs" role="group" aria-label="资源中心标签页">
-        <button id="phTabQuiz" type="button" aria-pressed="true">📦 题库与词库包</button>
-        <button id="phTabKb" type="button" aria-pressed="false">🗂 知识库</button>
-        <button id="phTabMine" type="button" aria-pressed="false">📓 我的知识库</button>
+        <button id="phTabQuiz" type="button" aria-pressed="true">题库与词库包</button>
+        <button id="phTabKb" type="button" aria-pressed="false">知识库</button>
+        <button id="phTabMine" type="button" aria-pressed="false">我的知识库</button>
       </div>
       <div class="ph-body">
         <div id="phPanelQuiz"></div>

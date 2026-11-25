@@ -39,30 +39,35 @@
 /* ---------------- Tabs ---------------- */
 
 .vocab-root .vc-tabs {
-  display: flex;
-  gap: 8px;
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
   flex-wrap: wrap;
   margin-bottom: 14px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 13px;
 }
 
 .vocab-root .vc-tab {
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 8px 18px;
-  font-size: 14px;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: 9px;
+  padding: 6px 15px;
+  font-size: 13px;
+  font-weight: 550;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 
-.vocab-root .vc-tab:hover { background: var(--surface2); }
+.vocab-root .vc-tab:hover { color: var(--text); background: var(--surface); }
 
 .vocab-root .vc-tab.active {
   background: var(--accent);
   color: var(--accent-ink);
-  border-color: var(--accent);
-  font-weight: 600;
+  border-color: transparent;
+  font-weight: 620;
 }
 
 /* ---------------- 通用控件 ---------------- */
@@ -138,13 +143,13 @@
 .vocab-root .vc-dash {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px 12px;
   flex-wrap: wrap;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 12px;
-  margin-bottom: 12px;
+  border-radius: 14px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
 }
 
 .vocab-root .vc-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
@@ -154,8 +159,9 @@
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 3px 10px;
-  font-size: 12px;
-  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--text-secondary);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -166,11 +172,11 @@
 .vocab-root .vc-chip.streak { color: var(--accent); }
 .vocab-root .vc-chip.hit { color: var(--accent); border-color: var(--accent); }
 
-.vocab-root .vc-progressrow { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 220px; }
+.vocab-root .vc-progressrow { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 180px; }
 
 .vocab-root .vc-progress {
   flex: 1;
-  height: 10px;
+  height: 6px;
   background: var(--surface2);
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -208,14 +214,20 @@
 .vocab-root .vc-mode:hover { background: var(--surface2); }
 .vocab-root .vc-mode.active { color: var(--accent); border-color: var(--accent); font-weight: 600; }
 
-/* ---------------- 词卡 ---------------- */
+/* ---------------- 词卡（Mochi.cards × Readwise 静谧居中排版） ---------------- */
 
 .vocab-root .vc-flashcard {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 22px;
+  border-radius: 18px;
+  padding: 44px 28px 38px;
+  min-height: 310px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   text-align: center;
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.04);
 }
 
 .vocab-root .vc-cardmeta {
@@ -248,10 +260,10 @@
 
 .vocab-root .vc-word {
   font-family: var(--serif);
-  font-size: 40px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  margin: 10px 0;
+  font-size: clamp(40px, 4.5vw, 52px);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin: 14px 0 12px;
   word-break: break-word;
 }
 

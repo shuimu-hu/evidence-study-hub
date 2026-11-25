@@ -211,18 +211,18 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 四项真实学习进度行（保留 .hm-stat / .hm-stat-value b 契约，升级为单平面极简列表行） */
-.hm-stats { display: flex; flex-direction: column; }
+/* 四项真实学习进度卡片（保留 .hm-stat / .hm-stat-value b 契约，紧凑 2×2 网格让下方工坊入口露头） */
+.hm-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
 .hm-stat {
-  display: flex; flex-direction: column; gap: 6px;
-  padding: 15px 10px; margin: 0 -10px;
-  border-bottom: 1px solid var(--border); border-radius: 11px;
-  cursor: pointer; background: transparent;
-  transition: background-color .14s var(--ease-out), transform .11s var(--ease-out);
+  display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+  padding: 13px 14px; margin: 0;
+  border: 1px solid var(--border); border-radius: 13px;
+  cursor: pointer; background: var(--surface);
+  transition: border-color .14s var(--ease-out), background-color .14s var(--ease-out), transform .11s var(--ease-out);
 }
-.hm-stat:last-child { border-bottom-color: transparent; }
-.hm-stat:hover, .hm-stat:focus-visible { background: var(--item-hover); outline: 0; }
+.hm-stat:hover, .hm-stat:focus-visible { border-color: var(--border-strong); background: var(--surface-soft); outline: 0; transform: translateY(-1px); }
 .hm-stat:active { transform: scale(.994); }
+@media (max-width: 640px) { .hm-stats { grid-template-columns: 1fr; } }
 
 .hm-stat-top {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;

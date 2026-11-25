@@ -32,8 +32,8 @@ body.light .tutor-root {
   overflow: hidden;
 }
 .tutor-root .tutor-left {
-  width: 268px;
-  min-width: 248px;
+  width: 292px;
+  min-width: 268px;
   background: var(--sidebar-bg);
   border-right: 1px solid var(--border);
   overflow-y: auto;
@@ -44,7 +44,7 @@ body.light .tutor-root {
   transition: margin-left 0.25s ease, opacity 0.2s;
 }
 .tutor-root .tutor-layout.left-collapsed .tutor-left {
-  margin-left: -268px;
+  margin-left: -292px;
   opacity: 0;
   pointer-events: none;
 }
@@ -254,17 +254,44 @@ body.light .tutor-root {
 .tutor-root .tutor-input-row { display: flex; gap: 8px; }
 .tutor-root .tutor-chat-input { flex: 1; }
 
-/* Welcome */
+/* Welcome（Claude Artifacts × NotebookLM Studio 启动台） */
 .tutor-root .tutor-welcome {
   flex: 1; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: 12px; padding: 40px; text-align: center;
+  justify-content: center; gap: 14px; padding: 36px 28px; text-align: center;
+  overflow-y: auto;
 }
-.tutor-root .tutor-welcome-icon { color: var(--accent); }
-.tutor-root .tutor-welcome-icon svg { width: 46px; height: 46px; }
-.tutor-root .tutor-welcome h2 { font-size: 1.3rem; }
-.tutor-root .tutor-welcome p { color: var(--text2); font-size: 0.85rem; max-width: 400px; }
-.tutor-root .tutor-welcome-features { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 12px; }
-.tutor-root .tutor-welcome-features span { font-size: 0.78rem; background: var(--surface2); padding: 6px 12px; border-radius: 20px; border: 1px solid var(--border); }
+.tutor-root .tutor-welcome-icon {
+  width: 52px; height: 52px; border-radius: 15px; display: grid; place-items: center;
+  color: var(--accent); background: var(--accent-dim); border: 1px solid var(--brand-line);
+}
+.tutor-root .tutor-welcome-icon svg { width: 26px; height: 26px; }
+.tutor-root .tutor-welcome h2 { font-family: var(--serif); font-size: 1.55rem; font-weight: 600; letter-spacing: -0.02em; }
+.tutor-root .tutor-welcome p { color: var(--text2); font-size: 0.86rem; line-height: 1.75; max-width: 520px; }
+.tutor-root .tutor-starters {
+  width: min(760px, 100%); margin-top: 8px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
+}
+.tutor-root .tutor-starter-card {
+  display: flex; flex-direction: column; gap: 6px; padding: 15px 16px; text-align: left;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  color: var(--text); cursor: pointer; font-family: inherit;
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.tutor-root .tutor-starter-card:hover {
+  transform: translateY(-2px); border-color: var(--brand-line);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .06);
+}
+.tutor-root .tutor-starter-tag {
+  font-family: var(--mono); font-size: 10px; font-weight: 600;
+  letter-spacing: 0.08em; color: var(--accent);
+}
+.tutor-root .tutor-starter-card strong { font-size: 0.88rem; font-weight: 650; }
+.tutor-root .tutor-starter-card small { font-size: 0.76rem; line-height: 1.55; color: var(--text2); }
+.tutor-root .tutor-welcome-features { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
+.tutor-root .tutor-welcome-features span { font-size: 0.74rem; color: var(--text2); background: var(--surface2); padding: 4px 11px; border-radius: 999px; border: 1px solid var(--border); }
+@media (max-width: 900px) {
+  .tutor-root .tutor-starters { grid-template-columns: 1fr; }
+}
 
 /* Done card */
 .tutor-root .tutor-done-card {

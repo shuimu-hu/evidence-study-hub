@@ -401,17 +401,7 @@ export function initHome(hub) {
       if (s.todayCourses.length > 3) list.append(el('p', `还有 ${s.todayCourses.length - 3} 节课…`, 'hm-stat-line'));
       courseLines.push(list);
     } else {
-      courseLines.push(el('p', '今天暂无排课，可前往课表排课或载入一份课程表模板。', 'hm-stat-line'));
-      const sample = el('button', '载入课程表模板', 'hm-stat-btn hm-sample-btn');
-      sample.type = 'button';
-      sample.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (store.loadSampleSchedule()) {
-          if (confirm('已载入示例课表。要顺带载入 3 条截稿倒计时（考试 / 作业 / 论文）吗？')) store.loadSampleDeadlines();
-          render();
-        } else hub.showView('schedule');
-      });
-      courseLines.push(sample);
+      courseLines.push(el('p', '今天暂无排课，可前往课表拖选建课或截图导入。', 'hm-stat-line'));
     }
     stats.append(statCard({
       hue: 'blue', label: '今日课程', value: s.todayCourses.length, unit: '节',

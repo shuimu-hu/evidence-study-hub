@@ -309,7 +309,7 @@ try {
 
   /* ---------- A. 静态红线 ---------- */
   const swText = await (await origFetch(BASE + 'sw.js')).text();
-  ok('sw-version-w612b', /VERSION = '(?:w612b|pack-hub)-v\d+'/.test(swText));
+  ok('sw-version-w612b', /VERSION = '(?:w612b|pack-hub|ui-polish)-v\d+'/.test(swText));
   const indexText = await (await origFetch(BASE + 'index.html')).text();
   ok('index-new-ui-ids', ['draft-ai-claims', 'draft-ai-status', 'ref-check-panel', 'ref-check-toggle', 'ref-check-run', 'ref-check-summary', 'ref-check-list'].every(id => indexText.includes(id)));
   ok('index-no-free-key-label', !indexText.includes('免 Key') && !indexText.includes('无需 API KEY'));

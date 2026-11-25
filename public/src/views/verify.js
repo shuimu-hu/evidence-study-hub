@@ -1226,7 +1226,7 @@ export function initVerify(hub) {
   function renderLibrary() {
     const mats = store.getMaterials();
     const toggle = byId('mat-lib-toggle');
-    toggle.textContent = `📚 本地材料库 (${mats.length})`;
+    toggle.textContent = `本地材料库 (${mats.length})`;
     const list = byId('mat-lib-list');
     list.replaceChildren();
     if (!mats.length) {

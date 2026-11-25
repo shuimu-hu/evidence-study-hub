@@ -110,7 +110,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
         <aside class="tutor-left">
           <div class="tutor-left-header">
             <h2 class="tutor-logo">${TI.cap}<span>循证导师</span></h2>
-            <button class="tutor-btn-icon" data-action="toggle-left" title="收起面板">◀</button>
+            <button class="tutor-btn-icon" data-action="toggle-left" title="收起面板" aria-label="收起面板"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 9l-3 3 3 3"/></svg></button>
           </div>
           ${buildModeSwitch(st)}
           ${st.mode === 'feynman' ? buildFeynmanLeft(st) : buildFreeTopicForm(st)}
@@ -188,7 +188,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
         <input class="tutor-input" data-field="feynman-topic" placeholder="输入你要讲懂的主题，如：熵为什么增加" />
         ${buildPdfImport()}
         <button class="tutor-btn-primary" data-action="start-feynman-free">${TI.mic}<span>开始费曼讲解</span></button>
-        ${!hooks.getLlmConfig?.() ? '<p class="tutor-hint-text">未检测到模型配置：可先体验上方 2 套免 Key 费曼演练剧本（3 轮走到评分卡）</p>' : ''}
+        ${!hooks.getLlmConfig?.() ? '<p class="tutor-hint-text">尚未配置模型：可先体验上方内置费曼演练剧本，或在右上角配置模型开启任意主题。</p>' : ''}
       </div>`;
   }
 
@@ -199,7 +199,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
       <textarea class="tutor-textarea" data-field="material" placeholder="粘贴你的材料/题目（可选）" rows="3"></textarea>
       ${buildPdfImport()}
       <button class="tutor-btn-primary" data-action="start-free">开始引导学习</button>
-      ${!hooks.getLlmConfig?.() ? '<p class="tutor-hint-text">未检测到模型配置：可切换「费曼演练」体验免 Key 剧本，或在右上角「模型与工具设置」中配置真实模型。</p>' : ''}
+      ${!hooks.getLlmConfig?.() ? '<p class="tutor-hint-text">配置任意 OpenAI 兼容模型后即可开启自由研学，也可先点击右侧交互实验卡片体验。</p>' : ''}
     </div>`;
   }
 
@@ -348,13 +348,29 @@ export function mountTutorModule(rootEl, hooks = {}) {
     return `<div class="tutor-welcome">
       <div class="tutor-welcome-icon">${TI.cap}</div>
       <h2>循证辅助学习 · AI 导师</h2>
-      <p>默认「自由研学」：输入课题、粘贴材料或导入 PDF 课件，真实模型苏格拉底式引导；「费曼演练」角色互换，你当老师讲懂 AI 学生。</p>
-      <p class="tutor-hint-text">想先免 Key 试试手感？切到「费曼演练」体验剧本，或展开聊天顶栏「◧ 交互实验」。支持跨模块唤起：刷题错题 / 核查争点自动开启针对性引导。</p>
+      <p>输入课题、粘贴题目或拖入 PDF / Word / PPT 课件，由同辈助教直击卡点拆解；支持费曼角色互换、手写草稿识图批改与知识思维导图转化。</p>
+      <div class="tutor-starters">
+        <button type="button" class="tutor-starter-card" data-starter-topic="拉格朗日中值定理的几何直觉" data-starter-lab="1">
+          <span class="tutor-starter-tag">CONCEPT LAB · 01</span>
+          <strong>拉格朗日中值定理</strong>
+          <small>先预测再拖动滑块，直观看懂割线斜率与切线平行的几何必然性</small>
+        </button>
+        <button type="button" class="tutor-starter-card" data-starter-topic="机器学习中的过拟合与正则化" data-starter-lab="1">
+          <span class="tutor-starter-tag">CONCEPT LAB · 02</span>
+          <strong>过拟合与正则化</strong>
+          <small>实时调节多项式阶数与 λ 惩罚项，观察训练误差与泛化误差分叉</small>
+        </button>
+        <button type="button" class="tutor-starter-card" data-starter-topic="统计推断中的置信区间与样本量" data-starter-lab="1">
+          <span class="tutor-starter-tag">CONCEPT LAB · 03</span>
+          <strong>置信区间与样本量</strong>
+          <small>动态抽样模拟，彻底分清点估计、置信宽度与样本量平方根关系</small>
+        </button>
+      </div>
       <div class="tutor-welcome-features">
-        <span>苏格拉底式追问</span>
-        <span>阶梯提示</span>
-        <span>防泄题护栏</span>
-        <span>循证引用</span>
+        <span>直击点拨</span>
+        <span>草稿多模态识图</span>
+        <span>交互概念实验</span>
+        <span>SVG 思维导图</span>
         <span>费曼角色互换</span>
       </div>
     </div>`;
@@ -581,6 +597,22 @@ export function mountTutorModule(rootEl, hooks = {}) {
     if (stopBtn) stopBtn.onclick = () => stopStream('已手动停止');
     const cleanBtn = rootEl.querySelector('[data-action="clear-zero"]');
     if (cleanBtn) cleanBtn.onclick = () => { store.clearZeroSessions(); render(); };
+
+    // ---- 欢迎页交互实验室 Starter 卡一键开启 ----
+    rootEl.querySelectorAll('[data-starter-topic]').forEach(btn => {
+      btn.onclick = () => {
+        const topic = btn.dataset.starterTopic || '概念交互研学';
+        const s = store.createSession({ title: topic.slice(0, 24), topic, mode: 'free', feynman: false });
+        store.addMessage(s.id, {
+          role: 'tutor',
+          text: `已为你打开「${topic}」交互概念实验。你可以先在上方实验面板完成「预测 → 调节滑块 → 对照结论」，再把你的直觉或疑问直接发给我一起拆解。`,
+          move: 'probe',
+          badge: '交互实验',
+        });
+        studio.visual = true;
+        render();
+      };
+    });
 
     // ---- W6.8 Studio 知识转化条 ----
     const visualBtn = rootEl.querySelector('[data-action="toggle-visual"]');

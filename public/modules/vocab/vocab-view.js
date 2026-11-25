@@ -365,10 +365,10 @@ export function mountVocabModule(rootEl, hooks = {}) {
 
   const tabBar = el('div', 'vc-tabs');
   const tabDefs = [
-    ['cards', '📇 词卡记忆'],
-    ['writing', '✍️ 作文背诵'],
-    ['lookup', '🔍 划词查词'],
-    ['deep', '🎧 精听与长难句']
+    ['cards', '词卡记忆'],
+    ['writing', '作文背诵'],
+    ['lookup', '划词查词'],
+    ['deep', '精听与长难句']
   ];
   const tabButtons = new Map();
   for (const [id, label] of tabDefs) {
@@ -473,7 +473,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
       [`待复习 ${stats.due}`, 'due'],
       [`已掌握 ${stats.mastered}`, 'mastered'],
       [`薄弱 ${stats.weak}`, 'weak'],
-      [`🔥 连续打卡 ${streak} 天`, 'streak'],
+      [`连续打卡 ${streak} 天`, 'streak'],
     ];
     for (const [label, cls] of chips) statChips.appendChild(el('span', `vc-chip ${cls}`, label));
     const pct = Math.min(100, Math.round((prog.learned / prog.goal) * 100));

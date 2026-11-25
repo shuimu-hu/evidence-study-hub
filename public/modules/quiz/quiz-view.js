@@ -151,7 +151,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   /* ---------- 骨架 ---------- */
   const btnAi = h('button', { class: 'qz-btn qz-hide-exam', title: '从粘贴的讲义 / 复习卡生成练习题（需模型配置）', onclick: openGenerateModal }, '✦ AI 出题');
   const btnImport = h('button', { class: 'qz-btn qz-hide-exam', title: '导入自定义题库（JSON / 文本格式）', onclick: openImportModal }, '⇧ 导入');
-  const btnPacks = h('button', { class: 'qz-btn qz-hide-exam', title: '资源包与知识库中心：海量题库在线按需 / 可选离线下载', onclick: () => hooks.onOpenPackHub?.() }, '📦 题库包');
+  const btnPacks = h('button', { class: 'qz-btn qz-hide-exam', title: '资源包与知识库中心：海量题库在线按需 / 可选离线下载', onclick: () => hooks.onOpenPackHub?.() }, '题库包');
   const btnExport = h('button', { class: 'qz-btn', title: '导出做题进度、错题本、收藏夹与自定义题库', onclick: exportData }, '⇩ 导出数据');
   const btnRestore = h('button', { class: 'qz-btn', title: '从导出的 JSON 恢复数据', onclick: () => restoreInput.click() }, '⇪ 导入数据');
   const btnSheet = h('button', { class: 'qz-btn qz-hide-exam', title: '答题卡：总览作答状态，点击跳题', onclick: () => toggleSheet() }, '▦ 答题卡');
@@ -169,9 +169,9 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   const btnPad = h('button', { class: 'qz-btn pad qz-hide-exam', title: '手写草稿纸：多页翻页 · 按题号独立记忆（快捷键 D）', onclick: () => togglePad() }, '✎ 草稿纸');
   const restoreInput = h('input', { type: 'file', accept: '.json,application/json', style: 'display:none', onchange: onRestoreFile });
 
-  const btnModePractice = h('button', { class: 'qz-mode-btn', onclick: () => setMode('practice') }, '📖 日常练习');
-  const btnModeExam = h('button', { class: 'qz-mode-btn', onclick: () => setMode('exam') }, '⏱ 限时模考');
-  const btnInsights = h('button', { class: 'qz-btn insights qz-hide-exam', title: '按章节查看当前题库掌握度，薄弱章节一键专项攻克', onclick: () => toggleInsights() }, '📊 学情');
+  const btnModePractice = h('button', { class: 'qz-mode-btn', onclick: () => setMode('practice') }, '日常练习');
+  const btnModeExam = h('button', { class: 'qz-mode-btn', onclick: () => setMode('exam') }, '限时模考');
+  const btnInsights = h('button', { class: 'qz-btn insights qz-hide-exam', title: '按章节查看当前题库掌握度，薄弱章节一键专项攻克', onclick: () => toggleInsights() }, '学情');
   const filterBadge = h('span', { class: 'qz-filter-badge', style: 'display:none' });
   const btnFilter = h('button', { class: 'qz-btn qz-filter-toggle qz-hide-exam', title: '展开 / 收起筛选：套卷 · 章节 · 题型 · 状态 · 搜索', onclick: () => toggleFilters() },
     '⌕ 筛选', h('span', { class: 'qz-filter-caret', text: '⌄' }), filterBadge);
