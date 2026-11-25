@@ -88,7 +88,7 @@ try {
   }));
   ok('no-auto-seed-on-first-open', blankBefore.courses === 0 && blankBefore.cards === 0 && !blankBefore.quiz && !blankBefore.focus && !blankBefore.flag, blankBefore);
   await nav('schedule', 500);
-  ok('tt-empty-still-visible', await page.evaluate(() => !document.getElementById('ttEmpty').hidden));
+  ok('tt-empty-grid-direct', await page.evaluate(() => document.querySelectorAll('#ttGrid .tt-col').length === 7 && !document.getElementById('ttEmpty') && !document.getElementById('ttSampleBtn')));
   await nav('home', 500);
 
   await page.click('#homeLoadDemo');
@@ -176,12 +176,13 @@ try {
   const verifyHead = await page.evaluate(() => {
     const head = document.querySelector('.verify-head');
     const openCards = document.getElementById('open-cards');
+    const modeSwitch = document.querySelector('#view-verify .claim-mode-switch');
     return {
       h2InHead: head.querySelectorAll('h2').length,
       headHeight: head.getBoundingClientRect().height,
       openCardsKept: !!openCards,
       openCardsHidden: openCards.hidden || getComputedStyle(openCards).display === 'none',
-      modeSwitchVisible: !!head.querySelector('.mode-switch') && head.querySelector('.mode-switch').getClientRects().length > 0,
+      modeSwitchVisible: !!modeSwitch && modeSwitch.getClientRects().length > 0,
       descVisible: !!document.getElementById('mode-description') && document.getElementById('mode-description').getClientRects().length > 0,
     };
   });
@@ -210,8 +211,13 @@ try {
 
   /* ---------- G. 刷题阅读：Toast 右上 + 原文底部留白 + 勾选徽章 ---------- */
   await nav('practice', 1600);
-  await clickText('.qz-bank-tab', '四六级');
-  await sleep(600);
+  // Wave 7B：书架大厅 → 点「开始刷题」进入四六级沉浸做题页
+  await page.waitForSelector('.qz-shelf-card', { timeout: 20000 });
+  await page.evaluate(() => {
+    const card = [...document.querySelectorAll('.qz-shelf-card')].find(c => c.textContent.includes('四六级'));
+    [...card.querySelectorAll('button')].find(b => b.textContent.includes('开始刷题')).click();
+  });
+  await sleep(800);
   await page.evaluate(() => { const i = document.querySelector('.qz-jump'); i.value = '1'; i.dispatchEvent(new Event('change')); });
   await sleep(500);
   ok('reading-split-mounted', await visible('.qz-split') && await visible('.qz-passage-body'));
@@ -247,9 +253,12 @@ try {
   await shot('w65-quiz-reading-clean.png');
 
   /* ---------- H. 错题复盘打印单 + 离线 HTML（含 XSS 防护） ---------- */
-  await clickText('.qz-chips .qz-chip.bad', '错题专刷');
-  await sleep(500);
-  ok('drill-bar-visible', await visible('.qz-drillbar') && await visible('#qzPrintMistakes'));
+  // Wave 7B：返回书架 → 错题本子界面（跨题库汇总）
+  await page.evaluate(() => document.querySelector('.qz-back').click());
+  await sleep(400);
+  await page.evaluate(() => [...document.querySelectorAll('.qz-seg')].find(b => b.textContent.includes('错题本')).click());
+  await sleep(800);
+  ok('mistakes-page-visible', await visible('.qz-mistakes') && await visible('#qzPrintMistakes'));
   await page.click('#qzPrintMistakes');
   await sleep(500);
   const printCheck = await page.evaluate(() => {
@@ -270,15 +279,17 @@ try {
   await clickText('.qz-print-toolbar .print-act', '关闭');
   await sleep(300);
 
-  // XSS：把带 HTML 的复盘笔记写入演示错题，再验证预览与导出均转义
-  await page.evaluate(() => { const i = document.querySelector('.qz-jump'); i.value = '2'; i.dispatchEvent(new Event('change')); });
-  await sleep(400);
+  // XSS：从错题本点第 2 道错题进入沉浸页，把带 HTML 的复盘笔记写入，再验证预览与导出均转义
+  await page.evaluate(() => document.querySelectorAll('.qz-mrow')[1].click());
+  await sleep(700);
   await page.evaluate(() => {
     const n = document.querySelector('.qz-note-input');
     n.value = '<img src=x onerror="window.__xss=1">逻辑方向读反';
     n.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await sleep(400);
+  await page.evaluate(() => document.querySelector('.qz-back').click());
+  await sleep(700);
   await page.click('#qzPrintMistakes');
   await sleep(400);
   const xssPreview = await page.evaluate(() => ({

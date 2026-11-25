@@ -51,10 +51,17 @@ await page.reload({ waitUntil: 'networkidle0' });
 
 /* ---- 0. SW 版本号已递增 ---- */
 const swText = await (await fetch(BASE + 'sw.js')).text();
-ok('sw-version-w69', /VERSION = '(?:w69|w61[01]|w612[ab]|pack-hub|ui-polish|packs-decoupled)-v\d+'/.test(swText));
+ok('sw-version-w69', /VERSION = '(?:quiz-views|w69|w61[01]|w612[ab]|pack-hub|ui-polish|packs-decoupled)-v\d+'/.test(swText));
 
 /* ---- 1. 底部模式：34px 顶栏 + 画布净空占比 ≥75% + 胶囊坞 ---- */
 await nav('practice', 1400);
+// Wave 7B：默认先见书架大厅，点「开始刷题」进入沉浸做题页后再验草稿纸
+await page.waitForSelector('.qz-shelf-card', { timeout: 20000 });
+await page.evaluate(() => {
+  const card = [...document.querySelectorAll('.qz-shelf-card')].find(c => c.textContent.includes('数学竞赛')) || document.querySelector('.qz-shelf-card');
+  [...card.querySelectorAll('button')].find(b => b.textContent.includes('开始刷题')).click();
+});
+await sleep(900);
 await page.waitForSelector('.qz-card', { timeout: 20000 });
 await page.keyboard.press('d');
 await page.waitForSelector('.qz-pad.open', { timeout: 5000 });

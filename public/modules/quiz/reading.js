@@ -60,6 +60,12 @@ export function extractLocate(explanation) {
   return m ? m[1].trim() : '';
 }
 
+/** 从听力解析中提取【定位】原文证据段（到下一个【…】标记或文末），供「精听原文」对照 */
+export function extractTranscript(explanation) {
+  const m = String(explanation || '').match(/【定位】([\s\S]*?)(?=\n【|$)/);
+  return m ? m[1].trim() : '';
+}
+
 function normSearch(hay, needle) {
   let norm = '';
   const map = [];

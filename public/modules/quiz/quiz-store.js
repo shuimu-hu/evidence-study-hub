@@ -7,7 +7,12 @@
 export const STORAGE_KEY = 'evidenceQuiz.v1';
 export const DATA_VERSION = 1;
 
-export const KIND_LABEL = { single: '单选题', multi: '多选题', judge: '判断题', subjective: '解答题' };
+export const KIND_LABEL = { single: '单选题', multi: '多选题', judge: '判断题', subjective: '解答题', code: '代码题' };
+
+export const LAYOUT_LABEL = { math: '数学推导', reading: '英语阅读', code: '代码算法', objective: '客观概念' };
+
+/** 主观作答类（含代码题）：不自动判分，走草稿 / 自评 / 揭示参考的流程 */
+export const isSubjectiveKind = kind => kind === 'subjective' || kind === 'code';
 
 export const CAUSE_TAGS = ['概念混淆', '思路卡壳', '计算失误', '审题漏条件', '词汇障碍'];
 export const MASTER_TARGET = 2;
@@ -55,6 +60,7 @@ function normKind(t) {
   if (['single', '单选', '单选题', 'choice'].includes(s)) return 'single';
   if (['multi', 'multiple', '多选', '多选题'].includes(s)) return 'multi';
   if (['judge', 'truefalse', 'tf', '判断', '判断题'].includes(s)) return 'judge';
+  if (['code', '代码', '算法', '编程', 'coding'].includes(s)) return 'code';
   if (['subjective', '解答', '主观', '计算', '证明', 'essay'].includes(s)) return 'subjective';
   return null;
 }
@@ -109,7 +115,48 @@ function normMathItem(item, bankId, idx) {
     type: String(item.ty || '综合'),
     score: item.score ?? null,
     no: String(item.no || ''),
+    layout: String(item.layout || ''),
     options: [], answer: []
+  };
+}
+
+/** 将代码 / 算法题（LeetCode 式）单题归一化；非法返回 null */
+function normCodeItem(item, bankId, idx) {
+  const stem = String(item.stem ?? item.question ?? item.q ?? '').trim();
+  if (!stem) return null;
+  const id = item.id ?? idx + 1;
+  const examples = (Array.isArray(item.examples) ? item.examples : [])
+    .map(e => ({
+      input: String(e?.input ?? ''),
+      output: String(e?.output ?? ''),
+      explain: String(e?.explain ?? e?.explanation ?? '')
+    }))
+    .filter(e => e.input || e.output);
+  const constraints = (Array.isArray(item.constraints) ? item.constraints : [])
+    .map(c => String(c ?? '').trim()).filter(Boolean);
+  const solutionCode = String(item.solutionCode ?? item.solution ?? '');
+  const complexity = item.complexity && typeof item.complexity === 'object'
+    ? { time: String(item.complexity.time ?? ''), space: String(item.complexity.space ?? '') }
+    : { time: '', space: '' };
+  return {
+    uid: `${bankId}#${id}`,
+    bankId, id, kind: 'code', stem,
+    examples, constraints,
+    starterCode: String(item.starterCode ?? item.starter ?? ''),
+    language: String(item.language ?? 'javascript'),
+    solutionCode, complexity,
+    options: [], answer: [],
+    answers: solutionCode ? [solutionCode] : [],
+    explanation: String(item.explanation ?? item.analysis ?? ''),
+    source: String(item.source ?? ''),
+    note: String(item.note || ''),
+    paper: String(item.paper ?? ''),
+    chapter: String(item.chapter ?? item.ch ?? '算法'),
+    chapterNo: item.chNo ?? 99,
+    type: String(item.typeLabel ?? item.ty ?? '代码算法'),
+    score: item.score ?? null,
+    no: String(item.no || ''),
+    layout: String(item.layout || 'code')
   };
 }
 
@@ -118,6 +165,7 @@ function normObjectiveItem(item, bankId, idx) {
   const stem = String(item.stem ?? item.question ?? item.q ?? '').trim();
   if (!stem) return null;
   let kind = normKind(item.type ?? item.kind);
+  if (kind === 'code') return normCodeItem(item, bankId, idx);
   const options = normOptions(item.options, kind);
   if (!kind) kind = options.length ? (Array.isArray(item.answer) && item.answer.length > 1 ? 'multi' : 'single') : 'subjective';
   if (kind === 'judge' && options.length === 0) options.push({ key: 'A', text: '正确' }, { key: 'B', text: '错误' });
@@ -140,7 +188,8 @@ function normObjectiveItem(item, bankId, idx) {
     chapterNo: item.chNo ?? 99,
     type: String(item.typeLabel ?? item.ty ?? KIND_LABEL[kind]),
     score: item.score ?? null,
-    no: String(item.no || '')
+    no: String(item.no || ''),
+    layout: String(item.layout || '')
   };
 }
 
@@ -151,8 +200,10 @@ function normObjectiveItem(item, bankId, idx) {
 export function normalizeBank(raw, bankId, fallbackName = '自定义题库') {
   let name = fallbackName;
   let items = raw;
+  let layout = '';
   if (raw && !Array.isArray(raw) && typeof raw === 'object') {
     name = String(raw.name || raw.title || fallbackName);
+    layout = String(raw.layout || '');
     items = raw.questions || raw.items || raw.data;
   }
   if (!Array.isArray(items)) throw new Error('题库数据必须是题目数组，或包含 questions 数组的对象。');
@@ -161,7 +212,8 @@ export function normalizeBank(raw, bankId, fallbackName = '自定义题库') {
   items.forEach((item, i) => {
     try {
       if (!item || typeof item !== 'object') throw new Error('不是对象');
-      const q = (item.q && item.a) ? normMathItem(item, bankId, i) : normObjectiveItem(item, bankId, i);
+      const isCode = normKind(item.type ?? item.kind) === 'code' || item.starterCode != null || item.solutionCode != null;
+      const q = isCode ? normCodeItem(item, bankId, i) : (item.q && item.a) ? normMathItem(item, bankId, i) : normObjectiveItem(item, bankId, i);
       if (!q) throw new Error('缺少题干、选项或答案');
       if (questions.some(x => x.uid === q.uid)) q.uid = `${bankId}#${q.id}-${i}`;
       questions.push(q);
@@ -170,7 +222,8 @@ export function normalizeBank(raw, bankId, fallbackName = '自定义题库') {
     }
   });
   if (!questions.length) throw new Error('没有解析出任何有效题目。' + (errors[0] ? '（' + errors[0] + '）' : ''));
-  return { name, questions, errors };
+  if (!layout && questions.every(q => q.kind === 'code')) layout = 'code';
+  return { name, layout, questions, errors };
 }
 
 /* ---------- 简易文本格式解析 ---------- */
@@ -305,7 +358,7 @@ export function createQuizStore(opts = {}) {
     restore();
     banks = [
       ...OFFICIAL_BANKS.map(m => ({ id: m.id, name: m.name, desc: m.desc, builtin: true, official: true, layout: m.layout, sizeBytes: m.sizeBytes, count: m.count, questions: [], loaded: false })),
-      ...state.customBanks.map(b => ({ id: b.id, name: b.name, desc: `${b.questions.length} 题 · 自定义导入`, builtin: false, questions: b.questions, createdAt: b.createdAt, course: b.course || null, loaded: true }))
+      ...state.customBanks.map(b => ({ id: b.id, name: b.name, desc: `${b.questions.length} 题 · 自定义导入`, builtin: false, questions: b.questions, createdAt: b.createdAt, course: b.course || null, layout: b.layout || '', loaded: true }))
     ];
     try {
       const idx = await fetchJson(assetsBase + 'cet4-archive/index.json');
@@ -375,7 +428,7 @@ export function createQuizStore(opts = {}) {
     const bank = {
       id, name: norm.name,
       desc: `${norm.questions.length} 题 · ${meta.source} · 全卷懒加载`,
-      builtin: true, archive: true, questions: norm.questions, loaded: true
+      builtin: true, archive: true, layout: 'reading', questions: norm.questions, loaded: true
     };
     banks.push(bank);
     return bank;
@@ -390,7 +443,7 @@ export function createQuizStore(opts = {}) {
     const bank = {
       id, name: norm.name,
       desc: `${norm.questions.length} 题 · ${meta?.desc || '远端资源包'} · 会话挂载不占本地存储`,
-      builtin: false, external: true, questions: norm.questions, loaded: true
+      builtin: false, external: true, layout: norm.layout || String(meta?.layout || ''), questions: norm.questions, loaded: true
     };
     banks.push(bank);
     emit('banks');
@@ -475,7 +528,7 @@ export function createQuizStore(opts = {}) {
   function clearMistake(uid) {
     const q = getQuestion(uid);
     if (!q) return null;
-    const { patch, info } = masteryPatch(uid, q.kind === 'subjective' ? 'know' : 'correct');
+    const { patch, info } = masteryPatch(uid, isSubjectiveKind(q.kind) ? 'know' : 'correct');
     touchRecord(uid, patch);
     return info;
   }
@@ -512,7 +565,7 @@ export function createQuizStore(opts = {}) {
       done++;
       if (isMastered(q.uid)) mastered++;
       if (isMistake(q.uid)) mistakes++;
-      if (q.kind !== 'subjective') { objDone++; if (r.status === 'correct') objCorrect++; }
+      if (!isSubjectiveKind(q.kind)) { objDone++; if (r.status === 'correct') objCorrect++; }
     }
     return { total: bank.questions.length, done, mastered, mistakes, favorites, objDone, objCorrect, accuracy: objDone ? objCorrect / objDone : null };
   }
@@ -531,11 +584,11 @@ export function createQuizStore(opts = {}) {
       raw = input;
     }
     const id = 'custom-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    const { name: parsedName, questions, errors } = normalizeBank(raw, id, name || '自定义题库');
+    const { name: parsedName, layout, questions, errors } = normalizeBank(raw, id, name || '自定义题库');
     const finalName = (name && name.trim()) || parsedName;
-    const entry = { id, name: finalName, createdAt: Date.now(), questions, course: course || null };
+    const entry = { id, name: finalName, createdAt: Date.now(), questions, course: course || null, layout: layout || '' };
     state.customBanks.push(entry);
-    banks.push({ id, name: finalName, desc: `${questions.length} 题 · 自定义导入`, builtin: false, questions, createdAt: entry.createdAt, course: entry.course, loaded: true });
+    banks.push({ id, name: finalName, desc: `${questions.length} 题 · 自定义导入`, builtin: false, questions, createdAt: entry.createdAt, course: entry.course, layout: layout || '', loaded: true });
     persist(); emit('banks');
     return { bank: banks[banks.length - 1], errors };
   }
@@ -572,7 +625,7 @@ export function createQuizStore(opts = {}) {
     state.exam = obj.exam && typeof obj.exam === 'object' && Array.isArray(obj.exam.uids) && obj.exam.uids.length && Number.isFinite(obj.exam.deadline)
       ? { answers: {}, flags: {}, idx: 0, submitted: false, ...obj.exam } : null;
     if (obj.prefs && typeof obj.prefs === 'object') state.prefs = { ...state.prefs, ...obj.prefs, filters: { ...state.prefs.filters, ...(obj.prefs.filters || {}) }, last: { ...(obj.prefs.last || {}) } };
-    banks = banks.filter(b => b.builtin).concat(state.customBanks.map(b => ({ id: b.id, name: b.name, desc: `${b.questions.length} 题 · 自定义导入`, builtin: false, questions: b.questions, createdAt: b.createdAt, course: b.course || null, loaded: true })));
+    banks = banks.filter(b => b.builtin).concat(state.customBanks.map(b => ({ id: b.id, name: b.name, desc: `${b.questions.length} 题 · 自定义导入`, builtin: false, questions: b.questions, createdAt: b.createdAt, course: b.course || null, layout: b.layout || '', loaded: true })));
     if (!banks.some(b => b.id === state.prefs.bankId)) {
       if (archiveIndex.some(e => e.id === state.prefs.bankId)) {
         loadArchiveSet(state.prefs.bankId).then(() => emit('banks')).catch(() => {});
@@ -713,7 +766,7 @@ export function createQuizStore(opts = {}) {
     for (const uid of ex.uids) {
       const q = getQuestion(uid);
       const choice = ex.answers[uid];
-      if (!q || q.kind === 'subjective' || !choice || !choice.length) continue;
+      if (!q || isSubjectiveKind(q.kind) || !choice || !choice.length) continue;
       if ([...choice].sort().join() === [...q.answer].sort().join()) continue;
       const prev = getRecord(uid);
       touchRecord(uid, { status: 'wrong', choice: [...choice], attempts: (prev?.attempts || 0) + 1, inBook: true, streak: 0 });
@@ -727,6 +780,9 @@ export function createQuizStore(opts = {}) {
     get banks() { return banks.slice(); },
     get prefs() { return state.prefs; },
     getBank, getQuestion, getRecord, isFavorite, isMistake, isMastered, mistakeInfo,
+    /** 跨题库汇总：全部待消灭错题 uid / 收藏 uid（按记录写入顺序） */
+    mistakeUids: () => Object.keys(state.records).filter(uid => isMistake(uid)),
+    favoriteUids: () => state.favorites.slice(),
     setSubjectiveMark, recordObjective, retryObjective, clearMistake,
     setCauseTags(uid, tags) { touchRecord(uid, { causeTags: [...tags] }); },
     setReviewNote(uid, text) {

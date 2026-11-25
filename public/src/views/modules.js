@@ -129,6 +129,12 @@ function ensurePractice() {
       quizApi = await mountQuizModule(slot, {
         assetsBase: '/modules/quiz/assets/',
         readCachedJson: async (key) => (await packDb.getBlob(key))?.data ?? null,
+        getOfflineKeys: async () => {
+          try {
+            const packs = await packDb.listCachedPacks();
+            return packs.filter(p => p.offline).flatMap(p => p.itemKeys || []);
+          } catch { return []; }
+        },
         onOpenPackHub: () => hubRef.openPackHub?.('quiz'),
         get courses() { return store.getCourses(); },
         getLlmConfig,

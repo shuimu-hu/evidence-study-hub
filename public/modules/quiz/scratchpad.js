@@ -1295,6 +1295,7 @@ export function mountScratchpad(hooks = {}) {
     open: () => setOpen(true),
     close: () => setOpen(false),
     toggle: () => setOpen(!(R.open && !R.min)),
+    setLayout: l => { if (LAYOUTS.includes(l)) setLayout(l); },
     setQuestion,
     pageCount: uid => contentPages(uid),
     summary,

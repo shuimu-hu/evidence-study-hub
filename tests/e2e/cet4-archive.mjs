@@ -43,7 +43,7 @@ try {
   const one = await (await fetch(BASE + 'modules/quiz/assets/cet4-archive/cet4-2025-12-1.json')).json();
   ok('set-2025-12-1-57q', one.questions.length === 57, one.questions.length);
   const swText = await (await fetch(BASE + 'sw.js')).text();
-  ok('sw-version-current', /VERSION = '(?:w61[01]|w612[ab]|pack-hub|ui-polish|packs-decoupled)-v\d+'/.test(swText));
+  ok('sw-version-current', /VERSION = '(?:quiz-views|w61[01]|w612[ab]|pack-hub|ui-polish|packs-decoupled)-v\d+'/.test(swText));
   ok('sw-no-archive-precache', !swText.includes('cet4-archive/cet4-') && !swText.includes('cet4-essays.json'));
   const cet = await (await fetch(BASE + 'modules/quiz/assets/cet-english.json')).json();
   ok('cet-english-untouched-60', cet.questions.length === 60);
@@ -88,14 +88,23 @@ try {
   await page.reload({ waitUntil: 'networkidle0' });
   await sleep(500);
 
-  /* ---------- B. 刷题页：考期切换条 + 毫秒懒加载 + 全题型 ---------- */
+  /* ---------- B. 刷题页：书架大厅 → 沉浸做题页 · 考期下拉 + 毫秒懒加载 + 全题型 ---------- */
   await nav('practice', 1500);
+  await page.waitForSelector('.qz-shelf-card', { timeout: 20000 });
+  ok('six-shelf-cards-kept', await page.evaluate(() => document.querySelectorAll('.qz-shelf-card').length === 6));
+  ok('cet-shelf-76-sets', await page.evaluate(() => [...document.querySelectorAll('.qz-shelf-card')].some(c => c.textContent.includes('四六级') && c.textContent.includes('76 套真题'))));
+  // 点「开始刷题」进入四六级沉浸做题页
+  await page.evaluate(() => {
+    const card = [...document.querySelectorAll('.qz-shelf-card')].find(c => c.textContent.includes('四六级'));
+    [...card.querySelectorAll('button')].find(b => b.textContent.includes('开始刷题')).click();
+  });
+  await sleep(800);
   await page.waitForSelector('.qz-card', { timeout: 20000 });
-  await clickText('.qz-bank-tab', '四六级');
-  await sleep(600);
-  ok('archive-bar-visible', await visible('.qz-archive') && (await text('.qz-archive-lbl')).includes('76 套'));
+  ok('archive-bar-visible', await visible('.qz-archive-inline') && (await text('.qz-archive-lbl')).includes('76 套'));
   ok('archive-default-curated', await page.evaluate(() => document.querySelector('.qz-archive-select').value === '') && /\/\s*60\b/.test(await text('.qz-pos')));
-  ok('six-main-tabs-kept', await page.evaluate(() => document.querySelectorAll('.qz-bank-tab').length === 6));
+  // 年份快速筛选 chips 在折叠筛选面板内
+  await page.evaluate(() => document.querySelector('.qz-filter-toggle').click());
+  await sleep(300);
   ok('year-chips-present', await page.evaluate(() => [...document.querySelectorAll('.qz-archive-year')].map(b => b.textContent).join('|') === '全部|2026|2025|2024|2023|2022|2021|2020|2019–2015'));
 
   // 年份快速筛选 2025 → 下拉只剩 2025 考期
@@ -105,6 +114,8 @@ try {
   ok('year-filter-2025-6sets', y2025.length === 6 && y2025.every(v => v.startsWith('cet4-2025-')), y2025);
   await clickText('.qz-archive-year', '全部');
   await sleep(300);
+  await page.evaluate(() => document.querySelector('.qz-filter-toggle').click());
+  await sleep(200);
 
   // 毫秒懒加载 2025年12月真题·第1套
   reqs.length = 0;
@@ -114,7 +125,7 @@ try {
   const loadMs = Date.now() - t0;
   ok('lazy-load-57q-fast', loaded && loadMs < 3000, { loadMs });
   ok('lazy-only-selected-set-fetched', reqs.filter(u => /cet4-archive\/cet4-\d{4}/.test(u)).length === 1 && reqs.some(u => u.includes('cet4-archive/cet4-2025-12-1.json')), reqs.filter(u => u.includes('cet4-archive')));
-  ok('archive-tab-still-cet-active', await page.evaluate(() => [...document.querySelectorAll('.qz-bank-tab')].find(b => b.textContent.includes('四六级'))?.classList.contains('active')));
+  ok('archive-drill-still-cet-active', await page.evaluate(() => document.querySelector('.qz-archive-select')?.value === 'cet4-2025-12-1' && document.querySelector('.quiz-root').dataset.subview === 'drill'));
 
   // 仔细阅读 46：左文右题
   await jump(46);
@@ -227,6 +238,12 @@ try {
 
   /* ---------- D. 希沃白板 Bug 1：侧栏胶囊坞 AI / 带去辅助学习 100% 可见可点 ---------- */
   await nav('practice', 1200);
+  // 从书架大厅进入沉浸做题页（草稿纸 D 键仅在题目语境生效）
+  await page.evaluate(() => {
+    const card = [...document.querySelectorAll('.qz-shelf-card')].find(c => c.textContent.includes('四六级'));
+    [...card.querySelectorAll('button')].find(b => b.textContent.includes('开始刷题')).click();
+  });
+  await sleep(800);
   await page.waitForSelector('.qz-card', { timeout: 20000 });
   await page.keyboard.press('d');
   await page.waitForSelector('.qz-pad.open', { timeout: 5000 });

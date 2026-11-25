@@ -102,7 +102,7 @@ try {
 
   // ---- 0. 轻本体：SW 壳零内容 JSON + 首次进入刷题页只按需加载 1 套激活题库 ----
   const swText = await (await fetch(BASE + 'sw.js')).text();
-  ok('sw-version-decoupled', /VERSION = 'packs-decoupled-v\d+'/.test(swText));
+  ok('sw-version-decoupled', /VERSION = '(?:quiz-views|packs-decoupled)-v\d+'/.test(swText));
   const shellBlock = swText.slice(swText.indexOf('SHELL_ASSETS'), swText.indexOf('];'));
   const shellContentJson = (shellBlock.match(/[\w-]+\.json/g) || []);
   ok('sw-shell-zero-content-json', shellContentJson.length === 0, shellContentJson);
@@ -112,11 +112,11 @@ try {
   const BANK_FILES = ['questions.json', 'kaoyan-math1.json', 'kaoyan-math2.json', 'kaoyan-english.json', 'cet-english.json', 'research-methods.json'];
   reqs.length = 0;
   await page.evaluate(() => [...document.querySelectorAll('.nav-item')].find(b => b.dataset.view === 'practice').click());
-  await waitFor(() => !!document.querySelector('.qz-card'));
+  await waitFor(() => !!document.querySelector('.qz-shelf-card'));
   await sleep(400);
   const bankFetches = reqs.filter(u => BANK_FILES.some(f => u.endsWith('/modules/quiz/assets/' + f)));
   ok('first-entry-single-bank-fetch', bankFetches.length === 1 && bankFetches[0].endsWith('questions.json'), bankFetches);
-  ok('six-bank-tabs-visible', await page.evaluate(() => document.querySelectorAll('.qz-bank-tab').length === 6));
+  ok('six-shelf-cards-visible', await page.evaluate(() => document.querySelectorAll('.qz-shelf-card').length === 6));
 
   // ---- 入口与 Ctrl+K 指令 ----
   ok('packs-btn-exists', await page.evaluate(() => !!document.getElementById('packsBtn') && !!document.getElementById('packHubOverlay')));
@@ -136,15 +136,13 @@ try {
   ok('connect-source', connected);
   ok('remote-pack-listed', await page.evaluate(() => document.querySelector('#phPanelQuiz').textContent.includes('远端演示题库')));
 
-  // 在线开刷远端题库（0 离线缓存）
+  // 在线开刷远端题库（0 离线缓存）→ 直接落到沉浸做题页
   ok('online-drill-click', await clickByText('#phPanelQuiz .ph-year button', '在线开刷'));
   const drilled = await waitFor(() => !document.getElementById('view-practice').hidden
-    && [...document.querySelectorAll('.qz-bank-tab')].some(t => t.textContent.includes('远端演示题库')));
+    && document.querySelector('.quiz-root')?.dataset.subview === 'drill'
+    && (document.querySelector('.qz-drill-bank')?.textContent || '').includes('远端演示题库'));
   ok('online-drill-mounted', drilled);
-  ok('online-drill-questions', await page.evaluate(() => {
-    const tab = [...document.querySelectorAll('.qz-bank-tab')].find(t => t.textContent.includes('远端演示题库'));
-    return tab && tab.textContent.includes('12');
-  }));
+  ok('online-drill-questions', await page.evaluate(() => /\/\s*12\b/.test(document.querySelector('.qz-pos')?.textContent || '')));
   const lsAfterDrill = await lsSize();
   ok('localStorage-no-bloat', lsAfterDrill - lsBefore < 20000, { before: lsBefore, after: lsAfterDrill });
   ok('external-not-in-customBanks', await page.evaluate(() => {
@@ -221,12 +219,17 @@ try {
   });
   ok('vocab-book-offline', await idb(async db => !!(await db.getBlob('vocab:cet4'))));
 
-  // 官方学科题库包（考研数一）+ 作文库 + 精听语料包离线
+  // 官方学科题库包（考研数一）+ 四六级精选卷 + 作文库 + 精听语料包离线
   await page.evaluate(() => {
     const row = [...document.querySelectorAll('#phPanelQuiz .ph-year')].find(r => r.textContent.includes('考研数学（一）'));
     [...row.querySelectorAll('button')].find(b => b.textContent.includes('下载离线')).click();
   });
   ok('official-bank-offline', await waitIdb(async db => !!(await db.getBlob('quiz:kaoyan-math1'))));
+  await page.evaluate(() => {
+    const row = [...document.querySelectorAll('#phPanelQuiz .ph-year')].find(r => r.textContent.includes('四六级英语精选套卷'));
+    [...row.querySelectorAll('button')].find(b => b.textContent.includes('下载离线')).click();
+  });
+  ok('cet-curated-offline', await waitIdb(async db => !!(await db.getBlob('quiz:cet-english'))));
   for (const name of ['四级真题作文库', '精听与长难句语料包']) {
     await page.evaluate(n => {
       const row = [...document.querySelectorAll('#phPanelQuiz .ph-year')].find(r => r.textContent.includes(n));
@@ -242,8 +245,13 @@ try {
   await page.setOfflineMode(true);
   await page.evaluate(() => [...document.querySelectorAll('.nav-item')].find(b => b.dataset.view === 'practice').click());
   await sleep(400);
-  await clickByText('.qz-bank-tab', '四六级');
-  await sleep(300);
+  await page.evaluate(() => document.querySelector('.qz-back')?.click());
+  await sleep(400);
+  await page.evaluate(() => {
+    const card = [...document.querySelectorAll('.qz-shelf-card')].find(c => c.textContent.includes('四六级'));
+    [...card.querySelectorAll('button')].find(b => b.textContent.includes('开始刷题')).click();
+  });
+  await sleep(500);
   await page.evaluate(() => {
     const sel = document.querySelector('.qz-archive-select');
     sel.value = 'cet4-2026-06-2';
@@ -264,8 +272,13 @@ try {
   // 断网：已离线官方学科题库秒开（IndexedDB 读穿透，0 网络）
   await page.evaluate(() => [...document.querySelectorAll('.nav-item')].find(b => b.dataset.view === 'practice').click());
   await sleep(300);
-  await clickByText('.qz-bank-tab', '考研数学（一）');
-  const offlineBank = await waitFor(() => [...document.querySelectorAll('.qz-bank-tab')].find(t => t.textContent.includes('考研数学（一）'))?.classList.contains('active') && !!document.querySelector('.qz-card'));
+  await page.evaluate(() => document.querySelector('.qz-back')?.click());
+  await sleep(400);
+  await page.evaluate(() => {
+    const card = [...document.querySelectorAll('.qz-shelf-card')].find(c => c.textContent.includes('考研数学（一）'));
+    [...card.querySelectorAll('button')].find(b => b.textContent.includes('开始刷题')).click();
+  });
+  const offlineBank = await waitFor(() => (document.querySelector('.qz-drill-bank')?.textContent || '').includes('考研数学（一）') && !!document.querySelector('.qz-card'));
   ok('offline-official-bank-from-cache', offlineBank);
 
   // 断网：作文库 + 精听语料从 IndexedDB 秒开
@@ -310,23 +323,23 @@ try {
   // 书架可见性：隐藏 / 恢复某官方学科题库即时生效（先确保刷题模块已挂载）
   await closeHub();
   await page.evaluate(() => [...document.querySelectorAll('.nav-item')].find(b => b.dataset.view === 'practice').click());
-  await waitFor(() => !!document.querySelector('.qz-card'));
+  await waitFor(() => !!document.querySelector('.qz-shelf-card'));
   await openHub('quiz');
-  const tabsBefore = await page.evaluate(() => document.querySelectorAll('.qz-bank-tab').length);
+  const tabsBefore = await page.evaluate(() => document.querySelectorAll('.qz-shelf-card').length);
   await page.evaluate(() => {
     const row = [...document.querySelectorAll('#phPanelQuiz .ph-year')].find(r => r.textContent.includes('科研与实验方法'));
     row.querySelector('input[type=checkbox]').click();
   });
   await sleep(250);
   ok('hide-bank-persisted', await page.evaluate(() => JSON.parse(localStorage.getItem('evidenceQuiz.hiddenBanks') || '[]').includes('research-methods')));
-  const afterHide = await page.evaluate(() => ({ n: document.querySelectorAll('.qz-bank-tab').length, has: [...document.querySelectorAll('.qz-bank-tab')].some(t => t.textContent.includes('科研与实验方法')) }));
+  const afterHide = await page.evaluate(() => ({ n: document.querySelectorAll('.qz-shelf-card').length, has: [...document.querySelectorAll('.qz-shelf-card')].some(t => t.textContent.includes('科研与实验方法')) }));
   ok('hide-bank-removed-from-shelf', afterHide.n === tabsBefore - 1 && !afterHide.has, { tabsBefore, afterHide });
   await page.evaluate(() => {
     const row = [...document.querySelectorAll('#phPanelQuiz .ph-year')].find(r => r.textContent.includes('科研与实验方法'));
     row.querySelector('input[type=checkbox]').click();
   });
   await sleep(250);
-  ok('restore-bank-to-shelf', await page.evaluate(n => document.querySelectorAll('.qz-bank-tab').length === n
+  ok('restore-bank-to-shelf', await page.evaluate(n => document.querySelectorAll('.qz-shelf-card').length === n
     && !JSON.parse(localStorage.getItem('evidenceQuiz.hiddenBanks') || '[]').includes('research-methods'), tabsBefore));
   await closeHub();
 

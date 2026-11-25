@@ -42,24 +42,50 @@ await page.evaluate(() => document.getElementById('fLinkQuiz').click());
 await new Promise(r => setTimeout(r, 900));
 const courseJumpOk = await page.evaluate(() => !document.getElementById('view-practice').hidden && !!document.querySelector('.qz-card'));
 
-// 刷题页：紧凑工具栏 + 6 题库全部可见 + 筛选默认折叠
-const quizTop = await page.evaluate(() => {
-  const banks = document.querySelector('.qz-banks');
-  const tabs = [...banks.querySelectorAll('.qz-bank-tab')];
+// 刷题页：书架大厅（单行顶栏 + 书架卡）→ 沉浸做题页（44px 导航 + 筛选默认折叠）
+await page.evaluate(() => document.querySelector('.qz-back')?.click());
+await new Promise(r => setTimeout(r, 500));
+const quizHub = await page.evaluate(() => {
+  const root = document.querySelector('.quiz-root');
+  const cards = [...document.querySelectorAll('.qz-shelf-card')];
+  const hubbar = document.querySelector('.qz-hubbar');
+  return {
+    subview: root.dataset.subview,
+    shelfCards: cards.length,
+    cetShelfCard: cards.some(c => c.textContent.includes('四六级英语精选套卷') && c.textContent.includes('76 套真题')),
+    layoutTags: cards.every(c => !!c.querySelector('.qz-shelf-layout')),
+    startBtns: cards.every(c => [...c.querySelectorAll('button')].some(b => b.textContent.includes('开始刷题'))),
+    addCard: !!document.querySelector('.qz-shelf-add'),
+    hubbarSingleRow: hubbar.getBoundingClientRect().height <= 48,
+    noLegacyToolbar: !document.querySelector('.qz-toolbar') && !document.querySelector('.qz-banks') && !document.querySelector('.qz-stats'),
+    segs: [...document.querySelectorAll('.qz-seg')].map(b => b.textContent.replace(/\d+/g, '').trim()),
+  };
+});
+// 点进沉浸做题页
+await page.evaluate(() => {
+  const card = [...document.querySelectorAll('.qz-shelf-card')].find(c => c.textContent.includes('考研数学（一）'));
+  [...card.querySelectorAll('button')].find(b => b.textContent.includes('开始刷题')).click();
+});
+await new Promise(r => setTimeout(r, 900));
+const quizDrill = await page.evaluate(() => {
+  const nav = document.querySelector('.qz-drillnav');
   const wrap = document.querySelector('.qz-filters-wrap');
   return {
-    bankTabs: tabs.length,
-    cetBankVisible: tabs.some(t => t.textContent.includes('四六级英语精选套卷') && Number(t.querySelector('.n')?.textContent) >= 15),
-    banksNoHScroll: banks.scrollWidth <= banks.clientWidth + 1,
-    allTabsVisible: tabs.every(t => t.offsetWidth > 0 && t.getBoundingClientRect().right <= banks.getBoundingClientRect().right + 1),
+    subview: document.querySelector('.quiz-root').dataset.subview,
+    card: !!document.querySelector('.qz-card'),
+    navHeight: nav.getBoundingClientRect().height,
+    backLabel: document.querySelector('.qz-back').textContent,
+    progress: document.querySelector('.qz-drill-pos').textContent,
     filtersCollapsed: getComputedStyle(wrap).display === 'none',
-    toolbarRows: document.querySelectorAll('.qz-toolbar').length,
+    dock: !!document.querySelector('.qz-dock'),
   };
 });
 await page.evaluate(() => document.querySelector('.qz-filter-toggle').click());
 await new Promise(r => setTimeout(r, 300));
 const filtersExpand = await page.evaluate(() => getComputedStyle(document.querySelector('.qz-filters-wrap')).display !== 'none');
 await page.evaluate(() => document.querySelector('.qz-filter-toggle').click());
+await new Promise(r => setTimeout(r, 300));
+const filtersCollapseAgain = await page.evaluate(() => getComputedStyle(document.querySelector('.qz-filters-wrap')).display === 'none');
 
 // 联动①：刷题 → 统一复习卡
 await page.waitForSelector('.qz-card');
@@ -71,7 +97,7 @@ await page.evaluate(() => [...document.querySelectorAll('.qz-actions .qz-btn')].
 await new Promise(r => setTimeout(r, 900));
 const learnActive = await page.evaluate(() => !document.getElementById('view-learn').hidden);
 const tutorCtx = await page.evaluate(() => document.getElementById('learnSlot').textContent.includes('错题引导') || document.getElementById('learnSlot').textContent.length > 0);
-// 草稿纸与联动共存
+// 草稿纸与联动共存（回到沉浸页后 D 键开关）
 await page.evaluate(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.includes('循证刷题')).click());
 await new Promise(r => setTimeout(r, 500));
 await page.keyboard.press('d');
@@ -128,7 +154,7 @@ const mobileHome = await page.evaluate(() => ({
 
 console.log(JSON.stringify({
   homeDefault, homeCounts, noKeyBadges, emptyGridDirect, courseCount, linkageVisible, courseJumpOk,
-  quizTop, filtersExpand, reviewCards: cards, learnActive, tutorCtx, padOpen, padClosed,
+  quizHub, quizDrill, filtersExpand, filtersCollapseAgain, reviewCards: cards, learnActive, tutorCtx, padOpen, padClosed,
   homeStatsLive, vocabJumpOk, backupSafe, importOk, mobileHome,
   bad, errors: [...new Set(errors)],
 }, null, 2));
