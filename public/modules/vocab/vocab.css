@@ -36,38 +36,370 @@
   box-sizing: border-box;
 }
 
-/* ---------------- Tabs ---------------- */
+/* ---------------- Tabs（底边线导航，对齐刷题书架，去厚重胶囊框） ---------------- */
 
 .vocab-root .vc-tabs {
-  display: inline-flex;
+  display: flex;
+  align-items: center;
   gap: 4px;
-  padding: 4px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
-  background: var(--surface2);
-  border: 1px solid var(--border);
-  border-radius: 13px;
+  min-height: 44px;
+  padding: 0 0 4px;
+  margin-bottom: 20px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.vocab-root .vc-tabs::-webkit-scrollbar { display: none; }
 
 .vocab-root .vc-tab {
+  position: relative;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-radius: 7px;
+  padding: 9px 12px;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.vocab-root .vc-tab:hover { color: var(--text); background: var(--hover); }
+
+.vocab-root .vc-tab.active {
+  background: transparent;
+  color: var(--text);
+  font-weight: 650;
+}
+
+.vocab-root .vc-tab.active::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -5px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.vocab-root .vc-tab-sp { flex: 1; }
+
+.vocab-root .vc-tab-act {
+  flex: 0 0 auto;
   background: transparent;
   color: var(--muted);
   border: 1px solid transparent;
-  border-radius: 9px;
-  padding: 6px 15px;
-  font-size: 13px;
-  font-weight: 550;
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
 }
 
-.vocab-root .vc-tab:hover { color: var(--text); background: var(--surface); }
+.vocab-root .vc-tab-act:hover {
+  color: var(--text);
+  background: var(--hover);
+  border-color: var(--border);
+}
 
-.vocab-root .vc-tab.active {
-  background: var(--accent);
-  color: var(--accent-ink);
+/* ---------------- 英语书架大厅（Hub） ---------------- */
+
+.vocab-root .vc-hub-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 4px 2px 18px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.vocab-root .vc-hub-hero-left {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 220px;
+  flex: 1 1 280px;
+}
+
+.vocab-root .vc-hub-kicker {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.vocab-root .vc-hub-hero-nums {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vocab-root .vc-hub-hero-nums strong {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.vocab-root .vc-goal-inline {
+  width: 54px;
+  padding: 3px 6px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+
+.vocab-root .vc-hub-prog {
+  max-width: 340px;
+  height: 4px;
+  border: 0;
+  background: var(--border);
+}
+
+.vocab-root .vc-hub-heat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+@media (max-width: 720px) {
+  .vocab-root .vc-hub-heat { align-items: flex-start; }
+}
+
+.vocab-root .vc-hub-sec { margin-bottom: 26px; }
+
+.vocab-root .vc-hub-title {
+  margin: 0 0 12px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.vocab-root .vc-shelf {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+@media (max-width: 1100px) { .vocab-root .vc-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .vocab-root .vc-shelf { grid-template-columns: 1fr; } }
+
+.vocab-root .vc-shelf-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 20px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  cursor: pointer;
+  transition: border-color 0.16s, background-color 0.16s, transform 0.16s;
+}
+
+.vocab-root .vc-shelf-card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface2);
+  transform: translateY(-1px);
+}
+
+.vocab-root .vc-shelf-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vocab-root .vc-shelf-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.vocab-root .vc-shelf-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.vocab-root .vc-shelf-tag.vocab .vc-shelf-glyph { color: var(--accent); background: var(--brand-soft); border-color: var(--brand-line); }
+.vocab-root .vc-shelf-tag.note .vc-shelf-glyph { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); border-color: color-mix(in srgb, var(--warn) 26%, transparent); }
+.vocab-root .vc-shelf-tag.writing .vc-shelf-glyph { color: oklch(0.68 0.11 235); background: color-mix(in srgb, oklch(0.68 0.11 235) 12%, transparent); border-color: color-mix(in srgb, oklch(0.68 0.11 235) 26%, transparent); }
+.vocab-root .vc-shelf-tag.deep .vc-shelf-glyph { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); border-color: color-mix(in srgb, var(--ok) 26%, transparent); }
+
+.vocab-root .vc-shelf-status {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.vocab-root .vc-shelf-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+.vocab-root .vc-shelf-status.on { color: var(--ok); }
+.vocab-root .vc-shelf-status.on::before { background: var(--ok); }
+
+.vocab-root .vc-shelf-name {
+  margin: 2px 0 0;
+  font-size: 15.5px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.4;
+}
+
+.vocab-root .vc-shelf-meta {
+  margin: -4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.55;
+  flex: 1;
+}
+
+.vocab-root .vc-shelf-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.vocab-root .vc-shelf-go {
+  border: 0;
+  background: transparent;
+  padding: 3px 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.vocab-root .vc-shelf-card:hover .vc-shelf-go,
+.vocab-root .vc-shelf-go:hover { color: var(--accent); }
+
+.vocab-root .vc-shelf-sub {
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  padding: 3px 9px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.vocab-root .vc-shelf-sub:hover {
+  color: var(--text);
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.vocab-root .vc-shelf-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 150px;
+  padding: 18px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.16s, background-color 0.16s;
+}
+
+.vocab-root .vc-shelf-add b { font-size: 13.5px; font-weight: 600; color: var(--text-secondary); }
+.vocab-root .vc-shelf-add span { font-size: 11.5px; }
+.vocab-root .vc-shelf-add:hover { border-color: var(--brand-line); background: var(--brand-soft); }
+.vocab-root .vc-shelf-add:hover b { color: var(--accent); }
+
+/* ---------------- 沉浸背词单行顶栏 ---------------- */
+
+.vocab-root .vc-studynav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 0 0 12px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.vocab-root .vc-back {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 5px 8px 5px 2px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.vocab-root .vc-back:hover { color: var(--accent); background: var(--hover); }
+
+.vocab-root .vc-study-select {
+  max-width: 220px;
+  padding: 5px 9px;
+  font-size: 12.5px;
+  border-radius: 8px;
+}
+
+.vocab-root .vc-studynav .vc-modebar {
+  margin-bottom: 0;
+  gap: 4px;
+}
+
+.vocab-root .vc-studynav .vc-mode {
   border-color: transparent;
-  font-weight: 620;
+  background: transparent;
+  padding: 5px 10px;
+  font-size: 12.5px;
+  border-radius: 7px;
+}
+
+.vocab-root .vc-studynav .vc-mode:hover { background: var(--hover); color: var(--text); }
+.vocab-root .vc-studynav .vc-mode.active {
+  background: var(--brand-soft);
+  color: var(--accent);
+  border-color: var(--brand-line);
 }
 
 /* ---------------- 通用控件 ---------------- */
@@ -214,20 +546,22 @@
 .vocab-root .vc-mode:hover { background: var(--surface2); }
 .vocab-root .vc-mode.active { color: var(--accent); border-color: var(--accent); font-weight: 600; }
 
-/* ---------------- 词卡（Mochi.cards × Readwise 静谧居中排版） ---------------- */
+/* ---------------- 词卡（Mochi.cards × Readwise 无框静谧居中画布） ---------------- */
 
 .vocab-root .vc-flashcard {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  padding: 44px 28px 38px;
-  min-height: 310px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 40px 24px 36px;
+  max-width: 720px;
+  margin: 0 auto;
+  min-height: 320px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.04);
+  box-shadow: none;
 }
 
 .vocab-root .vc-cardmeta {

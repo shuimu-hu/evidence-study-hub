@@ -116,7 +116,7 @@ try {
   await sleep(400);
   const bankFetches = reqs.filter(u => BANK_FILES.some(f => u.endsWith('/modules/quiz/assets/' + f)));
   ok('first-entry-single-bank-fetch', bankFetches.length === 1 && bankFetches[0].endsWith('questions.json'), bankFetches);
-  ok('six-shelf-cards-visible', await page.evaluate(() => document.querySelectorAll('.qz-shelf-card').length === 6));
+  ok('official-shelf-cards-visible', await page.evaluate(() => document.querySelectorAll('.qz-shelf-card').length === 7));
 
   // ---- 入口与 Ctrl+K 指令 ----
   ok('packs-btn-exists', await page.evaluate(() => !!document.getElementById('packsBtn') && !!document.getElementById('packHubOverlay')));

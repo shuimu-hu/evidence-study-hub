@@ -91,7 +91,7 @@ try {
   /* ---------- B. 刷题页：书架大厅 → 沉浸做题页 · 考期下拉 + 毫秒懒加载 + 全题型 ---------- */
   await nav('practice', 1500);
   await page.waitForSelector('.qz-shelf-card', { timeout: 20000 });
-  ok('six-shelf-cards-kept', await page.evaluate(() => document.querySelectorAll('.qz-shelf-card').length === 6));
+  ok('official-shelf-cards-kept', await page.evaluate(() => document.querySelectorAll('.qz-shelf-card').length === 7));
   ok('cet-shelf-76-sets', await page.evaluate(() => [...document.querySelectorAll('.qz-shelf-card')].some(c => c.textContent.includes('四六级') && c.textContent.includes('76 套真题'))));
   // 点「开始刷题」进入四六级沉浸做题页
   await page.evaluate(() => {

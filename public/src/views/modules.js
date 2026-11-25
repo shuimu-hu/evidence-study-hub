@@ -166,6 +166,13 @@ function ensureVocab() {
   if (vocabHandle) return;
   vocabHandle = mountVocabModule(byId('vocabSlot'), {
     getLlmConfig,
+    onOpenPackHub: () => hubRef.openPackHub?.('quiz'),
+    getOfflineKeys: async () => {
+      try {
+        const packs = await packDb.listCachedPacks();
+        return packs.filter(p => p.offline).flatMap(p => p.itemKeys || []);
+      } catch { return []; }
+    },
     onSaveReviewCard(card) {
       try {
         store.addReviewCard({

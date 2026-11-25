@@ -678,9 +678,17 @@ export async function mountQuizModule(rootEl, hooks = {}) {
       'data-offline-id': b.official ? b.id : b.external ? 'external' : 'custom',
       text: b.official || b.external ? '在线按需' : '已离线'
     });
-    const card = h('article', { class: 'qz-shelf-card', 'data-bank-id': b.id },
+    const layoutGlyph = { math: '∑', code: '</>', reading: 'Aa', objective: '◎' }[layout] || '◎';
+    const card = h('article', {
+      class: 'qz-shelf-card',
+      'data-bank-id': b.id,
+      'data-layout': layout,
+      onclick: e => { if (!e.target.closest('button')) void enterDrill(b.id); }
+    },
       h('div', { class: 'qz-shelf-top' },
-        h('span', { class: 'qz-shelf-layout', text: LAYOUT_LABEL[layout] || '客观概念' }),
+        h('span', { class: 'qz-shelf-badge', 'data-layout': layout },
+          h('span', { class: 'qz-shelf-glyph', 'aria-hidden': 'true', text: layoutGlyph }),
+          h('span', { class: 'qz-shelf-layout', text: LAYOUT_LABEL[layout] || '客观概念' })),
         status),
       h('h3', { class: 'qz-shelf-name', text: b.name }),
       h('p', { class: 'qz-shelf-meta', text: `${count} 题` + (isCet ? ` · 2015–2026 共 ${store.archiveIndex.length} 套真题` : '') }),
@@ -688,8 +696,8 @@ export async function mountQuizModule(rootEl, hooks = {}) {
         h('span', { class: 'qz-track' }, h('span', { class: 'qz-fill', style: `width:${st.total ? Math.round(st.done / st.total * 100) : 0}%` })),
         h('span', { class: 'qz-shelf-nums', text: `已做 ${st.done}/${st.total} · 正确率 ${st.accuracy == null ? '—' : Math.round(st.accuracy * 100) + '%'}` })),
       h('div', { class: 'qz-shelf-actions' },
-        h('button', { class: 'qz-btn primary', onclick: () => void enterDrill(b.id) }, '开始刷题 →'),
-        h('button', { class: 'qz-btn', onclick: () => void enterExam(b.id) }, '限时模考')));
+        h('button', { class: 'qz-btn qz-shelf-go', onclick: () => void enterDrill(b.id) }, '开始刷题 →'),
+        h('button', { class: 'qz-btn ghost qz-shelf-exam', onclick: () => void enterExam(b.id) }, '限时模考')));
     if (!b.builtin && !b.external) {
       card.append(h('button', {
         class: 'qz-shelf-del', title: '删除该自定义题库', text: '✕',
@@ -1880,21 +1888,83 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     });
     wrap.append(lines, ta);
     syncLines();
+    const runOut = h('div', { class: 'qz-code-results', style: 'display:none' });
+    const runJsTests = () => {
+      runOut.style.display = '';
+      runOut.textContent = '';
+      const fnName = q.fnName || (q.starterCode.match(/function\s+([a-zA-Z_$][\w$]*)/) || [])[1] || '';
+      if (!fnName || !q.tests?.length) {
+        runOut.append(h('div', { class: 'qz-code-res-head warn', text: '当前题目未配置自动判题样例，可点击下方对照参考实现自评。' }));
+        return;
+      }
+      let fn;
+      try {
+        // eslint-disable-next-line no-new-func
+        fn = new Function('"use strict";\n' + ta.value + '\nreturn typeof ' + fnName + ' === "function" ? ' + fnName + ' : null;')();
+      } catch (err) {
+        runOut.append(h('div', { class: 'qz-code-res-head bad', text: '语法错误：' + (err?.message || String(err)) }));
+        return;
+      }
+      if (typeof fn !== 'function') {
+        runOut.append(h('div', { class: 'qz-code-res-head bad', text: `未找到函数 ${fnName}(...)，请保留初始函数签名。` }));
+        return;
+      }
+      const t0 = performance.now();
+      let passed = 0;
+      const list = h('div', { class: 'qz-code-res-list' });
+      q.tests.forEach((tc, i) => {
+        let actual, errMsg = '';
+        try {
+          const cloned = JSON.parse(JSON.stringify(tc.args));
+          actual = fn(...cloned);
+        } catch (err) {
+          errMsg = err?.message || String(err);
+        }
+        const ok = !errMsg && JSON.stringify(actual) === JSON.stringify(tc.expected);
+        if (ok) passed++;
+        const row = h('div', { class: 'qz-code-case ' + (ok ? 'ok' : 'bad') },
+          h('span', { class: 'qz-code-case-tag', text: ok ? `✓ 用例 ${i + 1}` : `✗ 用例 ${i + 1}` }),
+          h('span', { class: 'qz-code-case-io', text: `输入: ${JSON.stringify(tc.args).slice(1, -1)}` }));
+        if (!ok) {
+          row.append(h('span', {
+            class: 'qz-code-case-diff',
+            text: errMsg ? `运行报错: ${errMsg}` : `预期 ${JSON.stringify(tc.expected)} · 实际 ${JSON.stringify(actual)}`
+          }));
+        }
+        list.append(row);
+      });
+      const ms = (performance.now() - t0).toFixed(1);
+      const allOk = passed === q.tests.length;
+      runOut.append(
+        h('div', { class: 'qz-code-res-head ' + (allOk ? 'ok' : 'bad'), text: allOk ? `✓ 全部通过 ${passed}/${q.tests.length} · ${ms} ms` : `通过 ${passed}/${q.tests.length} · ${ms} ms` }),
+        list);
+      toast(allOk ? `样例全部通过（${passed}/${q.tests.length}）` : `通过 ${passed}/${q.tests.length} 个样例`, allOk ? 'ok' : 'warn', 2000);
+    };
+    const headBtns = [
+      h('span', { class: 'qz-code-lang', text: q.language || 'javascript' }),
+      h('span', { class: 'qz-code-editor-hint', text: 'Tab 缩进 2 空格 · 自动保存' }),
+      h('span', { class: 'qz-mode-sp' })
+    ];
+    if (q.tests?.length && (!q.language || q.language === 'javascript')) {
+      headBtns.push(h('button', {
+        class: 'qz-btn tiny primary qz-code-run', title: '在本地浏览器沙箱中运行本题样例测试',
+        onclick: runJsTests
+      }, '▶ 运行测试'));
+    }
+    headBtns.push(h('button', {
+      class: 'qz-btn tiny ghost qz-code-reset', title: '重置为初始代码',
+      onclick: () => {
+        ta.value = q.starterCode || '';
+        store.setDraft(q.uid, ta.value);
+        syncLines();
+        runOut.style.display = 'none';
+        toast('已重置为初始代码', 'info', 1500);
+      }
+    }, '↺ 重置初始代码'));
     const col = h('div', { class: 'qz-code-editor-col' },
-      h('div', { class: 'qz-code-editor-head' },
-        h('span', { class: 'qz-code-lang', text: q.language || 'javascript' }),
-        h('span', { class: 'qz-code-editor-hint', text: 'Tab 缩进 2 空格 · 自动保存' }),
-        h('span', { class: 'qz-mode-sp' }),
-        h('button', {
-          class: 'qz-btn tiny ghost qz-code-reset', title: '重置为初始代码',
-          onclick: () => {
-            ta.value = q.starterCode || '';
-            store.setDraft(q.uid, ta.value);
-            syncLines();
-            toast('已重置为初始代码', 'info', 1500);
-          }
-        }, '↺ 重置初始代码')),
-      wrap);
+      h('div', { class: 'qz-code-editor-head' }, ...headBtns),
+      wrap,
+      runOut);
     if (examMode) return col;
     const rec = store.getRecord(q.uid);
     if (!rec?.revealed) {

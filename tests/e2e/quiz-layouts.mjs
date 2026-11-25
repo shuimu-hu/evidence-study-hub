@@ -112,8 +112,8 @@ try {
     };
   });
   ok('hub-default-subview', hub.subview === 'hub', hub.subview);
-  ok('hub-6-shelf-cards', hub.cards === 6, hub.cards);
-  ok('hub-layout-tags-4-engines', ['数学推导', '英语阅读', '客观概念'].every(t => hub.layoutTags.includes(t)), hub.layoutTags);
+  ok('hub-7-shelf-cards', hub.cards === 7, hub.cards);
+  ok('hub-layout-tags-4-engines', ['数学推导', '代码算法', '英语阅读', '客观概念'].every(t => hub.layoutTags.includes(t)), hub.layoutTags);
   ok('hub-status-progress-actions', hub.statusTags && hub.progress && hub.actions, hub);
   ok('hub-cet-76-sets', hub.cet76 && hub.addCard);
   ok('hub-single-row-topbar', hub.barH <= 48 && hub.segs.join('|') === '题库书架|错题本|收藏夹|学情分析', { barH: hub.barH, segs: hub.segs });
@@ -138,7 +138,7 @@ try {
     chrows: document.querySelectorAll('.qz-chrow').length,
     drillBtns: document.querySelectorAll('.qz-insights-chapters .qz-btn').length,
   }));
-  ok('insights-subview', insights.subview === 'insights' && insights.tiles === 6 && insights.chrows > 0 && insights.drillBtns > 0 && await topBarCount() === 1, insights);
+  ok('insights-subview', insights.subview === 'insights' && insights.tiles === 7 && insights.chrows > 0 && insights.drillBtns > 0 && await topBarCount() === 1, insights);
   await shot('quiz-layouts-insights-desktop-dark.png');
   await page.evaluate(() => [...document.querySelectorAll('.qz-seg')].find(b => b.textContent.includes('题库书架')).click());
   await sleep(500);

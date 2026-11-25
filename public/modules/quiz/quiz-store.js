@@ -23,11 +23,12 @@ const LETTERS = 'ABCDEFGHIJKLMNOPQ';   // A–O 选词填空 15 词；信息匹�
 
 export const OFFICIAL_BANKS = [
   { id: 'cmc-math', name: '全国大学生数学竞赛真题库', file: 'questions.json', count: 192, sizeBytes: 286565, layout: 'math', desc: '192 道真题 · 2009–2025 · 含 LaTeX 公式与官方出处' },
-  { id: 'research-methods', name: '科研与实验方法客观题示例库', file: 'research-methods.json', count: 10, sizeBytes: 9421, layout: 'objective', desc: '10 道客观题 · 自动判分演示' },
+  { id: 'algo-code', name: '数据结构与算法 · 代码题库', file: 'algo-code.json', count: 10, sizeBytes: 11800, layout: 'code', desc: '10 道高频算法题 · 左题右码 + 浏览器本地样例判题' },
   { id: 'kaoyan-math1', name: '考研数学（一）真题库', file: 'kaoyan-math1.json', count: 44, sizeBytes: 50627, layout: 'math', desc: '44 道真题 · 2024–2025 · 选择自动判分 + 解答草稿纸演算' },
   { id: 'kaoyan-math2', name: '考研数学（二）真题库', file: 'kaoyan-math2.json', count: 22, sizeBytes: 24756, layout: 'math', desc: '22 道真题 · 2024 · 附标准答案与逐步解析' },
   { id: 'kaoyan-english', name: '考研英语（一）真题库', file: 'kaoyan-english.json', count: 15, sizeBytes: 55525, layout: 'reading', desc: '15 题 · 2023 · 完整阅读段落 · 划词查词联动' },
   { id: 'cet-english', name: '四六级英语精选套卷 · CET-4 四套全真题型', file: 'cet-english.json', count: 60, sizeBytes: 161414, layout: 'reading', desc: '60 题 · 原创 CET-4 / CET-6 阅读 + 词汇与段落翻译 · 划词收词回跳' },
+  { id: 'research-methods', name: '科研与实验方法客观题示例库', file: 'research-methods.json', count: 10, sizeBytes: 9421, layout: 'objective', desc: '10 道客观题 · 自动判分演示' },
 ];
 
 /** 书架可见性偏好：仅存几十字节的 id 数组，独立于做题记录，避免与 persist 防抖竞争 */
@@ -138,10 +139,14 @@ function normCodeItem(item, bankId, idx) {
   const complexity = item.complexity && typeof item.complexity === 'object'
     ? { time: String(item.complexity.time ?? ''), space: String(item.complexity.space ?? '') }
     : { time: '', space: '' };
+  const tests = (Array.isArray(item.tests) ? item.tests : [])
+    .filter(t => t && Array.isArray(t.args) && 'expected' in t)
+    .map(t => ({ args: t.args, expected: t.expected }));
   return {
     uid: `${bankId}#${id}`,
     bankId, id, kind: 'code', stem,
-    examples, constraints,
+    examples, constraints, tests,
+    fnName: String(item.fnName ?? ''),
     starterCode: String(item.starterCode ?? item.starter ?? ''),
     language: String(item.language ?? 'javascript'),
     solutionCode, complexity,

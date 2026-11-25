@@ -362,14 +362,15 @@ export function mountVocabModule(rootEl, hooks = {}) {
     }
   }
 
-  /* ---------- 顶部 Tabs ---------- */
+  /* ---------- 顶部单行底边线导航（对齐刷题书架，去圆角套娃框） ---------- */
 
   const tabBar = el('div', 'vc-tabs');
   const tabDefs = [
-    ['cards', '词卡记忆'],
+    ['hub', '英语书架'],
+    ['cards', '沉浸背词'],
     ['writing', '作文背诵'],
+    ['deep', '精听与长难句'],
     ['lookup', '划词查词'],
-    ['deep', '精听与长难句']
   ];
   const tabButtons = new Map();
   for (const [id, label] of tabDefs) {
@@ -377,40 +378,252 @@ export function mountVocabModule(rootEl, hooks = {}) {
     tabButtons.set(id, b);
     tabBar.appendChild(b);
   }
+  const tabSpacer = el('span', 'vc-tab-sp');
+  tabBar.appendChild(tabSpacer);
+  if (hooks.onOpenPackHub) {
+    tabBar.appendChild(btn('vc-tab-act', '资源包中心', () => hooks.onOpenPackHub?.()));
+  }
   rootEl.appendChild(tabBar);
 
   const panels = {
-    cards: el('div', 'vc-panel'),
+    hub: el('div', 'vc-panel vc-hub'),
+    cards: el('div', 'vc-panel vc-study-panel'),
     writing: el('div', 'vc-panel'),
     lookup: el('div', 'vc-panel'),
     deep: el('div', 'vc-panel'),
   };
   for (const p of Object.values(panels)) rootEl.appendChild(p);
   let deepHandle = null;
+  let bookLoadedId = null;
+
+  function scrollVocabTop() {
+    const scroller = rootEl.closest('.module-scroll');
+    if (scroller) scroller.scrollTop = 0;
+  }
 
   function switchTab(id) {
     view.tab = id;
     for (const [tid, b] of tabButtons) b.classList.toggle('active', tid === id);
     for (const [tid, p] of Object.entries(panels)) p.style.display = tid === id ? '' : 'none';
-    if (id === 'cards') refreshDashboard();
+    if (id === 'hub') { void renderHub(); }
+    if (id === 'cards') {
+      if (bookLoadedId !== view.bookId || !view.entries.length) void reloadBook();
+      else refreshDashboard();
+    }
     if (id === 'lookup') renderLookupTab();
     if (id === 'writing') ensureArchiveEssays();
     if (id === 'deep') {
       if (!deepHandle) deepHandle = mountDeepLearning(panels.deep, hooks);
       else deepHandle.switchTab('sentence');
     }
+    scrollVocabTop();
   }
 
-  /* ================= Tab 1 词卡记忆 ================= */
+  /* ================= Sub-View 0 英语书架大厅（词书 / 作文 / 精听语料彻底隔离） ================= */
 
-  const dash = el('div', 'vc-dash');
+  const OFFICIAL_VOCAB_META = [
+    { id: 'cet4', glyph: 'C4', tag: '四级核心', name: 'CET-4 四级核心词书', count: 4544, desc: '高频考纲词汇 · 音标短语 · SM-2 记忆调度' },
+    { id: 'cet6', glyph: 'C6', tag: '六级核心', name: 'CET-6 六级核心词书', count: 3991, desc: '进阶学术与阅读词汇 · 分 Unit 通关' },
+    { id: 'kaoyan', glyph: 'KY', tag: '考研词汇', name: '考研英语核心词书', count: 5047, desc: '考研一/二高频真题词 · 四选一与拼写巩固' },
+  ];
+
+  async function openBook(bookId, mode = 'card') {
+    view.bookId = bookId;
+    view.mode = mode;
+    view.queue = [];
+    await rebuildBookOptions();
+    switchTab('cards');
+    await reloadBook();
+  }
+
+  let hubToken = 0;
+  async function syncHubOffline() {
+    const token = ++hubToken;
+    let keys = [];
+    if (typeof hooks.getOfflineKeys === 'function') {
+      try { keys = await hooks.getOfflineKeys(); } catch { /* 离线状态不可用时降级 */ }
+    }
+    if (token !== hubToken) return;
+    const set = new Set(keys);
+    panels.hub.querySelectorAll('[data-vc-offline]').forEach((node) => {
+      const k = node.dataset.vcOffline;
+      const offline = k === 'local' || set.has(k);
+      node.textContent = offline ? '已离线' : '在线按需';
+      node.classList.toggle('on', offline);
+    });
+  }
+
+  async function renderHub() {
+    panels.hub.textContent = '';
+    const prog = store.todayProgress();
+    const streak = store.getState().streak.count;
+    const pct = Math.min(100, Math.round((prog.learned / Math.max(1, prog.goal)) * 100));
+
+    /* 顶部轻量今日进度条 + 28 天热力点阵 */
+    const hero = el('div', 'vc-hub-hero');
+    const heroLeft = el('div', 'vc-hub-hero-left');
+    heroLeft.appendChild(el('span', 'vc-hub-kicker', `今日进度 · 连续打卡 ${streak} 天`));
+    const heroNums = el('div', 'vc-hub-hero-nums');
+    heroNums.appendChild(el('strong', null, `${prog.learned}`));
+    heroNums.appendChild(el('span', 'vc-muted', ` / ${prog.goal} 词`));
+    const hubGoal = el('input', 'vc-goal vc-goal-inline');
+    hubGoal.type = 'number';
+    hubGoal.min = '1';
+    hubGoal.max = '200';
+    hubGoal.value = String(prog.goal);
+    hubGoal.title = '每日目标词数';
+    hubGoal.addEventListener('change', () => {
+      const v = store.setDailyGoal(hubGoal.value);
+      goalInput.value = String(v);
+      void renderHub();
+    });
+    const goalLbl = el('label', 'vc-goalwrap', '日目标 ');
+    goalLbl.appendChild(hubGoal);
+    heroNums.appendChild(goalLbl);
+    heroLeft.appendChild(heroNums);
+    const bar = el('div', 'vc-progress vc-hub-prog');
+    const fill = el('div', 'vc-progress-fill');
+    fill.style.width = `${pct}%`;
+    bar.appendChild(fill);
+    heroLeft.appendChild(bar);
+    hero.appendChild(heroLeft);
+
+    const heatWrap = el('div', 'vc-hub-heat');
+    const series = store.heatSeries(28);
+    heatWrap.appendChild(el('span', 'vc-heatlabel', `近 28 天 · ${series.reduce((s, d) => s + d.count, 0)} 词`));
+    const cells = el('div', 'vc-heatcells');
+    for (const d of series) {
+      const lvl = d.count === 0 ? 0 : d.count < 5 ? 1 : d.count < 10 ? 2 : d.count < 20 ? 3 : 4;
+      const c = el('span', `vc-heatcell l${lvl}`);
+      c.title = `${d.date} · 首学 ${d.count} 词`;
+      cells.appendChild(c);
+    }
+    heatWrap.appendChild(cells);
+    hero.appendChild(heatWrap);
+    panels.hub.appendChild(hero);
+
+    /* 分区 1：核心词书书架 */
+    const secBooks = el('section', 'vc-hub-sec');
+    secBooks.appendChild(el('h3', 'vc-hub-title', '核心词书 · 按需懒加载'));
+    const grid = el('div', 'vc-shelf');
+
+    const makeBookCard = ({ id, glyph, tone, tag, name, count, desc, offlineKey }) => {
+      const card = el('article', 'vc-shelf-card');
+      card.dataset.bookId = id;
+      card.addEventListener('click', (e) => {
+        if (!e.target.closest('button')) void openBook(id, 'card');
+      });
+      const top = el('div', 'vc-shelf-top');
+      const badgeEl = el('span', `vc-shelf-tag ${tone || ''}`);
+      badgeEl.appendChild(el('span', 'vc-shelf-glyph', glyph));
+      badgeEl.appendChild(document.createTextNode(tag));
+      const status = el('span', 'vc-shelf-status', offlineKey === 'local' ? '已离线' : '在线按需');
+      status.dataset.vcOffline = offlineKey;
+      if (offlineKey === 'local') status.classList.add('on');
+      top.append(badgeEl, status);
+      card.append(
+        top,
+        el('h4', 'vc-shelf-name', name),
+        el('p', 'vc-shelf-meta', `${count.toLocaleString()} 词 · ${desc}`),
+      );
+      const foot = el('div', 'vc-shelf-foot');
+      foot.append(
+        btn('vc-shelf-go', '开始背词 →', () => void openBook(id, 'card')),
+        btn('vc-shelf-sub', '词表', () => void openBook(id, 'browse')),
+      );
+      card.appendChild(foot);
+      return card;
+    };
+
+    for (const b of OFFICIAL_VOCAB_META) {
+      grid.appendChild(makeBookCard({ ...b, tone: 'vocab', offlineKey: `vocab:${b.id}` }));
+    }
+    const nb = store.getState().notebook;
+    grid.appendChild(makeBookCard({
+      id: 'notebook', glyph: 'NB', tone: 'note', tag: '个人生词本',
+      name: '我的生词本', count: nb.length,
+      desc: nb.length ? `最近收录：${nb.slice(0, 3).map((x) => x.word).join(', ')}` : '阅读划词与错词自动沉淀于此',
+      offlineKey: 'local',
+    }));
+    for (const name of store.listCustomBooks()) {
+      const list = store.getState().customBooks[name] || [];
+      grid.appendChild(makeBookCard({
+        id: `custom:${name}`, glyph: 'CS', tone: 'custom', tag: '自定义词书',
+        name, count: list.length, desc: '本地导入词表 · 离线可用', offlineKey: 'local',
+      }));
+    }
+    const remote = await store.listRemoteBooks().catch(() => []);
+    for (const p of remote) {
+      grid.appendChild(makeBookCard({
+        id: p.id, glyph: 'RM', tone: 'remote', tag: '远端词书',
+        name: p.name, count: p.count || 0, desc: '外挂远端源 · 在线按需挂载',
+        offlineKey: p.offline ? 'local' : p.id,
+      }));
+    }
+    const addCard = el('button', 'vc-shelf-add');
+    addCard.type = 'button';
+    addCard.append(el('b', null, '＋ 管理词书 / 离线缓存'), el('span', null, '在资源包中心离线词书或接入远端词书源'));
+    addCard.addEventListener('click', () => hooks.onOpenPackHub?.());
+    grid.appendChild(addCard);
+    secBooks.appendChild(grid);
+    panels.hub.appendChild(secBooks);
+
+    /* 分区 2：独立语料与专项工作台（作文 / 精听 / 划词解耦展示） */
+    const secPacks = el('section', 'vc-hub-sec');
+    secPacks.appendChild(el('h3', 'vc-hub-title', '语料包与专项训练 · 独立子界面'));
+    const packGrid = el('div', 'vc-shelf');
+
+    const makeModuleCard = ({ glyph, tone, tag, name, meta, cta, offlineKey, onOpen }) => {
+      const card = el('article', 'vc-shelf-card');
+      card.addEventListener('click', (e) => { if (!e.target.closest('button')) onOpen(); });
+      const top = el('div', 'vc-shelf-top');
+      const badgeEl = el('span', `vc-shelf-tag ${tone}`);
+      badgeEl.appendChild(el('span', 'vc-shelf-glyph', glyph));
+      badgeEl.appendChild(document.createTextNode(tag));
+      const status = el('span', 'vc-shelf-status', offlineKey === 'local' ? '已离线' : '在线按需');
+      status.dataset.vcOffline = offlineKey;
+      if (offlineKey === 'local') status.classList.add('on');
+      top.append(badgeEl, status);
+      const foot = el('div', 'vc-shelf-foot');
+      foot.append(btn('vc-shelf-go', cta, onOpen));
+      card.append(top, el('h4', 'vc-shelf-name', name), el('p', 'vc-shelf-meta', meta), foot);
+      return card;
+    };
+
+    packGrid.appendChild(makeModuleCard({
+      glyph: 'WR', tone: 'writing', tag: '作文语料包',
+      name: '四六级真题作文库', meta: '内置 10 篇精选 + 按需加载 76 篇真题 · 挖空背诵与仿写批改',
+      cta: '进入作文工坊 →', offlineKey: 'vocab:cet4-essays',
+      onOpen: () => switchTab('writing'),
+    }));
+    packGrid.appendChild(makeModuleCard({
+      glyph: 'DL', tone: 'deep', tag: '精听语料包',
+      name: '精听与学术长难句精读', meta: '8 句主干拆解 + 6 篇影子跟读短文 · 独立语料按需加载',
+      cta: '进入精听精读 →', offlineKey: 'vocab:deep-corpus',
+      onOpen: () => switchTab('deep'),
+    }));
+    packGrid.appendChild(makeModuleCard({
+      glyph: 'LK', tone: 'lookup', tag: '离线工具',
+      name: '自由划词查词与收词台', meta: '选中任意英文即查释义 · 首次划词按需载入词典',
+      cta: '打开划词台 →', offlineKey: 'local',
+      onOpen: () => switchTab('lookup'),
+    }));
+
+    secPacks.appendChild(packGrid);
+    panels.hub.appendChild(secPacks);
+    void syncHubOffline();
+  }
+
+  /* ================= Tab 1 沉浸背词页（单行 44px 底边线顶栏 + 静谧画布） ================= */
+
+  const dash = el('div', 'vc-studynav');
   const modeBar = el('div', 'vc-modebar');
   const cardArea = el('div', 'vc-cardarea');
   panels.cards.appendChild(dash);
-  panels.cards.appendChild(modeBar);
   panels.cards.appendChild(cardArea);
 
-  const bookSelect = el('select', 'vc-select');
+  const backHubBtn = btn('vc-back', '← 返回书架', () => switchTab('hub'));
+  const bookSelect = el('select', 'vc-select vc-study-select');
   bookSelect.addEventListener('change', async () => {
     view.bookId = bookSelect.value;
     await reloadBook();
@@ -458,54 +671,19 @@ export function mountVocabModule(rootEl, hooks = {}) {
   const progressLabel = el('span', 'vc-progress-label');
   const statChips = el('div', 'vc-chips');
 
+  dash.appendChild(backHubBtn);
   dash.appendChild(bookSelect);
-  const goalWrap = el('label', 'vc-goalwrap', '目标 ');
-  goalWrap.appendChild(goalInput);
-  goalWrap.appendChild(document.createTextNode(' 词/日'));
-  dash.appendChild(goalWrap);
-  dash.appendChild(statChips);
-  const progressRow = el('div', 'vc-progressrow');
-  progressRow.appendChild(progressBar);
-  progressRow.appendChild(progressLabel);
-  dash.appendChild(progressRow);
+  dash.appendChild(modeBar);
+  dash.appendChild(el('span', 'vc-tab-sp'));
+  dash.appendChild(progressLabel);
 
   function refreshDashboard() {
     const stats = store.getStats(view.entries);
     const prog = store.todayProgress();
-    const streak = store.getState().streak.count;
-    statChips.textContent = '';
-    const chips = [
-      [`待复习 ${stats.due}`, 'due'],
-      [`已掌握 ${stats.mastered}`, 'mastered'],
-      [`薄弱 ${stats.weak}`, 'weak'],
-      [`连续打卡 ${streak} 天`, 'streak'],
-    ];
-    for (const [label, cls] of chips) statChips.appendChild(el('span', `vc-chip ${cls}`, label));
-    const pct = Math.min(100, Math.round((prog.learned / prog.goal) * 100));
+    const pct = Math.min(100, Math.round((prog.learned / Math.max(1, prog.goal)) * 100));
     progressFill.style.width = `${pct}%`;
-    progressLabel.textContent = `今日已学 ${prog.learned} / ${prog.goal} 词`;
+    progressLabel.textContent = `今日 ${prog.learned}/${prog.goal} · 待复习 ${stats.due}`;
     goalInput.value = String(prog.goal);
-    renderHeatmap();
-  }
-
-  function renderHeatmap() {
-    let row = dash.querySelector('.vc-heatrow');
-    if (!row) {
-      row = el('div', 'vc-heatrow');
-      dash.appendChild(row);
-    }
-    row.textContent = '';
-    row.appendChild(el('span', 'vc-heatlabel', '28 天打卡'));
-    const cells = el('div', 'vc-heatcells');
-    const series = store.heatSeries(28);
-    for (const d of series) {
-      const lvl = d.count === 0 ? 0 : d.count < 5 ? 1 : d.count < 10 ? 2 : d.count < 20 ? 3 : 4;
-      const c = el('span', `vc-heatcell l${lvl}`);
-      c.title = `${d.date} · 首学 ${d.count} 词`;
-      cells.appendChild(c);
-    }
-    row.appendChild(cells);
-    row.appendChild(el('span', 'vc-muted', `近 28 天共 ${series.reduce((s, d) => s + d.count, 0)} 词`));
   }
 
   async function reloadBook() {
@@ -513,6 +691,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
     cardArea.appendChild(el('div', 'vc-loading', '词库加载中…'));
     try {
       view.entries = await store.loadBook(view.bookId);
+      bookLoadedId = view.bookId;
     } catch (err) {
       cardArea.textContent = '';
       cardArea.appendChild(el('div', 'vc-error', `词库加载失败：${err.message}`));
@@ -736,8 +915,8 @@ export function mountVocabModule(rootEl, hooks = {}) {
     card.appendChild(el('div', 'vc-word', entry.word));
 
     const soundRow = el('div', 'vc-soundrow');
-    soundRow.appendChild(btn('vc-btn small', '🔊 英音', () => { view.lastLang = 'en-GB'; speak(entry.word, 'en-GB'); }));
-    soundRow.appendChild(btn('vc-btn small', '🔊 美音', () => { view.lastLang = 'en-US'; speak(entry.word, 'en-US'); }));
+    soundRow.appendChild(btn('vc-btn small', '♪ 英音', () => { view.lastLang = 'en-GB'; speak(entry.word, 'en-GB'); }));
+    soundRow.appendChild(btn('vc-btn small', '♪ 美音', () => { view.lastLang = 'en-US'; speak(entry.word, 'en-US'); }));
     const autoWrap = el('label', 'vc-check', ' 自动朗读');
     const autoChk = el('input');
     autoChk.type = 'checkbox';
@@ -1616,14 +1795,13 @@ export function mountVocabModule(rootEl, hooks = {}) {
     }
   });
 
-  /* ---------------- 初始化 ---------------- */
+  /* ---------------- 初始化（默认落位英语书架大厅，0 词书预拉） ---------------- */
 
   void rebuildBookOptions();
   rebuildEssayFilterBar();
   rebuildEssayOptions();
   renderWritingTab();
-  switchTab('cards');
-  reloadBook();
+  switchTab('hub');
 
   const credits = el('div', 'vc-credits');
   credits.textContent = '词库数据：KyleBing/english-vocabulary (BSD-3-Clause) · 写作评分提示词设计参考：CET6-Full-Process-Learning (MIT) · 详见 assets/THIRD_PARTY_LICENSES.md';
@@ -1643,10 +1821,15 @@ export function mountVocabModule(rootEl, hooks = {}) {
       rootEl.classList.remove('vocab-root');
     },
     switchTab,
-    refreshBooks() { return rebuildBookOptions(); },
+    refreshBooks() {
+      const p = rebuildBookOptions();
+      if (view.tab === 'hub') void renderHub();
+      return p;
+    },
     async setBook(id) {
       view.bookId = id;
-      rebuildBookOptions();
+      await rebuildBookOptions();
+      switchTab('cards');
       await reloadBook();
     },
     /** 复习中心 / 命令面板：跳到指定单词的词卡（生词本优先，其次词书） */
