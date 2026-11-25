@@ -115,7 +115,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     rootEl.append(h('div', { class: 'qz-empty' },
       h('div', { class: 'big', text: '◈' }),
       h('p', { text: '题库加载失败：' + err.message }),
-      h('p', { text: '请确认 assets/questions.json 与 assets/katex/ 可访问。' })));
+      h('p', { text: '请检查网络后重试；已下载的离线题库可在「题库包」资源包中心管理。' })));
     return { destroy() { rootEl.textContent = ''; }, store };
   }
 
@@ -472,8 +472,13 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     btnReshuffle.style.display = S.order === 'random' ? '' : 'none';
   }
 
-  function switchBank(id) {
+  async function switchBank(id) {
     if (S.bankId === id) return;
+    const target = store.getBank(id);
+    if (target?.official && !target.loaded) {
+      try { await store.loadOfficialBank(id); }
+      catch (e) { toast('题库加载失败：' + e.message, 'bad', 3600); return; }
+    }
     S.bankId = id;
     S.idx = 0;
     S.reviewUids = null;
@@ -549,15 +554,18 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   /* ---------- 渲染 ---------- */
   function renderBankTabs() {
     banksRow.textContent = '';
+    const hidden = new Set(store.hiddenBanks);
     const activeId = bank()?.archive ? 'cet-english' : S.bankId;
     for (const b of store.banks) {
-      if (b.archive) continue;   // 历届套卷走考期切换条，顶栏保持 6 个主卷标签
+      if (b.archive) continue;   // 历届套卷走考期切换条，顶栏保持主卷标签
+      if (b.official && hidden.has(b.id)) continue;   // 用户在资源包中心隐藏的学科题库不上书架
+      const count = b.loaded ? b.questions.length : (b.count ?? 0);
       const tab = h('button', {
         class: 'qz-bank-tab' + (b.id === activeId ? ' active' : ''),
         role: 'tab', 'aria-selected': b.id === activeId ? 'true' : 'false',
         title: b.course ? `${b.name} · 绑定课程：${b.course.name}` : b.desc,
-        onclick: () => switchBank(b.id)
-      }, h('span', { text: b.name }), h('span', { class: 'n', text: String(b.questions.length) }));
+        onclick: () => void switchBank(b.id)
+      }, h('span', { text: b.name }), h('span', { class: 'n', text: String(count) }));
       if (!b.builtin) {
         tab.append(h('span', {
           class: 'qz-bank-del', title: '删除该自定义题库', text: '✕',
@@ -571,6 +579,11 @@ export async function mountQuizModule(rootEl, hooks = {}) {
         }));
       }
       banksRow.append(tab);
+    }
+    if (!banksRow.children.length) {
+      banksRow.append(h('div', { class: 'qz-banks-empty' },
+        h('span', { text: '书架上的题库已全部隐藏。' }),
+        h('button', { class: 'qz-btn tiny', onclick: () => hooks.onOpenPackHub?.() }, '去资源包中心启用题库')));
     }
     syncArchiveBar();
   }
@@ -926,7 +939,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     syncModeUI(); renderCard(); renderDock(); renderStats();
   }
 
-  function drillChapter(name, bankId) {
+  async function drillChapter(name, bankId) {
     const ex = exam();
     if (ex) {
       if (S.bankId !== ex.bankId) {
@@ -937,6 +950,11 @@ export async function mountQuizModule(rootEl, hooks = {}) {
       store.clearExam();
     }
     if (bankId && bankId !== S.bankId && store.getBank(bankId)) {
+      const t = store.getBank(bankId);
+      if (t.official && !t.loaded) {
+        try { await store.loadOfficialBank(bankId); }
+        catch (e) { toast('题库加载失败：' + e.message, 'bad', 3600); return; }
+      }
       S.bankId = bankId;
       store.savePrefs({ bankId });
       renderBankTabs();
@@ -979,7 +997,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     toast(S.list.length ? `⚑ 错题专刷：「${target.name}」共 ${S.list.length} 道待消灭` : '所有题库的错题本都是空的，太棒了！', S.list.length ? 'info' : 'ok');
   }
 
-  function drillCourse(name) {
+  async function drillCourse(name) {
     const kw = String(name || '');
     let target = store.banks.find(b => b.course && b.course.name === kw);
     if (!target) {
@@ -995,6 +1013,10 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     }
     if (!target) target = bank();
     if (!target) return;
+    if (target.official && !target.loaded) {
+      try { await store.loadOfficialBank(target.id); }
+      catch (e) { toast('题库加载失败：' + e.message, 'bad', 3600); return; }
+    }
     const ex = exam();
     if (ex && !ex.submitted) { toast('模考进行中，交卷后再跳转课程题库', 'warn'); return; }
     if (ex) store.clearExam();
@@ -1027,7 +1049,10 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     let q = store.getQuestion(uid);
     if (!q) {
       const bankId = String(uid).split('#')[0];
-      if (store.archiveIndex.some(e => e.id === bankId)) {
+      const b = store.getBank(bankId);
+      if (b?.official && !b.loaded) {
+        try { await store.loadOfficialBank(bankId); q = store.getQuestion(uid); } catch { /* 加载失败按未找到处理 */ }
+      } else if (store.archiveIndex.some(e => e.id === bankId)) {
         try { await store.loadArchiveSet(bankId); q = store.getQuestion(uid); } catch { /* 加载失败按未找到处理 */ }
       }
     }
@@ -2483,6 +2508,13 @@ D. 区间上限就是实际差值
       return;
     }
     if (ev.type === 'banks') {
+      const hidden = new Set(store.hiddenBanks);
+      const cur = store.getBank(S.bankId);
+      if (cur?.official && hidden.has(cur.id)) {
+        renderBankTabs();
+        const next = store.banks.find(b => !b.archive && !(b.official && hidden.has(b.id)));
+        if (next) { void switchBank(next.id); return; }
+      }
       if (!store.getBank(S.bankId)) S.bankId = store.prefs.bankId;
       renderBankTabs(); rebuildFilterOptions();
       computeList(currentUid());

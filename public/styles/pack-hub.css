@@ -50,6 +50,12 @@
 .ph-year-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ph-year-info strong { font-size: 11.5px; font-weight: 550; overflow-wrap: anywhere; }
 
+.ph-show {
+  display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+  font-size: 10.5px; color: var(--text-secondary); white-space: nowrap;
+}
+.ph-show input[type="checkbox"] { accent-color: var(--brand); width: 14px; height: 14px; }
+
 .ph-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 6px; }
 .ph-year .ph-actions { margin-top: 0; }
 .ph-btn { min-height: 29px; padding: 0 11px; font-size: 10.5px; border-radius: 9px; }

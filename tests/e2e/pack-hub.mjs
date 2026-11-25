@@ -16,6 +16,7 @@ const ok = (name, cond, extra) => (cond ? R.pass : R.fail).push(name + (extra !=
 // ---- 临时夹具 + 构建 ----
 const FIX = await mkdtemp(path.join(tmpdir(), 'esh-packs-e2e-'));
 await mkdir(path.join(FIX, 'quiz'), { recursive: true });
+await mkdir(path.join(FIX, 'vocab'), { recursive: true });
 await mkdir(path.join(FIX, 'kb'), { recursive: true });
 const questions = Array.from({ length: 12 }, (_, i) => ({
   id: i + 1, type: 'single',
@@ -24,11 +25,15 @@ const questions = Array.from({ length: 12 }, (_, i) => ({
   answer: 'A', explanation: '每个结论都要有一手证据支撑。', source: '远端验收包', chapter: '循证基础',
 }));
 await writeFile(path.join(FIX, 'quiz', 'remote-demo.json'), JSON.stringify({ name: '远端演示题库', questions }));
+const remoteWords = Array.from({ length: 30 }, (_, i) => ({
+  word: 'demo' + i, trans: [{ pos: 'n.', meaning: `远端验收词条 ${i}` }], phrases: [],
+}));
+await writeFile(path.join(FIX, 'vocab', 'remote-words.json'), JSON.stringify({ name: '远端演示词书', words: remoteWords }));
 const kbText = '# 循证学习指南\n\n循证学习的核心是让每个结论都有据可查，优先检索一手来源。'
   + '\n\n## 实验设计\n\n随机对照试验通过随机分组控制混杂因素，双盲设计进一步降低测量偏倚，样本量需事先做功效分析。'.repeat(6)
   + '\n\n## 统计口径\n\n官方统计原表是一手来源，引用时必须核对年份与统计口径，避免混用名义值与实际值。'.repeat(6);
 await writeFile(path.join(FIX, 'kb', 'evidence-notes.md'), kbText);
-const build = spawnSync(process.execPath, ['scripts/build-packs.mjs', '--quiz', path.join(FIX, 'quiz'), '--kb', path.join(FIX, 'kb'), '--out', path.join(FIX, 'dist')], { cwd: ROOT, encoding: 'utf8' });
+const build = spawnSync(process.execPath, ['scripts/build-packs.mjs', '--quiz', path.join(FIX, 'quiz'), '--vocab', path.join(FIX, 'vocab'), '--kb', path.join(FIX, 'kb'), '--out', path.join(FIX, 'dist')], { cwd: ROOT, encoding: 'utf8' });
 ok('build-packs', build.status === 0, build.stderr.trim());
 
 // ---- 起服务 ----
@@ -82,10 +87,36 @@ async function waitFor(fn, timeout = 15000, step = 120) {
   }
   return false;
 }
+async function waitIdb(fn, timeout = 15000, step = 120) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeout) {
+    if (await idb(fn)) return true;
+    await sleep(step);
+  }
+  return false;
+}
 
 try {
   await page.goto(BASE, { waitUntil: 'networkidle0' });
   await sleep(800);
+
+  // ---- 0. 轻本体：SW 壳零内容 JSON + 首次进入刷题页只按需加载 1 套激活题库 ----
+  const swText = await (await fetch(BASE + 'sw.js')).text();
+  ok('sw-version-decoupled', /VERSION = 'packs-decoupled-v\d+'/.test(swText));
+  const shellBlock = swText.slice(swText.indexOf('SHELL_ASSETS'), swText.indexOf('];'));
+  const shellContentJson = (shellBlock.match(/[\w-]+\.json/g) || []);
+  ok('sw-shell-zero-content-json', shellContentJson.length === 0, shellContentJson);
+
+  const reqs = [];
+  page.on('request', r => reqs.push(r.url()));
+  const BANK_FILES = ['questions.json', 'kaoyan-math1.json', 'kaoyan-math2.json', 'kaoyan-english.json', 'cet-english.json', 'research-methods.json'];
+  reqs.length = 0;
+  await page.evaluate(() => [...document.querySelectorAll('.nav-item')].find(b => b.dataset.view === 'practice').click());
+  await waitFor(() => !!document.querySelector('.qz-card'));
+  await sleep(400);
+  const bankFetches = reqs.filter(u => BANK_FILES.some(f => u.endsWith('/modules/quiz/assets/' + f)));
+  ok('first-entry-single-bank-fetch', bankFetches.length === 1 && bankFetches[0].endsWith('questions.json'), bankFetches);
+  ok('six-bank-tabs-visible', await page.evaluate(() => document.querySelectorAll('.qz-bank-tab').length === 6));
 
   // ---- 入口与 Ctrl+K 指令 ----
   ok('packs-btn-exists', await page.evaluate(() => !!document.getElementById('packsBtn') && !!document.getElementById('packHubOverlay')));
@@ -134,6 +165,21 @@ try {
   ok('kb-online-zero-chunks', await idb(async db => (await db.getKbChunks('kb:127.0.0.1:evidence-notes')).length === 0));
   await closeHub();
 
+  // ---- A2. 远端词书包在线挂载（按需加载，不撑爆 localStorage） ----
+  await openHub('quiz');
+  ok('remote-vocab-listed', await page.evaluate(() => document.querySelector('#phPanelQuiz').textContent.includes('远端演示词书')));
+  const lsBeforeVocab = await lsSize();
+  ok('remote-vocab-mount-click', await clickByText('#phPanelQuiz .ph-year button', '在线背词'));
+  const vocabMounted = await waitFor(() => !document.getElementById('view-vocab').hidden
+    && [...document.querySelectorAll('.vc-select option')].some(o => o.textContent.includes('远端演示词书')));
+  ok('remote-vocab-mounted', vocabMounted);
+  ok('remote-vocab-entries-loaded', await waitFor(() => !!document.querySelector('.vc-flashcard')));
+  ok('remote-vocab-no-ls-bloat', (await lsSize()) - lsBeforeVocab < 20000, { before: lsBeforeVocab, after: await lsSize() });
+  ok('remote-vocab-not-in-customBooks', await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('vocabModule.v1') || '{}');
+    return !Object.keys(s.customBooks || {}).some(k => k.includes('远端'));
+  }));
+
   // ---- B. 可选离线下载 + 进度 + 取消回滚 + 释放空间 ----
   await openHub('quiz');
   await clickByText('#phPanelQuiz .ph-card-head button', '全部下载离线');
@@ -174,6 +220,21 @@ try {
     return row && row.textContent.includes('已离线');
   });
   ok('vocab-book-offline', await idb(async db => !!(await db.getBlob('vocab:cet4'))));
+
+  // 官方学科题库包（考研数一）+ 作文库 + 精听语料包离线
+  await page.evaluate(() => {
+    const row = [...document.querySelectorAll('#phPanelQuiz .ph-year')].find(r => r.textContent.includes('考研数学（一）'));
+    [...row.querySelectorAll('button')].find(b => b.textContent.includes('下载离线')).click();
+  });
+  ok('official-bank-offline', await waitIdb(async db => !!(await db.getBlob('quiz:kaoyan-math1'))));
+  for (const name of ['四级真题作文库', '精听与长难句语料包']) {
+    await page.evaluate(n => {
+      const row = [...document.querySelectorAll('#phPanelQuiz .ph-year')].find(r => r.textContent.includes(n));
+      [...row.querySelectorAll('button')].find(b => b.textContent.includes('下载离线')).click();
+    }, name);
+  }
+  ok('essays-pack-offline', await waitIdb(async db => !!(await db.getBlob('vocab:cet4-essays'))));
+  ok('deep-corpus-pack-offline', await waitIdb(async db => !!(await db.getBlob('vocab:deep-corpus'))));
   await closeHub();
 
   // 断网：已离线真题套卷秒开（0 网络）+ 词书 loadBook 读穿透
@@ -199,6 +260,22 @@ try {
     return entries.length;
   });
   ok('offline-vocab-loadBook', offlineVocab === 4544, { entries: offlineVocab });
+
+  // 断网：已离线官方学科题库秒开（IndexedDB 读穿透，0 网络）
+  await page.evaluate(() => [...document.querySelectorAll('.nav-item')].find(b => b.dataset.view === 'practice').click());
+  await sleep(300);
+  await clickByText('.qz-bank-tab', '考研数学（一）');
+  const offlineBank = await waitFor(() => [...document.querySelectorAll('.qz-bank-tab')].find(t => t.textContent.includes('考研数学（一）'))?.classList.contains('active') && !!document.querySelector('.qz-card'));
+  ok('offline-official-bank-from-cache', offlineBank);
+
+  // 断网：作文库 + 精听语料从 IndexedDB 秒开
+  await page.evaluate(() => [...document.querySelectorAll('.nav-item')].find(b => b.dataset.view === 'vocab').click());
+  await sleep(500);
+  await page.evaluate(() => [...document.querySelectorAll('.vc-tab')].find(b => b.textContent.includes('作文')).click());
+  ok('offline-essays-from-cache', await waitFor(() => document.querySelectorAll('.vc-select.wide option').length > 10));
+  await page.evaluate(() => [...document.querySelectorAll('.vc-tab')].find(b => b.textContent.includes('精听')).click());
+  ok('offline-deep-corpus-from-cache', await waitFor(() => !!document.querySelector('.vc-dl-picker')));
+
   await page.setOfflineMode(false);
   offlinePhase = false;
 
@@ -220,6 +297,37 @@ try {
     return row && row.textContent.includes('在线按需');
   });
   ok('release-space', released && await idb(async db => !(await db.getBlob('quiz:cet4-2026-06-1'))));
+
+  // 释放官方题库 / 作文库 / 精听语料包，正确清空 IndexedDB
+  for (const name of ['考研数学（一）', '四级真题作文库', '精听与长难句语料包']) {
+    await page.evaluate(n => {
+      const row = [...document.querySelectorAll('#phPanelQuiz .ph-year')].find(r => r.textContent.includes(n));
+      [...row.querySelectorAll('button')].find(b => b.textContent.includes('释放空间')).click();
+    }, name);
+  }
+  ok('release-official-essays-corpus', await waitIdb(async db => !(await db.getBlob('quiz:kaoyan-math1')) && !(await db.getBlob('vocab:cet4-essays')) && !(await db.getBlob('vocab:deep-corpus'))));
+
+  // 书架可见性：隐藏 / 恢复某官方学科题库即时生效（先确保刷题模块已挂载）
+  await closeHub();
+  await page.evaluate(() => [...document.querySelectorAll('.nav-item')].find(b => b.dataset.view === 'practice').click());
+  await waitFor(() => !!document.querySelector('.qz-card'));
+  await openHub('quiz');
+  const tabsBefore = await page.evaluate(() => document.querySelectorAll('.qz-bank-tab').length);
+  await page.evaluate(() => {
+    const row = [...document.querySelectorAll('#phPanelQuiz .ph-year')].find(r => r.textContent.includes('科研与实验方法'));
+    row.querySelector('input[type=checkbox]').click();
+  });
+  await sleep(250);
+  ok('hide-bank-persisted', await page.evaluate(() => JSON.parse(localStorage.getItem('evidenceQuiz.hiddenBanks') || '[]').includes('research-methods')));
+  const afterHide = await page.evaluate(() => ({ n: document.querySelectorAll('.qz-bank-tab').length, has: [...document.querySelectorAll('.qz-bank-tab')].some(t => t.textContent.includes('科研与实验方法')) }));
+  ok('hide-bank-removed-from-shelf', afterHide.n === tabsBefore - 1 && !afterHide.has, { tabsBefore, afterHide });
+  await page.evaluate(() => {
+    const row = [...document.querySelectorAll('#phPanelQuiz .ph-year')].find(r => r.textContent.includes('科研与实验方法'));
+    row.querySelector('input[type=checkbox]').click();
+  });
+  await sleep(250);
+  ok('restore-bank-to-shelf', await page.evaluate(n => document.querySelectorAll('.qz-bank-tab').length === n
+    && !JSON.parse(localStorage.getItem('evidenceQuiz.hiddenBanks') || '[]').includes('research-methods'), tabsBefore));
   await closeHub();
 
   // ---- C. 个人私有知识库 + 依据核查联动 ----

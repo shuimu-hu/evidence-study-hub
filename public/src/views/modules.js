@@ -279,6 +279,8 @@ export async function drillCourseInQuiz(courseName) {
 // ---- 复习中心 / 命令面板 → 各模块精确定位 ----
 export function getQuizApi() { return quizApi; }
 export function ensureQuizMounted() { return ensurePractice(); }
+export function getVocabApi() { return vocabHandle; }
+export function ensureVocabMounted() { ensureVocab(); return vocabHandle; }
 
 export async function gotoQuizQuestion(uid) {
   hubRef.showView('practice');

@@ -5,7 +5,7 @@
  * 依赖 vocab.css 中的 .word-lookup-pop 样式。
  */
 
-import { ensureLexicon, lookupWord, addExternalWord, isInNotebook } from './vocab-store.js';
+import { ensureLexicon, isLexiconReady, lookupWord, addExternalWord, isInNotebook } from './vocab-store.js';
 
 const BOOK_LABELS = { cet4: 'CET-4', cet6: 'CET-6', kaoyan: '考研' };
 
@@ -211,9 +211,26 @@ function handleSelection(container, hooks) {
   if (!/^[A-Za-z][A-Za-z'-]{0,29}$/.test(text)) return;
   const rect = range.getBoundingClientRect();
   if (!rect || (rect.width === 0 && rect.height === 0)) return;
+  if (!isLexiconReady()) {
+    // 词书按需加载：首次真正划词时才拉取词库，避免应用启动即下载整本大词书
+    ensureLexicon()
+      .catch(() => {})
+      .then(() => {
+        const now = window.getSelection();
+        if (!now || now.isCollapsed || now.toString().trim() !== text) return;
+        showPop(container, hooks, text, rect);
+      });
+    return;
+  }
+  showPop(container, hooks, text, rect);
+}
+
+function showPop(container, hooks, text, rect) {
   const hit = lookupWord(text);
   let ctx = null;
-  const block = nearestBlock(range.commonAncestorContainer, container);
+  const sel = window.getSelection();
+  const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+  const block = range ? nearestBlock(range.commonAncestorContainer, container) : null;
   if (block) {
     const sentence = extractSentence(block, hit ? hit.entry.word : text);
     const quizHost = block.closest('[data-quiz-uid]');
@@ -234,7 +251,6 @@ function handleSelection(container, hooks) {
 export function installWordLookup(containerEl, hooks = {}) {
   if (!containerEl || installed.has(containerEl)) return () => {};
   installed.add(containerEl);
-  ensureLexicon().catch(() => {});
 
   const onMouseUp = (e) => {
     if (popEl && popEl.contains(e.target)) return;

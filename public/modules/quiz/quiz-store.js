@@ -14,6 +14,31 @@ export const MASTER_TARGET = 2;
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQ';   // A–O 选词填空 15 词；信息匹配段落最多到 Q
 
+/* ---------- 官方学科题库：轻量元信息目录（内容 JSON 按需懒加载，绝不预载） ---------- */
+
+export const OFFICIAL_BANKS = [
+  { id: 'cmc-math', name: '全国大学生数学竞赛真题库', file: 'questions.json', count: 192, sizeBytes: 286565, layout: 'math', desc: '192 道真题 · 2009–2025 · 含 LaTeX 公式与官方出处' },
+  { id: 'research-methods', name: '科研与实验方法客观题示例库', file: 'research-methods.json', count: 10, sizeBytes: 9421, layout: 'objective', desc: '10 道客观题 · 自动判分演示' },
+  { id: 'kaoyan-math1', name: '考研数学（一）真题库', file: 'kaoyan-math1.json', count: 44, sizeBytes: 50627, layout: 'math', desc: '44 道真题 · 2024–2025 · 选择自动判分 + 解答草稿纸演算' },
+  { id: 'kaoyan-math2', name: '考研数学（二）真题库', file: 'kaoyan-math2.json', count: 22, sizeBytes: 24756, layout: 'math', desc: '22 道真题 · 2024 · 附标准答案与逐步解析' },
+  { id: 'kaoyan-english', name: '考研英语（一）真题库', file: 'kaoyan-english.json', count: 15, sizeBytes: 55525, layout: 'reading', desc: '15 题 · 2023 · 完整阅读段落 · 划词查词联动' },
+  { id: 'cet-english', name: '四六级英语精选套卷 · CET-4 四套全真题型', file: 'cet-english.json', count: 60, sizeBytes: 161414, layout: 'reading', desc: '60 题 · 原创 CET-4 / CET-6 阅读 + 词汇与段落翻译 · 划词收词回跳' },
+];
+
+/** 书架可见性偏好：仅存几十字节的 id 数组，独立于做题记录，避免与 persist 防抖竞争 */
+export const HIDDEN_BANKS_KEY = 'evidenceQuiz.hiddenBanks';
+
+export function readHiddenBanks(storage) {
+  try {
+    const arr = JSON.parse(storage?.getItem(HIDDEN_BANKS_KEY) || '[]');
+    return Array.isArray(arr) ? arr.filter(x => typeof x === 'string') : [];
+  } catch { return []; }
+}
+
+export function writeHiddenBanks(list, storage) {
+  try { storage?.setItem(HIDDEN_BANKS_KEY, JSON.stringify([...new Set(list)])); } catch { /* 隐私模式静默降级 */ }
+}
+
 /* ---------- 归一化 ---------- */
 
 function extractSource(sol) {
@@ -207,6 +232,7 @@ export function createQuizStore(opts = {}) {
   const storage = opts.storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   const readCachedJson = typeof opts.readCachedJson === 'function' ? opts.readCachedJson : null;
   const listeners = new Set();
+  let hiddenBanks = readHiddenBanks(storage);
 
   const state = {
     records: {},          // uid -> { status, choice, attempts, revealed, draft, updatedAt }
@@ -277,39 +303,61 @@ export function createQuizStore(opts = {}) {
 
   async function init() {
     restore();
-    const [mathRaw, researchRaw, kyMath1Raw, kyMath2Raw, kyEnglishRaw, cetEnglishRaw] = await Promise.all([
-      fetchJson(assetsBase + 'questions.json'),
-      fetchJson(assetsBase + 'research-methods.json'),
-      fetchJson(assetsBase + 'kaoyan-math1.json'),
-      fetchJson(assetsBase + 'kaoyan-math2.json'),
-      fetchJson(assetsBase + 'kaoyan-english.json'),
-      fetchJson(assetsBase + 'cet-english.json')
-    ]);
-    const math = normalizeBank(mathRaw, 'cmc-math', '全国大学生数学竞赛真题库');
-    const research = normalizeBank(researchRaw, 'research-methods', '科研与实验方法客观题示例库');
-    const kyMath1 = normalizeBank(kyMath1Raw, 'kaoyan-math1', '考研数学（一）真题库');
-    const kyMath2 = normalizeBank(kyMath2Raw, 'kaoyan-math2', '考研数学（二）真题库');
-    const kyEnglish = normalizeBank(kyEnglishRaw, 'kaoyan-english', '考研英语（一）真题库');
-    const cetEnglish = normalizeBank(cetEnglishRaw, 'cet-english', '四六级英语精选套卷');
+    banks = [
+      ...OFFICIAL_BANKS.map(m => ({ id: m.id, name: m.name, desc: m.desc, builtin: true, official: true, layout: m.layout, sizeBytes: m.sizeBytes, count: m.count, questions: [], loaded: false })),
+      ...state.customBanks.map(b => ({ id: b.id, name: b.name, desc: `${b.questions.length} 题 · 自定义导入`, builtin: false, questions: b.questions, createdAt: b.createdAt, course: b.course || null, loaded: true }))
+    ];
     try {
       const idx = await fetchJson(assetsBase + 'cet4-archive/index.json');
       if (Array.isArray(idx)) archiveIndex = idx.filter(e => e && e.id && e.source);
     } catch { archiveIndex = []; /* 真题索引缺失时仅保留精选合集，不阻断刷题 */ }
-    banks = [
-      { id: 'cmc-math', name: '全国大学生数学竞赛真题库', desc: `${math.questions.length} 道真题 · 2009–2025 · 含 LaTeX 公式与官方出处`, builtin: true, questions: math.questions },
-      { id: 'research-methods', name: research.name, desc: researchRaw.description || `${research.questions.length} 道客观题 · 自动判分演示`, builtin: true, questions: research.questions },
-      { id: 'kaoyan-math1', name: kyMath1.name, desc: `${kyMath1.questions.length} 道真题 · 2024–2025 · 选择自动判分 + 解答草稿纸演算`, builtin: true, questions: kyMath1.questions },
-      { id: 'kaoyan-math2', name: kyMath2.name, desc: `${kyMath2.questions.length} 道真题 · 2024 · 附标准答案与逐步解析`, builtin: true, questions: kyMath2.questions },
-      { id: 'kaoyan-english', name: kyEnglish.name, desc: `${kyEnglish.questions.length} 题 · 2023 · 完整阅读段落 · 划词查词联动`, builtin: true, questions: kyEnglish.questions },
-      { id: 'cet-english', name: cetEnglish.name, desc: `${cetEnglish.questions.length} 题 · 原创 CET-4 / CET-6 阅读 + 词汇与段落翻译 · 划词收词回跳`, builtin: true, questions: cetEnglish.questions },
-      ...state.customBanks.map(b => ({ id: b.id, name: b.name, desc: `${b.questions.length} 题 · 自定义导入`, builtin: false, questions: b.questions, createdAt: b.createdAt, course: b.course || null }))
-    ];
-    /* 上次选中的历届套卷 / 续考套卷：按需懒加载该卷（其余 75 套不加载） */
-    const needed = new Set([state.prefs.bankId, state.exam?.bankId].filter(id => archiveIndex.some(e => e.id === id)));
-    for (const id of needed) await loadArchiveSet(id).catch(() => {});
-    if (!banks.some(b => b.id === state.prefs.bankId)) state.prefs.bankId = banks[0].id;
+    const hidden = new Set(hiddenBanks);
+    const isOfficial = id => OFFICIAL_BANKS.some(m => m.id === id);
+    const isArchive = id => archiveIndex.some(e => e.id === id);
+    const firstVisible = () => banks.find(b => !b.official || !hidden.has(b.id))?.id || null;
+    let activeId = state.prefs.bankId;
+    if (isOfficial(activeId) && hidden.has(activeId)) activeId = firstVisible();
+    if (activeId && !banks.some(b => b.id === activeId) && !isArchive(activeId)) activeId = firstVisible();
+    if (!activeId) activeId = firstVisible();
+    if (activeId) state.prefs.bankId = activeId;
+    /* 只按需加载当前激活的 1 套官方题库；其余 5 套直到用户点击切换才加载 */
+    if (activeId && isOfficial(activeId)) await loadOfficialBank(activeId);
+    else if (activeId && isArchive(activeId)) await loadArchiveSet(activeId).catch(() => {});
+    /* 续考套卷若与当前激活不同，按需补加载，保证限时模考刷新续考可用 */
+    const exId = state.exam?.bankId;
+    if (exId && exId !== activeId) {
+      if (isOfficial(exId)) await loadOfficialBank(exId).catch(() => {});
+      else if (isArchive(exId)) await loadArchiveSet(exId).catch(() => {});
+    }
     emit('ready');
     return api;
+  }
+
+  /** 按需懒加载单套官方题库：先查 IndexedDB 离线缓存（0 网络请求），未命中再 fetch 官方静态源；绝不写入 localStorage */
+  async function loadOfficialBank(id) {
+    const bank = banks.find(b => b.id === id && b.official);
+    if (!bank) throw new Error('未知题库：' + id);
+    if (bank.loaded) return bank;
+    const meta = OFFICIAL_BANKS.find(m => m.id === id);
+    let raw = null;
+    if (readCachedJson) {
+      try { raw = await readCachedJson('quiz:' + id); } catch { /* 缓存不可用时走网络 */ }
+    }
+    if (!raw) raw = await fetchJson(assetsBase + meta.file);
+    const norm = normalizeBank(raw, id, meta.name);
+    bank.questions = norm.questions;
+    bank.count = norm.questions.length;
+    bank.loaded = true;
+    if (raw && !Array.isArray(raw) && raw.description) bank.desc = String(raw.description);
+    return bank;
+  }
+
+  /** 统一按需加载入口：官方题库 / 历届套卷 / 已挂载的自定义与远端包 */
+  async function loadBank(id) {
+    const bank = getBank(id);
+    if (bank?.official && !bank.loaded) return loadOfficialBank(id);
+    if (!bank && archiveIndex.some(e => e.id === id)) return loadArchiveSet(id);
+    return bank;
   }
 
   /** 懒加载单套历届真题（约 40–130KB）：优先命中 IndexedDB 离线缓存（0 网络请求），未命中再 fetch；重复调用直接命中内存 */
@@ -327,7 +375,7 @@ export function createQuizStore(opts = {}) {
     const bank = {
       id, name: norm.name,
       desc: `${norm.questions.length} 题 · ${meta.source} · 全卷懒加载`,
-      builtin: true, archive: true, questions: norm.questions
+      builtin: true, archive: true, questions: norm.questions, loaded: true
     };
     banks.push(bank);
     return bank;
@@ -342,7 +390,7 @@ export function createQuizStore(opts = {}) {
     const bank = {
       id, name: norm.name,
       desc: `${norm.questions.length} 题 · ${meta?.desc || '远端资源包'} · 会话挂载不占本地存储`,
-      builtin: false, external: true, questions: norm.questions
+      builtin: false, external: true, questions: norm.questions, loaded: true
     };
     banks.push(bank);
     emit('banks');
@@ -442,6 +490,20 @@ export function createQuizStore(opts = {}) {
   function stats(bankId) {
     const bank = getBank(bankId);
     if (!bank) return { total: 0, done: 0, mastered: 0, mistakes: 0, favorites: 0, accuracy: null, objDone: 0, objCorrect: 0 };
+    if (!bank.loaded) {
+      /* 未加载的官方题库：直接按 uid 前缀从持久化记录统计，无需拉取整库 */
+      const prefix = bankId + '#';
+      let done = 0, mastered = 0, mistakes = 0, objDone = 0, objCorrect = 0;
+      for (const [uid, r] of Object.entries(state.records)) {
+        if (!uid.startsWith(prefix) || !r || !r.status) continue;
+        done++;
+        if (r.status === 'know' || r.status === 'correct') mastered++;
+        if (isMistake(uid)) mistakes++;
+        if (r.status === 'correct' || r.status === 'wrong') { objDone++; if (r.status === 'correct') objCorrect++; }
+      }
+      const favorites = state.favorites.filter(uid => uid.startsWith(prefix)).length;
+      return { total: bank.count || 0, done, mastered, mistakes, favorites, objDone, objCorrect, accuracy: objDone ? objCorrect / objDone : null };
+    }
     let done = 0, mastered = 0, mistakes = 0, favorites = 0, objDone = 0, objCorrect = 0;
     for (const q of bank.questions) {
       const r = getRecord(q.uid);
@@ -473,7 +535,7 @@ export function createQuizStore(opts = {}) {
     const finalName = (name && name.trim()) || parsedName;
     const entry = { id, name: finalName, createdAt: Date.now(), questions, course: course || null };
     state.customBanks.push(entry);
-    banks.push({ id, name: finalName, desc: `${questions.length} 题 · 自定义导入`, builtin: false, questions, createdAt: entry.createdAt, course: entry.course });
+    banks.push({ id, name: finalName, desc: `${questions.length} 题 · 自定义导入`, builtin: false, questions, createdAt: entry.createdAt, course: entry.course, loaded: true });
     persist(); emit('banks');
     return { bank: banks[banks.length - 1], errors };
   }
@@ -510,7 +572,7 @@ export function createQuizStore(opts = {}) {
     state.exam = obj.exam && typeof obj.exam === 'object' && Array.isArray(obj.exam.uids) && obj.exam.uids.length && Number.isFinite(obj.exam.deadline)
       ? { answers: {}, flags: {}, idx: 0, submitted: false, ...obj.exam } : null;
     if (obj.prefs && typeof obj.prefs === 'object') state.prefs = { ...state.prefs, ...obj.prefs, filters: { ...state.prefs.filters, ...(obj.prefs.filters || {}) }, last: { ...(obj.prefs.last || {}) } };
-    banks = banks.filter(b => b.builtin).concat(state.customBanks.map(b => ({ id: b.id, name: b.name, desc: `${b.questions.length} 题 · 自定义导入`, builtin: false, questions: b.questions, createdAt: b.createdAt, course: b.course || null })));
+    banks = banks.filter(b => b.builtin).concat(state.customBanks.map(b => ({ id: b.id, name: b.name, desc: `${b.questions.length} 题 · 自定义导入`, builtin: false, questions: b.questions, createdAt: b.createdAt, course: b.course || null, loaded: true })));
     if (!banks.some(b => b.id === state.prefs.bankId)) {
       if (archiveIndex.some(e => e.id === state.prefs.bankId)) {
         loadArchiveSet(state.prefs.bankId).then(() => emit('banks')).catch(() => {});
@@ -518,6 +580,8 @@ export function createQuizStore(opts = {}) {
         state.prefs.bankId = banks[0].id;
       }
     }
+    const active = getBank(state.prefs.bankId);
+    if (active?.official && !active.loaded) loadOfficialBank(active.id).then(() => emit('banks')).catch(() => {});
     persist(); emit('banks'); emit('record');
     return true;
   }
@@ -525,6 +589,21 @@ export function createQuizStore(opts = {}) {
   function savePrefs(patch) {
     state.prefs = { ...state.prefs, ...patch, filters: { ...state.prefs.filters, ...(patch.filters || {}) }, last: { ...state.prefs.last, ...(patch.last || {}) } };
     persist();
+  }
+
+  /** 书架可见性：隐藏 / 显示某官方学科题库（仅写几十字节偏好，不动做题记录） */
+  function setBankHidden(id, hidden) {
+    const set = new Set(hiddenBanks);
+    if (hidden) set.add(id); else set.delete(id);
+    hiddenBanks = [...set];
+    writeHiddenBanks(hiddenBanks, storage);
+    emit('banks');
+  }
+
+  /** Pack Hub 在刷题模块之外修改偏好后，同步内存态并刷新书架 */
+  function syncHiddenBanks() {
+    hiddenBanks = readHiddenBanks(storage);
+    emit('banks');
   }
 
   /** 按筛选条件取题；order='random' 时用 seed 做稳定洗牌 */
@@ -663,7 +742,11 @@ export function createQuizStore(opts = {}) {
     },
     toggleFavorite, stats, importBank, deleteBank, exportData, importData, savePrefs, selectQuestions,
     get archiveIndex() { return archiveIndex.slice(); },
-    loadArchiveSet, loadExternalPack,
+    get officialBanks() { return OFFICIAL_BANKS.map(m => ({ ...m })); },
+    get hiddenBanks() { return hiddenBanks.slice(); },
+    setBankHidden, syncHiddenBanks,
+    isBankLoaded: id => !!getBank(id)?.loaded,
+    loadArchiveSet, loadExternalPack, loadBank, loadOfficialBank,
     getExam: () => state.exam, startExam, patchExam, examAnswer, examToggleFlag, submitExam, clearExam, importExamMistakes,
     normalizeBank, parseTextBank
   };

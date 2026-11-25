@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// pack-server.mjs — 可部署在用户自有服务器的「海量题库 + 知识库按需检索服务」（纯 Node 内置模块，零 npm 依赖）
+// pack-server.mjs — 可部署在用户自有服务器的「题库 + 词书 + 知识库按需检索服务」（纯 Node 内置模块，零 npm 依赖）
 // 用法：DATA_DIR=./dist-packs PORT=8791 HOST=0.0.0.0 node scripts/pack-server.mjs
 // 路由：
-//   GET /packs-manifest.json           全量轻量目录
-//   GET /packs/:file                   按需流式下发单套题库 / 知识库离线包（防路径穿越）
+//   GET /packs-manifest.json           全量轻量目录（quiz / vocab / kb 三类资源包）
+//   GET /packs/:file                   按需流式下发单套题库 / 词书 / 知识库离线包（防路径穿越）
 //   GET /api/kb/search?q=&kb=&topK=6   服务端 BM25 秒搜，只回传 Top-K 原文片段（客户端 0 下载）
 import http from 'node:http';
 import fs from 'node:fs';

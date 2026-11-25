@@ -114,16 +114,20 @@ export async function loadBook(id) {
   if (id.startsWith('custom:')) return state.customBooks[id.slice(7)] || [];
   if (bookCache.has(id)) return bookCache.get(id);
   if (bookLoading.has(id)) return bookLoading.get(id);
-  const file = { cet4: 'cet4.json', cet6: 'cet6.json', kaoyan: 'kaoyan.json' }[id] || null;
-  if (!file) throw new Error(`未知词书: ${id}`);
+  const builtinFile = { cet4: 'cet4.json', cet6: 'cet6.json', kaoyan: 'kaoyan.json' }[id] || null;
+  const remote = id.startsWith('ext:') ? await packDb.getPackMeta(id) : null;
+  if (!builtinFile && !remote) throw new Error(`未知词书: ${id}`);
   const base = new URL('./assets/', import.meta.url);
   const promise = (async () => {
     // 优先命中资源包中心的 IndexedDB 离线副本（0 网络请求，断网可用）
     const cached = await packDb.getBlob('vocab:' + id);
-    if (Array.isArray(cached?.data)) return cached.data;
-    const res = await fetch(new URL(file, base));
+    const cachedArr = Array.isArray(cached?.data) ? cached.data : Array.isArray(cached?.data?.words) ? cached.data.words : null;
+    if (cachedArr) return cachedArr;
+    const url = builtinFile ? new URL(builtinFile, base) : remote.sourceUrl;
+    const res = await fetch(url);
     if (!res.ok) throw new Error(`词库加载失败 HTTP ${res.status}`);
-    return res.json();
+    const json = await res.json();
+    return Array.isArray(json) ? json : Array.isArray(json?.words) ? json.words : [];
   })()
     .then((arr) => {
       const entries = arr.map(normalizeEntry).filter(Boolean);
@@ -138,6 +142,12 @@ export async function loadBook(id) {
     });
   bookLoading.set(id, promise);
   return promise;
+}
+
+/** 资源包中心接入的自有服务器词书包（kind: vocab）：在线按需挂载进词书下拉，绝不写入 localStorage */
+export async function listRemoteBooks() {
+  const packs = await packDb.listCachedPacks();
+  return packs.filter(p => p && p.remote && p.kind === 'vocab');
 }
 
 /** 确保 CET4+CET6+考研 全量词典就绪（划词查词前调用一次） */
@@ -186,8 +196,8 @@ export function lookupWord(rawText) {
   for (const cand of lemmaCandidates(w)) {
     const books = [];
     let entry = null;
-    for (const id of ['cet4', 'cet6', 'kaoyan']) {
-      const hit = bookMaps.get(id)?.get(cand);
+    for (const [id, map] of bookMaps) {
+      const hit = map.get(cand);
       if (hit) {
         books.push(id);
         if (!entry) entry = hit;
@@ -204,8 +214,8 @@ export async function searchLexicon(query, limit = 8) {
   if (!q) return [];
   await ensureLexicon();
   const hits = new Map();
-  for (const id of ['cet4', 'cet6', 'kaoyan']) {
-    for (const e of bookCache.get(id) || []) {
+  for (const [id, entries] of bookCache) {
+    for (const e of entries) {
       const w = e.word.toLowerCase();
       let score = 0;
       if (w === q) score = 100;

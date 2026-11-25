@@ -1,175 +1,27 @@
 import * as store from './vocab-store.js';
 import { installWordLookup } from './word-lookup.js';
 
-export const DEEP_SENTENCES = [
-  {
-    id: 's1', level: 'CET-4', tag: '定语从句 · 主干识别',
-    sentence: 'The library, which was rebuilt last year, has become a popular place where students exchange ideas.',
-    backbone: { subject: 'The library', verb: 'has become', object: 'a popular place' },
-    modifiers: [
-      { text: 'which was rebuilt last year', role: '非限制性定语从句，补充说明图书馆去年重建' },
-      { text: 'where students exchange ideas', role: '定语从句，修饰 place，说明学生交流的场所' },
-    ],
-    translation: '这座去年重建的图书馆已成为学生交流思想的热门场所。',
-    keyWords: [
-      { word: 'rebuild', meaning: '重建' },
-      { word: 'exchange', meaning: '交流、交换' },
-      { word: 'popular', meaning: '受欢迎的' },
-    ],
-  },
-  {
-    id: 's2', level: 'CET-4', tag: '非谓语动词 · 过去分词作状语',
-    sentence: 'Encouraged by her teacher, Mia volunteered to explain the difficult experiment to her classmates.',
-    backbone: { subject: 'Mia', verb: 'volunteered', object: 'to explain the difficult experiment' },
-    modifiers: [
-      { text: 'Encouraged by her teacher', role: '过去分词短语作原因状语，Mia 是“被鼓励”的逻辑主语' },
-      { text: 'to explain the difficult experiment to her classmates', role: '动词不定式作 volunteered 的宾语，说明主动做的事' },
-    ],
-    translation: '受到老师的鼓励，米娅主动向同学们讲解这项难度较高的实验。',
-    keyWords: [
-      { word: 'encourage', meaning: '鼓励' },
-      { word: 'volunteer', meaning: '主动做、志愿做' },
-      { word: 'explain', meaning: '解释、讲解' },
-    ],
-  },
-  {
-    id: 's3', level: 'CET-4', tag: '部分倒装 · not until',
-    sentence: 'Not until the final draft did Nora realize how carefully she had planned her research.',
-    backbone: { subject: 'Nora', verb: 'realize', object: 'how carefully she had planned her research' },
-    modifiers: [
-      { text: 'Not until the final draft', role: '否定意义时间状语置于句首，主句使用部分倒装 did Nora realize' },
-      { text: 'how carefully she had planned her research', role: '宾语从句，说明 Nora 意识到的具体内容' },
-    ],
-    translation: '直到最终稿，诺拉才意识到自己的研究规划得多么周密。',
-    keyWords: [
-      { word: 'final', meaning: '最终的' },
-      { word: 'realize', meaning: '意识到' },
-      { word: 'carefully', meaning: '周密地、仔细地' },
-    ],
-  },
-  {
-    id: 's4', level: 'CET-6', tag: '同位语 + 定语从句',
-    sentence: 'Dr. Chen, a marine biologist at the university, argues that plastic pollution threatens creatures living in the deepest ocean trenches.',
-    backbone: { subject: 'Dr. Chen', verb: 'argues', object: 'that plastic pollution threatens creatures' },
-    modifiers: [
-      { text: 'a marine biologist at the university', role: '同位语，补充说明 Dr. Chen 的身份' },
-      { text: 'that plastic pollution threatens creatures', role: 'that 引导宾语从句，给出 Dr. Chen 的论点' },
-      { text: 'living in the deepest ocean trenches', role: '现在分词短语作后置定语，修饰 creatures' },
-    ],
-    translation: '陈博士是这所大学的海洋生物学家，他认为塑料污染威胁着生活在最深海沟中的生物。',
-    keyWords: [
-      { word: 'marine', meaning: '海洋的' },
-      { word: 'pollution', meaning: '污染' },
-      { word: 'threaten', meaning: '威胁' },
-    ],
-  },
-  {
-    id: 's5', level: 'CET-6', tag: '非谓语 + 同位语从句',
-    sentence: 'Published in a leading journal, the study challenges the assumption that older adults cannot adapt to new technology.',
-    backbone: { subject: 'the study', verb: 'challenges', object: 'the assumption' },
-    modifiers: [
-      { text: 'Published in a leading journal', role: '过去分词短语作状语， study 是“被发表”的逻辑主语' },
-      { text: 'that older adults cannot adapt to new technology', role: '同位语从句，解释 assumption 的具体内容' },
-    ],
-    translation: '这项发表在一流期刊上的研究挑战了老年人无法适应新技术的假设。',
-    keyWords: [
-      { word: 'leading', meaning: '一流的、领先的' },
-      { word: 'assumption', meaning: '假设' },
-      { word: 'adapt', meaning: '适应' },
-    ],
-  },
-  {
-    id: 's6', level: 'CET-6', tag: '强调句 · It is ... that ...',
-    sentence: 'It is the willingness to revise one’s ideas, rather than talent alone, that enables researchers to make lasting progress.',
-    backbone: { subject: 'the willingness to revise one’s ideas', verb: 'enables', object: 'researchers to make lasting progress' },
-    modifiers: [
-      { text: 'It is', role: '强调句框架开头，与后面的 that 构成 It is ... that ...' },
-      { text: 'rather than talent alone', role: '插入语，表示“而不是仅凭天赋”，排除另一因素' },
-      { text: 'that enables researchers to make lasting progress', role: '强调句的剩余部分， that 之后恢复完整主谓结构' },
-    ],
-    translation: '正是愿意修正自己想法的态度，而不是仅凭天赋，使研究人员能够取得持久进步。',
-    keyWords: [
-      { word: 'willingness', meaning: '意愿、愿意' },
-      { word: 'revise', meaning: '修正、修订' },
-      { word: 'lasting', meaning: '持久的' },
-    ],
-  },
-  {
-    id: 's7', level: '考研', tag: '部分倒装 · only when',
-    sentence: 'Only when students question the evidence behind a claim can they develop independent judgment.',
-    backbone: { subject: 'they', verb: 'can develop', object: 'independent judgment' },
-    modifiers: [
-      { text: 'Only when students question the evidence behind a claim', role: 'Only + 时间状语从句置于句首，主句使用部分倒装 can they develop' },
-      { text: 'behind a claim', role: '介词短语作后置定语，修饰 evidence' },
-    ],
-    translation: '只有当学生质疑一个论断背后的证据时，他们才能形成独立判断。',
-    keyWords: [
-      { word: 'question', meaning: '质疑、怀疑' },
-      { word: 'evidence', meaning: '证据' },
-      { word: 'independent', meaning: '独立的' },
-    ],
-  },
-  {
-    id: 's8', level: '考研', tag: '虚拟语气 · 倒装省略 if',
-    sentence: 'Were the results confirmed by independent studies, the conclusion would be more persuasive than it is today.',
-    backbone: { subject: 'the conclusion', verb: 'would be', object: 'more persuasive' },
-    modifiers: [
-      { text: 'Were the results confirmed by independent studies', role: 'if 从句的虚拟倒装形式，表示与现在事实相反的假设' },
-      { text: 'than it is today', role: '比较状语从句，说明与当前情况作比较' },
-    ],
-    translation: '如果这些结果得到独立研究的证实，该结论会比目前更具说服力。',
-    keyWords: [
-      { word: 'confirm', meaning: '证实、确认' },
-      { word: 'independent', meaning: '独立的' },
-      { word: 'persuasive', meaning: '有说服力的' },
-    ],
-  },
-];
+import * as packDb from '../../src/pack-db.js';
 
-export const LISTENING_PASSAGES = [
-  {
-    id: 'p1', level: 'CET-4', title: '校园学习习惯',
-    sentences: [
-      { text: 'A regular study schedule helps students review lessons before they forget important details.', translation: '规律的学习计划能帮助学生在忘记重要细节之前复习功课。', blanks: ['regular', 'schedule', 'details'] },
-      { text: 'When a difficult topic appears, discussing it with classmates often makes the explanation clearer.', translation: '当出现难题时，与同学讨论往往能让解释更清楚。', blanks: ['difficult', 'discussing', 'clearer'] },
-    ],
-  },
-  {
-    id: 'p2', level: 'CET-4', title: '城市图书馆新服务',
-    sentences: [
-      { text: 'The city library has extended its opening hours so that more residents can use its resources.', translation: '城市图书馆延长了开放时间，让更多居民能够使用其资源。', blanks: ['extended', 'residents', 'resources'] },
-      { text: 'Volunteers also offer digital workshops for older people who want to learn how to borrow e-books.', translation: '志愿者还为想学习如何借阅电子书的老年人提供数字工作坊。', blanks: ['Volunteers', 'digital', 'borrow'] },
-    ],
-  },
-  {
-    id: 'p3', level: 'CET-6', title: '睡眠与记忆巩固',
-    sentences: [
-      { text: 'Researchers suggest that adequate sleep strengthens the neural connections formed during learning.', translation: '研究人员认为，充足的睡眠能加强学习过程中形成的神经连接。', blanks: ['adequate', 'strengthens', 'neural'] },
-      { text: 'Without enough rest, students may retain new information less effectively even after studying for several hours.', translation: '没有足够休息，学生即使学习数小时，也可能无法有效记住新信息。', blanks: ['retain', 'effectively', 'information'] },
-    ],
-  },
-  {
-    id: 'p4', level: 'CET-6', title: '远程办公与团队协作',
-    sentences: [
-      { text: 'Flexible working arrangements can improve productivity, but they require clear communication and mutual trust.', translation: '灵活的工作安排可以提高生产力，但需要清晰的沟通与相互信任。', blanks: ['Flexible', 'productivity', 'mutual'] },
-      { text: 'Managers should evaluate employees by the quality of their contributions rather than by the time spent online.', translation: '管理者应根据员工贡献的质量而非在线时长来评价他们。', blanks: ['evaluate', 'contributions', 'rather'] },
-    ],
-  },
-  {
-    id: 'p5', level: '考研', title: '学术证据的可靠性',
-    sentences: [
-      { text: 'A convincing argument must rely on evidence that is relevant, sufficient, and open to verification.', translation: '一个有说服力的论点必须依据相关、充分且可验证的证据。', blanks: ['convincing', 'sufficient', 'verification'] },
-      { text: 'If a conclusion conflicts with repeated observations, researchers should reconsider their original assumptions.', translation: '如果结论与反复观察相冲突，研究人员应重新审视其最初假设。', blanks: ['conflicts', 'observations', 'assumptions'] },
-    ],
-  },
-  {
-    id: 'p6', level: '考研', title: '技术变革与社会适应',
-    sentences: [
-      { text: 'Technological progress may displace certain jobs while creating new occupations that demand different skills.', translation: '技术进步可能取代某些工作，同时创造需要不同技能的新职业。', blanks: ['displace', 'occupations', 'demand'] },
-      { text: 'Continuous education therefore becomes essential for workers who need to adapt to a rapidly changing labor market.', translation: '因此，对于需要适应快速变化的劳动力市场的劳动者来说，继续教育至关重要。', blanks: ['Continuous', 'essential', 'adapt'] },
-    ],
-  },
-];
+const CORPUS_URL = new URL('assets/deep-corpus.json', import.meta.url).href;
+let corpusPromise = null;
+
+/** 语料资源包按需加载：先查 IndexedDB 离线缓存（vocab:deep-corpus），未命中再 fetch；失败可重试 */
+function loadCorpus() {
+  if (!corpusPromise) {
+    corpusPromise = (async () => {
+      const cached = await packDb.getBlob('vocab:deep-corpus').catch(() => null);
+      const data = cached?.data;
+      if (data && Array.isArray(data.sentences) && Array.isArray(data.passages)) return data;
+      const res = await fetch(CORPUS_URL);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const json = await res.json();
+      if (!Array.isArray(json?.sentences) || !Array.isArray(json?.passages)) throw new Error('语料包格式不正确');
+      return json;
+    })().catch(err => { corpusPromise = null; throw err; });
+  }
+  return corpusPromise;
+}
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -221,6 +73,28 @@ export function mountDeepLearning(rootEl, hooks = {}) {
   let speechToken = 0;
   let lookupUninstall = null;
   let toastTimer = null;
+  let corpus = null;
+  let corpusLoading = true;
+  let corpusError = '';
+
+  function startLoad() {
+    corpusLoading = true;
+    corpusError = '';
+    loadCorpus().then(data => {
+      if (state.destroyed) return;
+      corpus = data;
+      corpusLoading = false;
+      state.sentenceIndex = Math.min(state.sentenceIndex, Math.max(0, data.sentences.length - 1));
+      state.passageIndex = Math.min(state.passageIndex, Math.max(0, data.passages.length - 1));
+      state.lineIndex = 0;
+      render();
+    }).catch(err => {
+      if (state.destroyed) return;
+      corpusLoading = false;
+      corpusError = err.message || '网络不可用';
+      render();
+    });
+  }
 
   function toast(message, kind = 'ok') {
     let node = rootEl.querySelector('.vc-dl-toast');
@@ -253,6 +127,18 @@ export function mountDeepLearning(rootEl, hooks = {}) {
     rootEl.appendChild(modeBar);
     const content = el('div', 'vc-dl-content');
     rootEl.appendChild(content);
+    if (corpusLoading) {
+      content.appendChild(el('div', 'vc-loading', '精听与长难句语料加载中…'));
+      return;
+    }
+    if (corpusError || !corpus) {
+      const box = el('div', 'vc-error');
+      box.appendChild(el('p', null, '语料加载失败：' + (corpusError || '未知错误')));
+      box.appendChild(el('p', 'vc-muted', '可在「题库包」资源包中心下载「精听与长难句语料包」后断网使用，或联网重试。'));
+      box.appendChild(btn('vc-btn small', '重试', startLoad));
+      content.appendChild(box);
+      return;
+    }
     if (state.mode === 'sentence') renderSentenceMode(content);
     else renderListeningMode(content);
   }
@@ -263,12 +149,12 @@ export function mountDeepLearning(rootEl, hooks = {}) {
   }
 
   function currentSentence() {
-    return DEEP_SENTENCES[state.sentenceIndex];
+    return corpus.sentences[state.sentenceIndex];
   }
 
   function renderSentenceMode(content) {
     const item = currentSentence();
-    const picker = select('vc-select wide vc-dl-picker', DEEP_SENTENCES.map((s, i) => ({
+    const picker = select('vc-select wide vc-dl-picker', corpus.sentences.map((s, i) => ({
       value: i, label: `${String(i + 1).padStart(2, '0')} · [${s.level}] ${s.tag}`,
     })), state.sentenceIndex, value => {
       state.sentenceIndex = Number(value);
@@ -281,9 +167,9 @@ export function mountDeepLearning(rootEl, hooks = {}) {
     nav.appendChild(btn('vc-btn small', '← 上一句', () => {
       if (state.sentenceIndex > 0) { state.sentenceIndex -= 1; render(); }
     }));
-    nav.appendChild(el('span', 'vc-dl-count', `第 ${state.sentenceIndex + 1} / ${DEEP_SENTENCES.length} 句`));
+    nav.appendChild(el('span', 'vc-dl-count', `第 ${state.sentenceIndex + 1} / ${corpus.sentences.length} 句`));
     nav.appendChild(btn('vc-btn small', '下一句 →', () => {
-      if (state.sentenceIndex < DEEP_SENTENCES.length - 1) { state.sentenceIndex += 1; render(); }
+      if (state.sentenceIndex < corpus.sentences.length - 1) { state.sentenceIndex += 1; render(); }
     }));
     content.appendChild(nav);
 
@@ -472,7 +358,7 @@ export function mountDeepLearning(rootEl, hooks = {}) {
   }
 
   function currentPassage() {
-    return LISTENING_PASSAGES[state.passageIndex];
+    return corpus.passages[state.passageIndex];
   }
 
   function currentLine() {
@@ -485,7 +371,7 @@ export function mountDeepLearning(rootEl, hooks = {}) {
 
   function renderListeningMode(content) {
     const passage = currentPassage();
-    const picker = select('vc-select wide vc-dl-picker', LISTENING_PASSAGES.map((item, index) => ({
+    const picker = select('vc-select wide vc-dl-picker', corpus.passages.map((item, index) => ({
       value: index, label: `${String(index + 1).padStart(2, '0')} · [${item.level}] ${item.title}`,
     })), state.passageIndex, value => {
       state.passageIndex = Number(value);
@@ -711,6 +597,7 @@ export function mountDeepLearning(rootEl, hooks = {}) {
     toast(`已将 ${count} 个错词加入生词本`);
   }
 
+  startLoad();
   render();
 
   return {

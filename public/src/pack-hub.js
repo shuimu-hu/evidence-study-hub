@@ -4,7 +4,8 @@
 import { byId, el } from './dom.js';
 import * as packDb from './pack-db.js';
 import { fetchJsonSmart, searchKbs } from './kb-query.js';
-import { ensureQuizMounted, getQuizApi } from './views/modules.js';
+import { ensureQuizMounted, getQuizApi, ensureVocabMounted, getVocabApi } from './views/modules.js';
+import { OFFICIAL_BANKS, readHiddenBanks, writeHiddenBanks } from '../modules/quiz/quiz-store.js';
 
 const CET4_INDEX_URL = '/modules/quiz/assets/cet4-archive/index.json';
 const cet4SetUrl = id => '/modules/quiz/assets/cet4-archive/' + encodeURIComponent(id) + '.json';
@@ -14,6 +15,15 @@ const VOCAB_BOOKS = [
   { id: 'kaoyan', name: '考研英语词书', count: 5047, sizeBytes: 1481706 },
 ];
 const vocabUrl = id => '/modules/vocab/assets/' + id + '.json';
+const VOCAB_EXTRA_PACKS = [
+  { id: 'cet4-essays', name: '四级真题作文库（76 篇）', count: 76, sizeBytes: 115264, desc: '76 篇历届四级真题作文 + 高分范文' },
+  { id: 'deep-corpus', name: '精听与长难句语料包', count: 14, sizeBytes: 10126, desc: '8 句长难句精读 + 6 篇精听短文' },
+];
+const officialMeta = b => ({
+  id: 'quiz-' + b.id, kind: 'quiz', sourceUrl: '/modules/quiz/assets/' + b.file,
+  name: b.name, desc: b.desc, count: b.count, sizeBytes: b.sizeBytes,
+  cachedAt: null, offline: false, itemKeys: [], layout: b.layout,
+});
 
 const fmtBytes = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : (n || 0) + ' B';
 const hostOf = url => { try { return new URL(url).hostname; } catch { return ''; } };
@@ -145,6 +155,17 @@ export function initPackHub(hub) {
     renderActive();
   }
 
+  /** 书架可见性：仅写几十字节偏好；刷题模块已挂载时即时同步，未挂载时下次进入自动读取 */
+  function toggleBankVisible(bankId, visible) {
+    const hidden = new Set(readHiddenBanks(localStorage));
+    if (visible) hidden.delete(bankId); else hidden.add(bankId);
+    writeHiddenBanks([...hidden], localStorage);
+    getQuizApi()?.store?.syncHiddenBanks?.();
+    const name = OFFICIAL_BANKS.find(b => b.id === bankId)?.name || bankId;
+    S.note = visible ? `已在书架显示「${name}」。` : `已隐藏「${name}」，随时可勾选恢复。`;
+    renderActive();
+  }
+
   /* ---------------- Tab 1 · 题库与词库包 ---------------- */
 
   function archiveYears() {
@@ -219,6 +240,35 @@ export function initPackHub(hub) {
     panel.append(statsRow);
     if (S.note) panel.append(el('p', S.note, 'ph-note'));
 
+    // ---- 官方核心学科题库（6 套 · 按需懒加载 + 书架可见性） ----
+    const hidden = new Set(readHiddenBanks(localStorage));
+    const officialCard = el('section', undefined, 'ph-card');
+    const officialHead = el('div', undefined, 'ph-card-head');
+    officialHead.append(el('strong', '官方核心学科题库'), badge(`${OFFICIAL_BANKS.length} 套 · 按需懒加载`, 'muted'));
+    officialCard.append(officialHead);
+    officialCard.append(el('p', '刷题页默认只在线加载当前刷的那一套，其余切换时才按需拉取；勾选「显示在书架」只看自己要学的科目，下载离线后断网秒开。', 'ph-desc'));
+    for (const b of OFFICIAL_BANKS) {
+      const meta = packById('quiz-' + b.id) || officialMeta(b);
+      const row = el('div', undefined, 'ph-year');
+      const info = el('div', undefined, 'ph-year-info');
+      info.append(el('strong', b.name), num(`${b.count} 题 · ${fmtBytes(b.sizeBytes)}`));
+      row.append(info);
+      const showWrap = el('label', '显示在书架', 'ph-show');
+      const show = el('input');
+      show.type = 'checkbox';
+      show.checked = !hidden.has(b.id);
+      show.setAttribute('aria-label', '显示在书架：' + b.name);
+      show.addEventListener('change', () => toggleBankVisible(b.id, show.checked));
+      showWrap.prepend(show);
+      row.append(showWrap);
+      row.append(packActionButtons(meta, {
+        onDownload: () => void runDownload(meta.id, [meta], [{ key: 'quiz:' + b.id, url: meta.sourceUrl, packId: meta.id }]),
+        onRelease: () => releasePack(meta),
+      }));
+      officialCard.append(row);
+    }
+    panel.append(officialCard);
+
     // ---- 内置 · 四级历年真题库 ----
     const archCard = el('section', undefined, 'ph-card');
     const archHead = el('div', undefined, 'ph-card-head');
@@ -255,7 +305,7 @@ export function initPackHub(hub) {
     // ---- 内置 · 词书包 ----
     const vocabCard = el('section', undefined, 'ph-card');
     vocabCard.append(el('div', undefined, 'ph-card-head'), el('p', '词卡模块默认在线按需加载整本词书；下载离线后断网可背词、划词查词。', 'ph-desc'));
-    vocabCard.firstChild.append(el('strong', '英语词书包（四六级 + 考研）'));
+    vocabCard.firstChild.append(el('strong', '英语词书与作文/语料包'));
     for (const book of VOCAB_BOOKS) {
       const id = 'vocab-' + book.id;
       const meta = packById(id) || {
@@ -272,6 +322,38 @@ export function initPackHub(hub) {
       }));
       vocabCard.append(row);
     }
+    for (const p of VOCAB_EXTRA_PACKS) {
+      const id = 'vocab-' + p.id;
+      const meta = packById(id) || {
+        id, kind: 'vocab', sourceUrl: vocabUrl(p.id), name: p.name,
+        desc: p.desc, count: p.count, sizeBytes: p.sizeBytes, cachedAt: null, offline: false, itemKeys: [],
+      };
+      const row = el('div', undefined, 'ph-year');
+      const info = el('div', undefined, 'ph-year-info');
+      info.append(el('strong', p.name), num(`${p.count} 篇/句 · ${fmtBytes(p.sizeBytes)}`));
+      row.append(info);
+      row.append(packActionButtons(meta, {
+        onDownload: () => void runDownload(id, [meta], [{ key: 'vocab:' + p.id, url: vocabUrl(p.id), packId: id }]),
+        onRelease: () => releasePack(meta),
+      }));
+      vocabCard.append(row);
+    }
+    const remoteVocab = S.packs.filter(p => p.remote && p.kind === 'vocab');
+    for (const meta of remoteVocab) {
+      const row = el('div', undefined, 'ph-year');
+      const info = el('div', undefined, 'ph-year-info');
+      info.append(el('strong', meta.name), num(`${meta.count || '?'} 词${meta.sizeBytes ? ' · ' + fmtBytes(meta.sizeBytes) : ''} · ${hostOf(meta.sourceUrl)}`));
+      row.append(info);
+      row.append(packActionButtons(meta, {
+        onDownload: () => void runDownload(meta.id, [meta], [{ key: 'vocab:' + meta.id, url: meta.sourceUrl, packId: meta.id }]),
+        onRelease: () => releasePack(meta),
+        extra: [
+          btn('在线背词', 'primary', () => void openRemoteVocab(meta), '按需加载进词书下拉，不写 localStorage'),
+          btn('✕', 'ph-ghost', () => void removeRemotePack(meta), '移除该远端词书包（含离线副本）'),
+        ],
+      }));
+      vocabCard.append(row);
+    }
     panel.append(vocabCard);
 
     // ---- 自有服务器 · 远端题库包 ----
@@ -280,7 +362,7 @@ export function initPackHub(hub) {
     const remoteHead = el('div', undefined, 'ph-card-head');
     remoteHead.append(el('strong', '自有服务器题库包'), badge(remotePacks.length ? `${remotePacks.length} 个` : '未接入', remotePacks.length ? 'ok' : 'muted'));
     remoteCard.append(remoteHead);
-    remoteCard.append(el('p', '接入你自有服务器的 packs-manifest.json（可用 scripts/build-packs.mjs 生成、scripts/pack-server.mjs 部署）。在线开刷 0 下载；也可整包离线。', 'ph-desc'));
+    remoteCard.append(el('p', '接入你自有服务器的 packs-manifest.json（可用 scripts/build-packs.mjs 生成、scripts/pack-server.mjs 部署），自动识别 quiz / vocab / kb 三类资源包。在线开刷 0 下载；也可整包离线。', 'ph-desc'));
     for (const meta of remotePacks) {
       const row = el('div', undefined, 'ph-year');
       const info = el('div', undefined, 'ph-year-info');
@@ -342,10 +424,26 @@ export function initPackHub(hub) {
   }
 
   async function removeRemotePack(meta) {
-    if (!confirm(`移除远端题库包「${meta.name}」？其离线副本与做题记录之外的缓存将一并删除。`)) return;
+    if (!confirm(`移除远端资源包「${meta.name}」？其离线副本将一并删除（做题 / 背词记录不受影响）。`)) return;
     await packDb.deletePackBlobs(meta.id);
     await refreshData();
     renderActive();
+  }
+
+  async function openRemoteVocab(meta) {
+    S.note = `正在加载词书「${meta.name}」…`;
+    renderActive();
+    try {
+      ensureVocabMounted();
+      const api = getVocabApi();
+      if (!api?.setBook) throw new Error('词卡模块尚未就绪');
+      await api.setBook(meta.id);
+      hub.showView('vocab');
+      hub.closeModals();
+    } catch (err) {
+      S.note = `「${meta.name}」加载失败：${err.message}`;
+      renderActive();
+    }
   }
 
   async function connectSource(url) {
@@ -359,7 +457,7 @@ export function initPackHub(hub) {
       const list = Array.isArray(json?.packs) ? json.packs : [];
       if (json?.app !== 'esh-packs' || !list.length) throw new Error('不是有效的 packs-manifest.json（缺少 app / packs 字段）');
       const base = new URL(url, location.href);
-      let quizN = 0, kbN = 0;
+      let quizN = 0, kbN = 0, vocabN = 0;
       for (const p of list) {
         if (!p || !p.id || !p.file) continue;
         const fileUrl = new URL('packs/' + encodeURIComponent(String(p.file)), base).href;
@@ -375,6 +473,18 @@ export function initPackHub(hub) {
             itemKeys: prev?.offline ? prev.itemKeys : ['quiz:' + id],
           });
           quizN++;
+        } else if (p.kind === 'vocab') {
+          const id = `ext:${base.hostname}:${p.id}`;
+          const prev = packById(id);
+          await packDb.savePackMeta({
+            id, kind: 'vocab', remote: true, sourceUrl: fileUrl,
+            name: String(p.name || p.id), desc: String(p.desc || '远端词书包'),
+            count: Number(p.count) || 0, sizeBytes: prev?.offline ? prev.sizeBytes : (Number(p.sizeBytes) || 0),
+            remoteSize: Number(p.sizeBytes) || 0,
+            cachedAt: prev?.offline ? prev.cachedAt : null, offline: !!prev?.offline,
+            itemKeys: prev?.offline ? prev.itemKeys : ['vocab:' + id],
+          });
+          vocabN++;
         } else if (p.kind === 'kb') {
           const id = `kb:${base.hostname}:${p.id}`;
           const prev = S.kbs.find(k => k.id === id);
@@ -390,7 +500,8 @@ export function initPackHub(hub) {
           kbN++;
         }
       }
-      S.note = `✓ 已接入 ${base.hostname}：题库包 ${quizN} 个、知识库 ${kbN} 个（知识库见「知识库」标签页）。`;
+      S.note = `✓ 已接入 ${base.hostname}：题库包 ${quizN} 个、词书包 ${vocabN} 个、知识库 ${kbN} 个（知识库见「知识库」标签页）。`;
+      if (vocabN) getVocabApi()?.refreshBooks?.();
     } catch (err) {
       S.note = '接入失败：' + err.message;
     } finally {

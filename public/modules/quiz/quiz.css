@@ -126,6 +126,11 @@ textarea.qz-input { resize: vertical; line-height: 1.65; }
 
 /* ---------- 题库页签（全部可见，精炼单行优先） ---------- */
 .qz-banks { display: flex; gap: 6px; margin: 8px 0 8px; flex-wrap: wrap; }
+.qz-banks-empty {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 10px 14px; border: 1px dashed var(--qz-border-soft); border-radius: 12px;
+  background: var(--qz-surface-2); color: var(--qz-muted); font-size: 12.5px;
+}
 .qz-bank-tab {
   flex: 0 1 auto; display: inline-flex; align-items: center; gap: 6px;
   padding: 5px 11px; border-radius: 999px; cursor: pointer;

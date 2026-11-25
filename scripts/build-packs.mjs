@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // build-packs.mjs — 自有服务器资源包构建器（零 npm 依赖，Node ≥ 22）
-// 用法：node scripts/build-packs.mjs --quiz ./my-quizzes --kb ./my-kb --out ./dist-packs
+// 用法：node scripts/build-packs.mjs --quiz ./my-quizzes --vocab ./my-vocab --kb ./my-kb --out ./dist-packs
 // 产出：packs-manifest.json（轻量目录）+ packs/<id>.json（独立包）+ search-index.json（BM25 倒排索引）
+// 支持三类资源包：quiz（题库）/ vocab（词书）/ kb（知识库）。
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -11,11 +12,12 @@ function argOf(name, fallback) {
 }
 
 const quizDir = argOf('quiz', '');
+const vocabDir = argOf('vocab', '');
 const kbDir = argOf('kb', '');
 const outDir = path.resolve(argOf('out', './dist-packs'));
 
-if (!quizDir && !kbDir) {
-  process.stderr.write('用法：node scripts/build-packs.mjs --quiz <题库目录> --kb <知识库目录> --out <输出目录>\n');
+if (!quizDir && !vocabDir && !kbDir) {
+  process.stderr.write('用法：node scripts/build-packs.mjs --quiz <题库目录> --vocab <词书目录> --kb <知识库目录> --out <输出目录>\n');
   process.exit(1);
 }
 
@@ -67,6 +69,20 @@ for (const file of await listFiles(quizDir, ['.json'])) {
   const dest = path.join(outDir, 'packs', id + '.json');
   await fs.writeFile(dest, JSON.stringify(raw));
   packs.push({ id, kind: 'quiz', name, file: id + '.json', count: questions.length, sizeBytes: (await fs.stat(dest)).size, desc: `${questions.length} 题` });
+}
+
+for (const file of await listFiles(vocabDir, ['.json'])) {
+  const raw = JSON.parse(await fs.readFile(path.resolve(vocabDir, file), 'utf8'));
+  const words = Array.isArray(raw) ? raw : raw?.words || raw?.entries || raw?.data;
+  if (!Array.isArray(words) || !words.length || !words.some(w => w && typeof w.word === 'string' && w.word.trim())) {
+    process.stderr.write(`[build-packs] 跳过 ${file}：不是词条数组或 {words:[{word,...}]}。\n`);
+    continue;
+  }
+  const id = slug(file);
+  const name = String((!Array.isArray(raw) && (raw.name || raw.title)) || file.replace(/\.json$/i, ''));
+  const dest = path.join(outDir, 'packs', 'vocab-' + id + '.json');
+  await fs.writeFile(dest, JSON.stringify(raw));
+  packs.push({ id, kind: 'vocab', name, file: 'vocab-' + id + '.json', count: words.length, sizeBytes: (await fs.stat(dest)).size, desc: `${words.length} 词` });
 }
 
 for (const file of await listFiles(kbDir, ['.md', '.txt'])) {

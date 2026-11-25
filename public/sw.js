@@ -1,6 +1,7 @@
-// 循证学习工作台 Service Worker：仅缓存同源静态资源与离线题库/词库/KaTeX。
+// 循证学习工作台 Service Worker：仅预缓存轻量应用代码壳（HTML / CSS / JS / 图标 / KaTeX）。
+// 题库 / 词书 / 作文 / 语料等内容 JSON 一律不进预缓存，全走按需 fetch + 可选 IndexedDB 离线。
 // /api/*（含 SSE）与非 GET 请求一律直接交给网络，绝不拦截缓存。
-const VERSION = 'ui-polish-v3';
+const VERSION = 'packs-decoupled-v1';
 const SHELL_CACHE = 'esh-shell-' + VERSION;
 const RUNTIME_CACHE = 'esh-runtime-' + VERSION;
 
@@ -54,12 +55,6 @@ const SHELL_ASSETS = [
   '/modules/quiz/scratchpad.js',
   '/modules/quiz/quiz.css',
   '/modules/quiz/scratchpad.css',
-  '/modules/quiz/assets/questions.json',
-  '/modules/quiz/assets/kaoyan-math1.json',
-  '/modules/quiz/assets/kaoyan-math2.json',
-  '/modules/quiz/assets/kaoyan-english.json',
-  '/modules/quiz/assets/cet-english.json',
-  '/modules/quiz/assets/research-methods.json',
   '/modules/tutor/concept-canvas.js',
   '/modules/tutor/tutor-demos.js',
   '/modules/tutor/tutor-store.js',
@@ -70,9 +65,6 @@ const SHELL_ASSETS = [
   '/modules/vocab/vocab-view.js',
   '/modules/vocab/word-lookup.js',
   '/modules/vocab/vocab.css',
-  '/modules/vocab/assets/cet4.json',
-  '/modules/vocab/assets/cet6.json',
-  '/modules/vocab/assets/kaoyan.json',
 ];
 
 self.addEventListener('install', (event) => {

@@ -239,20 +239,18 @@ body.light .tutor-root {
 .tutor-root .tutor-action-btn:hover { border-color: var(--border); background: var(--surface2); color: var(--accent); }
 
 /* Capsules */
-.tutor-root .tutor-capsules { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 16px 0; }
+.tutor-root .tutor-capsules { display: flex; gap: 8px; flex-wrap: wrap; padding: 0; margin-bottom: 12px; }
 .tutor-root .tutor-capsule {
-  padding: 6px 14px; border-radius: 20px; cursor: pointer; font-size: 0.78rem;
+  padding: 7px 14px; border-radius: 10px; cursor: pointer; font-size: 0.8rem; line-height: 1.45;
   border: 1px solid var(--border); background: var(--surface2); color: var(--text);
-  transition: all 0.15s;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
 }
-.tutor-root .tutor-capsule:hover { border-color: var(--accent); }
-.tutor-root .tutor-capsule.wrong { border-style: dashed; }
-.tutor-root .tutor-capsule.correct { border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.tutor-root .tutor-capsule:hover { border-color: var(--brand-line); background: var(--hover); transform: translateY(-1px); }
 
 /* Input area */
-.tutor-root .tutor-input-area { padding: 10px 16px 14px; background: var(--surface); border-top: 1px solid var(--border); }
-.tutor-root .tutor-input-row { display: flex; gap: 8px; }
-.tutor-root .tutor-chat-input { flex: 1; }
+.tutor-root .tutor-input-area { padding: 14px 18px 16px; background: var(--surface); border-top: 1px solid var(--border); }
+.tutor-root .tutor-input-row { display: flex; gap: 10px; align-items: center; }
+.tutor-root .tutor-chat-input { flex: 1; min-height: 40px; padding: 8px 12px; }
 
 /* Welcome（Claude Artifacts × NotebookLM Studio 启动台） */
 .tutor-root .tutor-welcome {

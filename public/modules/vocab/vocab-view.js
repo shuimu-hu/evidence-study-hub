@@ -6,6 +6,7 @@
  */
 
 import * as store from './vocab-store.js';
+import * as packDb from '../../src/pack-db.js';
 import { installWordLookup } from './word-lookup.js';
 import { mountDeepLearning } from './deep-learning.js';
 
@@ -426,7 +427,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
     refreshDashboard();
   });
 
-  function rebuildBookOptions() {
+  async function rebuildBookOptions() {
     const cur = view.bookId;
     bookSelect.textContent = '';
     const opts = [
@@ -437,6 +438,10 @@ export function mountVocabModule(rootEl, hooks = {}) {
     ];
     for (const name of store.listCustomBooks()) {
       opts.push([`custom:${name}`, `自定义 · ${name} (${store.getState().customBooks[name].length} 词)`]);
+    }
+    const remote = await store.listRemoteBooks().catch(() => []);
+    for (const p of remote) {
+      opts.push([p.id, `远端 · ${p.name}${p.count ? ` (${p.count} 词)` : ''}`]);
     }
     for (const [val, label] of opts) {
       const o = el('option', null, label);
@@ -520,7 +525,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
     view.spell = null;
     view.page = 0;
     view.unitIndex = store.getUi().unitByBook[view.bookId] || 0;
-    rebuildBookOptions();
+    await rebuildBookOptions();
     refreshDashboard();
     renderMode();
   }
@@ -1134,8 +1139,14 @@ export function mountVocabModule(rootEl, hooks = {}) {
   function ensureArchiveEssays() {
     if (essaysLoadStarted) return;
     essaysLoadStarted = true;
-    fetch(new URL('assets/cet4-essays.json', import.meta.url).href)
-      .then((res) => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+    (async () => {
+      // 先查资源包中心 IndexedDB 离线副本（vocab:cet4-essays），未命中再按需 fetch
+      const cached = await packDb.getBlob('vocab:cet4-essays').catch(() => null);
+      if (Array.isArray(cached?.data)) return cached.data;
+      const res = await fetch(new URL('assets/cet4-essays.json', import.meta.url).href);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    })()
       .then((list) => {
         if (view.destroyed || !Array.isArray(list)) return;
         archiveEssays = list
@@ -1607,13 +1618,12 @@ export function mountVocabModule(rootEl, hooks = {}) {
 
   /* ---------------- 初始化 ---------------- */
 
-  rebuildBookOptions();
+  void rebuildBookOptions();
   rebuildEssayFilterBar();
   rebuildEssayOptions();
   renderWritingTab();
   switchTab('cards');
   reloadBook();
-  store.ensureLexicon().catch(() => {});
 
   const credits = el('div', 'vc-credits');
   credits.textContent = '词库数据：KyleBing/english-vocabulary (BSD-3-Clause) · 写作评分提示词设计参考：CET6-Full-Process-Learning (MIT) · 详见 assets/THIRD_PARTY_LICENSES.md';
@@ -1633,6 +1643,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
       rootEl.classList.remove('vocab-root');
     },
     switchTab,
+    refreshBooks() { return rebuildBookOptions(); },
     async setBook(id) {
       view.bookId = id;
       rebuildBookOptions();
