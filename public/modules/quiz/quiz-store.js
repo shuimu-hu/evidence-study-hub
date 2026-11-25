@@ -205,6 +205,7 @@ export function parseTextBank(text) {
 export function createQuizStore(opts = {}) {
   const assetsBase = opts.assetsBase || new URL('assets/', import.meta.url).href;
   const storage = opts.storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+  const readCachedJson = typeof opts.readCachedJson === 'function' ? opts.readCachedJson : null;
   const listeners = new Set();
 
   const state = {
@@ -311,13 +312,17 @@ export function createQuizStore(opts = {}) {
     return api;
   }
 
-  /** 懒加载单套历届真题（约 40–130KB），成功后注册为内置题库；重复调用直接命中内存 */
+  /** 懒加载单套历届真题（约 40–130KB）：优先命中 IndexedDB 离线缓存（0 网络请求），未命中再 fetch；重复调用直接命中内存 */
   async function loadArchiveSet(id) {
     const loaded = banks.find(b => b.id === id);
     if (loaded) return loaded;
     const meta = archiveIndex.find(e => e.id === id);
     if (!meta) throw new Error('未知考期：' + id);
-    const raw = await fetchJson(assetsBase + 'cet4-archive/' + encodeURIComponent(id) + '.json');
+    let raw = null;
+    if (readCachedJson) {
+      try { raw = await readCachedJson('quiz:' + id); } catch { /* 缓存不可用时走网络 */ }
+    }
+    if (!raw) raw = await fetchJson(assetsBase + 'cet4-archive/' + encodeURIComponent(id) + '.json');
     const norm = normalizeBank(raw, id, meta.source);
     const bank = {
       id, name: norm.name,
@@ -325,6 +330,22 @@ export function createQuizStore(opts = {}) {
       builtin: true, archive: true, questions: norm.questions
     };
     banks.push(bank);
+    return bank;
+  }
+
+  /** 资源包中心 → 当前会话挂载远端题库（在线 / 离线均可）；绝不写入 localStorage，防止撑爆 5MB 配额 */
+  function loadExternalPack(meta, rawJson) {
+    const id = String(meta?.id || 'ext-' + Date.now().toString(36));
+    const existing = banks.find(b => b.id === id);
+    if (existing) return existing;
+    const norm = normalizeBank(rawJson, id, String(meta?.name || '远端题库包'));
+    const bank = {
+      id, name: norm.name,
+      desc: `${norm.questions.length} 题 · ${meta?.desc || '远端资源包'} · 会话挂载不占本地存储`,
+      builtin: false, external: true, questions: norm.questions
+    };
+    banks.push(bank);
+    emit('banks');
     return bank;
   }
 
@@ -642,7 +663,7 @@ export function createQuizStore(opts = {}) {
     },
     toggleFavorite, stats, importBank, deleteBank, exportData, importData, savePrefs, selectQuestions,
     get archiveIndex() { return archiveIndex.slice(); },
-    loadArchiveSet,
+    loadArchiveSet, loadExternalPack,
     getExam: () => state.exam, startExam, patchExam, examAnswer, examToggleFlag, submitExam, clearExam, importExamMistakes,
     normalizeBank, parseTextBank
   };

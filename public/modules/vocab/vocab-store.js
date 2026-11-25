@@ -3,6 +3,8 @@
  * 词库数据来源: KyleBing/english-vocabulary (BSD-3-Clause)，见 assets/THIRD_PARTY_LICENSES.md
  */
 
+import * as packDb from '../../src/pack-db.js';
+
 const LS_KEY = 'vocabModule.v1';
 const DAY_MS = 86400000;
 
@@ -115,11 +117,14 @@ export async function loadBook(id) {
   const file = { cet4: 'cet4.json', cet6: 'cet6.json', kaoyan: 'kaoyan.json' }[id] || null;
   if (!file) throw new Error(`未知词书: ${id}`);
   const base = new URL('./assets/', import.meta.url);
-  const promise = fetch(new URL(file, base))
-    .then((res) => {
-      if (!res.ok) throw new Error(`词库加载失败 HTTP ${res.status}`);
-      return res.json();
-    })
+  const promise = (async () => {
+    // 优先命中资源包中心的 IndexedDB 离线副本（0 网络请求，断网可用）
+    const cached = await packDb.getBlob('vocab:' + id);
+    if (Array.isArray(cached?.data)) return cached.data;
+    const res = await fetch(new URL(file, base));
+    if (!res.ok) throw new Error(`词库加载失败 HTTP ${res.status}`);
+    return res.json();
+  })()
     .then((arr) => {
       const entries = arr.map(normalizeEntry).filter(Boolean);
       bookCache.set(id, entries);

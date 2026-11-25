@@ -18,6 +18,7 @@
     "test:paper": "node tests/e2e/paper-audit.mjs",
     "test:schedule": "node tests/e2e/schedule-and-verify.mjs",
     "test:cet4": "node tests/e2e/cet4-archive.mjs",
+    "test:packs": "node tests/e2e/pack-hub.mjs",
     "test:whiteboard": "node tests/e2e/seewo-whiteboard.mjs",
     "test:home": "node tests/e2e/home-and-mobile.mjs"
   },

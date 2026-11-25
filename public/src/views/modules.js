@@ -1,6 +1,8 @@
 // 新模块胶水层：辅助学习 / 循证刷题 / 英语词卡的懒挂载、跨模块联动与统一复习卡弹窗
 import { byId, el } from '../dom.js';
 import * as store from '../store.js';
+import * as packDb from '../pack-db.js';
+import { searchKbs } from '../kb-query.js';
 import { mountTutorModule } from '../../modules/tutor/tutor-view.js';
 import { mountVocabModule } from '../../modules/vocab/vocab-view.js';
 import { installWordLookup } from '../../modules/vocab/word-lookup.js';
@@ -16,10 +18,20 @@ let quizMountPromise = null;
 // 默认走推理核查槽位；识图（草稿批改）与快速（翻译精评）由调用方显式传 task
 const getLlmConfig = (task) => store.analyzeLlmConfig(task || 'reasoning') || null;
 
-// ---- 联动①：跨模块唤起辅助学习 ----
-export function askTutor(payload) {
+// ---- 联动①：跨模块唤起辅助学习（启用知识库时附带 Top-2 按需召回片段作参考） ----
+export async function askTutor(payload) {
   hubRef.showView('learn');
-  tutorHandle?.openWithContext(payload);
+  let material = payload.material || '';
+  try {
+    const query = String(payload.question || payload.topic || '').slice(0, 200);
+    const search = searchKbs(query, { topK: 2 });
+    const timeout = new Promise(resolve => setTimeout(() => resolve({ hits: [] }), 2500));
+    const { hits } = await Promise.race([search, timeout]);
+    if (hits.length) {
+      material += '\n\n【知识库参考（按需召回）】\n' + hits.map(h => `（${h.kbName}${h.loc ? ' · ' + h.loc : ''}）${h.text}`).join('\n\n');
+    }
+  } catch { /* 知识库不可用时不阻断辅导 */ }
+  tutorHandle?.openWithContext({ ...payload, material });
 }
 
 function quizAskTutor(p) {
@@ -116,6 +128,8 @@ function ensurePractice() {
       const { mountQuizModule } = await import('../../modules/quiz/quiz-view.js');
       quizApi = await mountQuizModule(slot, {
         assetsBase: '/modules/quiz/assets/',
+        readCachedJson: async (key) => (await packDb.getBlob(key))?.data ?? null,
+        onOpenPackHub: () => hubRef.openPackHub?.('quiz'),
         get courses() { return store.getCourses(); },
         getLlmConfig,
         onSaveReviewCard(card) {

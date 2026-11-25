@@ -4,6 +4,7 @@ import { getJson, postJson } from '../api.js';
 import * as store from '../store.js';
 import { openReviewCardsDialog, askTutor } from './modules.js';
 import { diffClaimRewrite, computeAuditHealth, extractPaperReferences } from './paper-audit.js';
+import { bm25Scores, searchKbs } from '../kb-query.js';
 
 const labels = {
   supported: '有证据支持',
@@ -23,41 +24,7 @@ export function openMaterial(id) {
   if (incomingMaterial) incomingMaterial(id);
 }
 
-// ---- 轻量 BM25 相关度打分（纯前端本地计算） ----
-function tokenize(text) {
-  const tokens = (String(text).toLowerCase().match(/[a-z0-9]+/g) || []);
-  const cjkRuns = String(text).match(/[一-鿿]+/g) || [];
-  for (const run of cjkRuns) {
-    if (run.length === 1) tokens.push(run);
-    for (let i = 0; i < run.length - 1; i++) tokens.push(run.slice(i, i + 2));
-  }
-  return tokens;
-}
-function bm25Scores(claim, paragraphs) {
-  const query = [...new Set(tokenize(claim))];
-  const docs = paragraphs.map(p => tokenize(p.text));
-  const N = docs.length;
-  const avgdl = docs.reduce((s, d) => s + d.length, 0) / (N || 1);
-  const df = new Map();
-  for (const doc of docs) {
-    for (const t of new Set(doc)) df.set(t, (df.get(t) || 0) + 1);
-  }
-  const k1 = 1.5, b = 0.75;
-  return paragraphs.map((p, i) => {
-    const doc = docs[i];
-    const tf = new Map();
-    for (const t of doc) tf.set(t, (tf.get(t) || 0) + 1);
-    let score = 0;
-    for (const t of query) {
-      const f = tf.get(t) || 0;
-      if (!f) continue;
-      const n = df.get(t) || 0;
-      const idf = Math.log(1 + (N - n + 0.5) / (n + 0.5));
-      score += idf * (f * (k1 + 1)) / (f + k1 * (1 - b + b * doc.length / (avgdl || 1)));
-    }
-    return { id: p.id, score };
-  });
-}
+// ---- 轻量 BM25 相关度打分：已抽取至 ../kb-query.js 全站共享（智能召回 + 知识库召回共用） ----
 
 export function initVerify(hub) {
   const live = {
@@ -2050,6 +2017,54 @@ export function initVerify(hub) {
     const list = byId('mat-lib-list');
     list.hidden = !list.hidden;
     byId('mat-lib-toggle').setAttribute('aria-expanded', String(!list.hidden));
+  };
+
+  // ---- 知识库召回：向已启用在线 / 离线知识库按需请求 Top-6 片段，追加左栏并自动勾选 ----
+  let kbRecallBusy = false;
+  byId('kb-recall').onclick = async () => {
+    if (kbRecallBusy || pending || pdfLoad) return;
+    const claim = live.claim.trim();
+    const statusEl = byId('recall-status');
+    if (!claim) { statusEl.textContent = '请先在右侧填入待核查汇报句，再按句召回知识库相关段落。'; return; }
+    kbRecallBusy = true;
+    const kbBtn = byId('kb-recall');
+    kbBtn.disabled = true;
+    statusEl.textContent = '正在向已启用知识库按需召回 Top-6 相关段落…';
+    try {
+      const { hits, kbCount, errors } = await searchKbs(claim, { topK: 6 });
+      if (!kbCount) {
+        statusEl.textContent = '还没有已启用的知识库：点顶栏「资源与知识库」接入服务器源或导入私有笔记。';
+        return;
+      }
+      let added = 0;
+      for (const hit of hits) {
+        const id = `kb-${hit.kbId}-${hit.id}`;
+        if (live.paragraphs.some(p => p.id === id)) continue;
+        live.paragraphs.push({
+          id,
+          label: `知识库 · ${hit.kbName}${hit.loc ? ' · ' + hit.loc : ''}`,
+          text: hit.text,
+        });
+        live.selected.add(id);
+        added++;
+      }
+      live.recall = {
+        scores: {}, topIds: [],
+        message: added
+          ? `已从知识库按需召回并勾选 ${added} 段（仅拉回 Top-${hits.length} 片段，未下载整库）。${errors.length ? '部分来源不可用：' + errors[0] : ''}`
+          : (errors[0] || '知识库中没有与汇报句相关的段落。'),
+      };
+      expandLeft();
+      render();
+      if (added) {
+        byId(`source-kb-${hits[0].kbId}-${hits[0].id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    } catch (err) {
+      statusEl.textContent = '知识库召回失败：' + (err.message || '请稍后重试');
+    } finally {
+      kbRecallBusy = false;
+      kbBtn.disabled = false;
+    }
   };
   byId('paste-toggle').onclick = () => {
     const box = byId('paste-box');

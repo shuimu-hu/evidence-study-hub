@@ -88,6 +88,7 @@ export function initCommandPalette(hub) {
     actions.push(
       { kind: '操作', title: '切换深浅色主题', sub: '深色 / 浅色一键切换', run: () => byId('themeBtn').click() },
       { kind: '操作', title: '打开全局备份与模型设置', sub: '导出 / 导入学习档案 · 模型配置', run: () => hub.openLlmModal() },
+      { kind: '操作', title: '打开资源包与知识库中心', sub: '题库 / 词库离线包 · 知识库按需召回 · 私有导入', run: () => hub.openPackHub?.() },
       { kind: '操作', title: '进入复习中心 · 今日翻卡', sub: 'SM-2 到期卡片集中复习', run: () => hub.openReviewCenter('today') },
     );
     const actionHits = q ? actions.filter(a => match(lower, a.title, a.sub)) : actions;

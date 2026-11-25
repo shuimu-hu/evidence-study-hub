@@ -8,6 +8,7 @@ import { initHome, rememberView } from './views/home.js';
 import { initModules, openReviewCardsDialog, reloadAfterRestore } from './views/modules.js';
 import { initReview } from './views/review.js';
 import { initCommandPalette } from './command-palette.js';
+import { initPackHub } from './pack-hub.js';
 import { initCourseSpace } from './views/course-space.js';
 import { initFocusTimer } from './focus-timer.js';
 import { initWebdav } from './webdav.js';
@@ -80,7 +81,7 @@ export function closeSidebarOnMobile() {
 }
 
 // ---- 弹窗通用 ----
-const overlays = ['courseOverlay', 'settingsOverlay', 'llmOverlay', 'ttImportOverlay', 'pwaOverlay'].map(byId);
+const overlays = ['courseOverlay', 'settingsOverlay', 'llmOverlay', 'ttImportOverlay', 'pwaOverlay', 'packHubOverlay'].map(byId);
 export function closeModals() {
   overlays.forEach(o => o.classList.remove('open'));
   byId('modelPop').hidden = true;
@@ -313,6 +314,9 @@ initFocusTimer(hub);
 hub.openReviewCenter = (tab, cardId, courseId) => { showView('review'); views.review.focus(tab, cardId, courseId); };
 hub.openSearchChat = (id) => views.search.openChat(id);
 hub.prefillSearchQuestion = (q) => { showView('search'); views.search.prefillQuestion(q); };
+const packHub = initPackHub(hub);
+hub.openPackHub = (tab) => packHub.open(tab);
+byId('packsBtn').addEventListener('click', () => packHub.open());
 initCommandPalette(hub);
 initTutorial(hub);
 byId('cardsBtn').addEventListener('click', () => openReviewCardsDialog());

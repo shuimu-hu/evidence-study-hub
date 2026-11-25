@@ -107,7 +107,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   rootEl.textContent = '';
   rootEl.append(h('div', { class: 'qz-loading' }, h('span', { class: 'qz-spin' }), '题库加载中…'));
 
-  const store = createQuizStore({ assetsBase });
+  const store = createQuizStore({ assetsBase, readCachedJson: hooks.readCachedJson });
   try {
     await Promise.all([store.init(), ensureKatex(assetsBase)]);
   } catch (err) {
@@ -151,6 +151,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   /* ---------- 骨架 ---------- */
   const btnAi = h('button', { class: 'qz-btn qz-hide-exam', title: '从粘贴的讲义 / 复习卡生成练习题（需模型配置）', onclick: openGenerateModal }, '✦ AI 出题');
   const btnImport = h('button', { class: 'qz-btn qz-hide-exam', title: '导入自定义题库（JSON / 文本格式）', onclick: openImportModal }, '⇧ 导入');
+  const btnPacks = h('button', { class: 'qz-btn qz-hide-exam', title: '资源包与知识库中心：海量题库在线按需 / 可选离线下载', onclick: () => hooks.onOpenPackHub?.() }, '📦 题库包');
   const btnExport = h('button', { class: 'qz-btn', title: '导出做题进度、错题本、收藏夹与自定义题库', onclick: exportData }, '⇩ 导出数据');
   const btnRestore = h('button', { class: 'qz-btn', title: '从导出的 JSON 恢复数据', onclick: () => restoreInput.click() }, '⇪ 导入数据');
   const btnSheet = h('button', { class: 'qz-btn qz-hide-exam', title: '答题卡：总览作答状态，点击跳题', onclick: () => toggleSheet() }, '▦ 答题卡');
@@ -186,7 +187,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     h('div', { class: 'qz-modeseg', role: 'group', 'aria-label': '刷题模式' }, btnModePractice, btnModeExam),
     btnFilter,
     h('span', { class: 'qz-mode-sp' }),
-    btnPad, btnSheet, btnInsights, btnImport, btnAi, moreWrap);
+    btnPad, btnSheet, btnInsights, btnPacks, btnImport, btnAi, moreWrap);
 
   const examTitle = h('span', { class: 't' });
   const examClock = h('span', { class: 'qz-exam-clock', role: 'timer', 'aria-label': '剩余时间' });
@@ -2517,6 +2518,13 @@ D. 区间上限就是实际差值
       toast(`✓ 已入库「${newBank.name}」${newBank.questions.length} 题，开刷`, 'ok', 3200);
       if (errors.length) toast(`${errors.length} 条生成结果不合格已跳过`, 'warn', 3600);
       return newBank;
+    },
+    // 资源包中心：远端题库会话挂载并直接开刷（不写 localStorage）
+    openExternalPack(meta, rawJson) {
+      const b = store.loadExternalPack(meta, rawJson);
+      switchBank(b.id);
+      toast(`📦 已挂载「${b.name}」${b.questions.length} 题，开刷`, 'ok', 3200);
+      return b;
     },
     refresh() { computeList(currentUid()); renderBankTabs(); renderStats(); renderCard(); renderDock(); syncModeUI(); },
     destroy() {

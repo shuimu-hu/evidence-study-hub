@@ -25,7 +25,10 @@ jobs:
           node --check server/chat.js
           node --check server/modules-api.js
           node --check server/net-guard.js
+          node --check server/packs-proxy.js
           node --check server/webdav.js
+          node --check scripts/build-packs.mjs
+          node --check scripts/pack-server.mjs
       - name: Validate question banks & KaTeX formulas
         run: npm run test:banks
       - name: Pure-function unit tests (paper-audit)

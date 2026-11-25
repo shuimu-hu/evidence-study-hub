@@ -21,6 +21,7 @@
 <link rel="stylesheet" href="/styles/review.css">
 <link rel="stylesheet" href="/styles/palette.css">
 <link rel="stylesheet" href="/styles/course-space.css">
+<link rel="stylesheet" href="/styles/pack-hub.css">
 <link rel="stylesheet" href="/modules/vocab/vocab.css">
 <link rel="stylesheet" href="/modules/tutor/tutor.css">
 <link rel="stylesheet" href="/assets/katex/katex.min.css">
@@ -73,6 +74,7 @@
         <button class="focus-pill" id="focusBtn" title="番茄钟专注计时" aria-label="番茄钟专注计时" aria-haspopup="true"><span class="focus-emoji" aria-hidden="true">🍅</span><span class="focus-time" id="focusTime">25:00</span><span class="focus-course" id="focusCourse" hidden></span></button>
         <button class="palette-trigger" id="paletteBtn" title="全局快捷搜索（Ctrl+K）" aria-label="全局快捷搜索"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="palette-trigger-label">搜索…</span><kbd id="paletteKbd">Ctrl K</kbd></button>
         <button class="cards-shortcut" id="cardsBtn" title="打开统一复习卡（全部模块）" aria-label="打开统一复习卡"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="15" height="14" rx="2.5"/><path d="M6 3.5h13.5A1.5 1.5 0 0 1 21 5v12"/><path d="M7 11h7M7 15h4"/></svg><span class="cards-label">复习卡</span><span class="cards-count" id="topCardCount">0</span></button>
+        <button class="icon-btn" id="packsBtn" title="资源与知识库" aria-label="资源与知识库中心"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg></button>
         <button class="icon-btn" id="llmBtn" title="模型与工具设置" aria-label="模型与工具设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
         <button class="icon-btn tutorial-btn" id="tutorialBtn" title="交互式使用教程" aria-label="交互式使用教程"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.2 9a2.8 2.8 0 0 1 5.4 1c0 1.8-2.6 2.2-2.6 3.5"/><path d="M12 17h.01"/></svg></button>
         <button class="icon-btn theme-toggle" id="themeBtn" title="切换深浅色主题" aria-label="切换深浅色主题"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg></button>
@@ -189,6 +191,7 @@
               <input id="pdf-file" type="file" accept=".pdf,.docx,.pptx,.md,.txt,application/pdf,text/markdown,text/plain" hidden>
               <div class="vleft-btns">
                 <button id="mat-lib-toggle" class="v-btn secondary" type="button" aria-expanded="false">📚 本地材料库 (0)</button>
+                <button id="kb-recall" class="v-btn secondary" type="button" title="向已启用的在线 / 离线知识库按需召回 Top-6 相关段落">🗂 知识库召回</button>
                 <button id="paste-toggle" class="v-btn secondary" type="button" aria-expanded="false">粘贴原文</button>
               </div>
               <div id="mat-lib-list" hidden></div>
@@ -481,6 +484,27 @@
         </div>
         <p class="bk-status" id="wdStatus" role="status"></p>
       </details>
+    </div>
+  </div>
+
+  <!-- 资源包与知识库中心 -->
+  <div class="modal-overlay" id="packHubOverlay" role="dialog" aria-modal="true" aria-labelledby="packHubTitle">
+    <div class="modal modal-wide ph-modal">
+      <div class="ph-head">
+        <h3 id="packHubTitle">资源包与知识库中心</h3>
+        <button class="m-btn" id="packHubClose" type="button">关闭</button>
+      </div>
+      <p class="ph-sub">海量题库 / 知识库默认在线按需秒用，0 本地占用；可选一键离线下载到浏览器 IndexedDB，断网可用，随时释放空间。</p>
+      <div class="mode-switch ph-tabs" role="group" aria-label="资源中心标签页">
+        <button id="phTabQuiz" type="button" aria-pressed="true">📦 题库与词库包</button>
+        <button id="phTabKb" type="button" aria-pressed="false">🗂 知识库</button>
+        <button id="phTabMine" type="button" aria-pressed="false">📓 我的知识库</button>
+      </div>
+      <div class="ph-body">
+        <div id="phPanelQuiz"></div>
+        <div id="phPanelKb" hidden></div>
+        <div id="phPanelMine" hidden></div>
+      </div>
     </div>
   </div>
 
