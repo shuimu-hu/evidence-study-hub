@@ -127,6 +127,7 @@ export async function crossrefCheck(doi) {
       issued: (m.issued?.['date-parts']?.[0] || []).join('-'),
       updates,
       retracted: updates.some(u => /retract/i.test(u.type || '')),
+      citedBy: m['is-referenced-by-count'] || 0,
       url: m.URL || `https://doi.org/${doi}`,
     };
   } catch (e) {

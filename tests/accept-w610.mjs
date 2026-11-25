@@ -70,7 +70,7 @@ try {
 
   /* ---------- A. 静态红线：SW 版本 / 示例 UI 彻底移除 ---------- */
   const swText = await (await fetch(BASE + 'sw.js')).text();
-  ok('sw-version-w610', /VERSION = '(?:w61[01]|w612a)-v\d+'/.test(swText));
+  ok('sw-version-w610', /VERSION = '(?:w61[01]|w612[ab])-v\d+'/.test(swText));
   ok('sw-no-verify-demo', !swText.includes('verify-demo'));
   const indexText = await (await fetch(BASE + 'index.html')).text();
   ok('index-no-demo-ui', !['mode-demo', 'model-case', 'demo-picker', 'draft-demo-box', 'ttSampleBtn', 'ttEmpty'].some(id => indexText.includes(id)));

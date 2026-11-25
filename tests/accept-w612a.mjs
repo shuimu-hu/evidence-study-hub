@@ -287,7 +287,7 @@ try {
 
   /* ---------- A. 静态红线 ---------- */
   const swText = await (await fetch(BASE + 'sw.js')).text();
-  ok('sw-version-w612a', /VERSION = 'w612a-v1'/.test(swText));
+  ok('sw-version-w612a', /VERSION = 'w612[ab]-v\d+'/.test(swText));
   const indexText = await (await fetch(BASE + 'index.html')).text();
   ok('index-filter-bar', ['searchFilterBar', 'searchScopeBar', 'searchYearBar', 'data-scope="pubmed"', 'data-years="3"'].every(s => indexText.includes(s)));
   const searchJs = await (await fetch(BASE + 'src/views/search.js')).text();

@@ -331,6 +331,13 @@ async function completion(config, messages, requestSignal, timeout) {
   return content;
 }
 
+// 通用单轮补全：复用 completion 的超时 / 中断 / 错误语义，供 /api/verify/* 深度审稿接口使用
+export async function completeOnce(config, messages, signal) {
+  const timeout = AbortSignal.timeout(60_000);
+  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  return completion(config, messages, requestSignal, timeout);
+}
+
 export async function analyze(config, data, signal) {
   const { claim, paragraphs, previous, addedIds, sources } = validateInput(data);
   const timeout = AbortSignal.timeout(60_000);

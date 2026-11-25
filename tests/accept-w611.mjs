@@ -1,5 +1,5 @@
 // Wave 6.11 · 依据核查「整篇论文导入智能抽句 + 单篇论文一键自检」验收
-// 自包含：脚本内自起应用服务（8799）与本地 Mock 推理上游（8800）；产物写入 tests/artifacts/w611-*
+// 自包含：脚本内自起应用服务（8809）与本地 Mock 推理上游（8810）；产物写入 tests/artifacts/w611-*
 // 运行：node tests/accept-w611.mjs
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
@@ -91,7 +91,7 @@ const P = (id, text, label = '') => ({ id, label, text });
 /* ---------- 应用服务 + Mock 推理上游 ---------- */
 const app = spawn(process.execPath, ['server.mjs'], {
   cwd: ROOT,
-  env: { ...process.env, PORT: '8799', HOST: '127.0.0.1' },
+  env: { ...process.env, PORT: '8809', HOST: '127.0.0.1' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 app.stderr.on('data', () => {});
@@ -122,7 +122,7 @@ const mock = http.createServer((req, res) => {
     res.end(JSON.stringify({ choices: [{ message: { content } }] }));
   });
 });
-await new Promise(r => mock.listen(8800, '127.0.0.1', r));
+await new Promise(r => mock.listen(8810, '127.0.0.1', r));
 
 async function waitUp(port) {
   for (let i = 0; i < 60; i++) {
@@ -131,7 +131,7 @@ async function waitUp(port) {
   }
   return false;
 }
-const BASE = 'http://127.0.0.1:8799/';
+const BASE = 'http://127.0.0.1:8809/';
 
 // 多行测试 PDF（Helvetica，latin1）
 function makePdf(pageLines) {
@@ -158,11 +158,11 @@ function makePdf(pageLines) {
 
 let browser;
 try {
-  ok('server-up', await waitUp(8799));
+  ok('server-up', await waitUp(8809));
 
   /* ---------- A. 静态红线 ---------- */
   const swText = await (await fetch(BASE + 'sw.js')).text();
-  ok('sw-version-w611', /VERSION = '(?:w611|w612a)-v\d+'/.test(swText));
+  ok('sw-version-w611', /VERSION = '(?:w611|w612[ab])-v\d+'/.test(swText));
   ok('sw-precache-paper-audit', swText.includes('/src/views/paper-audit.js'));
   const paResp = await fetch(BASE + 'src/views/paper-audit.js');
   ok('paper-audit-served', paResp.status === 200);
@@ -207,7 +207,7 @@ try {
   await page.evaluate(() => {
     localStorage.clear();
     localStorage.setItem('hub.tutorial.v1', 'done');
-    localStorage.setItem('llmProfiles', JSON.stringify([{ id: 'pv', name: 'Mock 推理', baseUrl: 'http://127.0.0.1:8800/v1', apiKey: 'sk-mock', model: 'mock-reasoning' }]));
+    localStorage.setItem('llmProfiles', JSON.stringify([{ id: 'pv', name: 'Mock 推理', baseUrl: 'http://127.0.0.1:8810/v1', apiKey: 'sk-mock', model: 'mock-reasoning' }]));
     localStorage.setItem('llmActiveId', 'pv');
     localStorage.setItem('llmRouting', JSON.stringify({ fast: '', reasoning: 'pv', vision: 'pv' }));
   });

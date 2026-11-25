@@ -1,8 +1,9 @@
 // 模块 2：依据核查（左原文证据库 · 右核查审阅台，真实本地材料工作台）
-import { byId, el } from '../dom.js';
-import { getJson } from '../api.js';
+import { byId, el, safeLink } from '../dom.js';
+import { getJson, postJson } from '../api.js';
 import * as store from '../store.js';
 import { openReviewCardsDialog, askTutor } from './modules.js';
+import { diffClaimRewrite, computeAuditHealth, extractPaperReferences } from './paper-audit.js';
 
 const labels = {
   supported: '有证据支持',
@@ -22,7 +23,7 @@ export function openMaterial(id) {
   if (incomingMaterial) incomingMaterial(id);
 }
 
-// ---- 轻量 BM25 相关度打分（免 Key，纯前端） ----
+// ---- 轻量 BM25 相关度打分（纯前端本地计算） ----
 function tokenize(text) {
   const tokens = (String(text).toLowerCase().match(/[a-z0-9]+/g) || []);
   const cjkRuns = String(text).match(/[一-鿿]+/g) || [];
@@ -75,9 +76,18 @@ export function initVerify(hub) {
   let pdfLoad;
   let pdfDoc = null;   // 当前载入 PDF 的内存句柄（不进 localStorage），供「查看原页」Canvas 对照
   let cardMessage = '';
-  const draft = { items: [], running: false, stopped: false, controller: null, text: '', capNote: '', source: 'paste', candidates: [], importNote: '', maxSelect: 15 };
+  const draft = {
+    items: [], running: false, stopped: false, controller: null, text: '', capNote: '', source: 'paste', candidates: [], importNote: '', maxSelect: 15,
+    paperText: '', refs: [], refPanelOpen: false, refPasteOpen: false,
+    aiClaims: { running: false, note: '' },
+    refCheck: { running: false, items: null, summary: null, note: '' },
+    peer: { running: false, data: null, error: '', open: [] },
+    filter: 'all',
+  };
   let draftSeq = 0;
   let draftImport = null;
+  // 外部一手证据补证：按争点缓存检索结果与已加入左栏的条目
+  const externalCache = new Map();
 
   function releasePdfDoc() {
     if (!pdfDoc) return;
@@ -235,7 +245,7 @@ export function initVerify(hub) {
     live.selected = new Set([...kept, ...topIds]);
     live.recall = {
       scores, topIds,
-      message: `已按 BM25 相关度置顶并勾选 Top ${top.length} 段（免 Key 本地打分），可手动微调勾选。`,
+      message: `已按 BM25 相关度置顶并勾选 Top ${top.length} 段（本地相关度打分），可手动微调勾选。`,
     };
     render();
   }
@@ -263,7 +273,7 @@ export function initVerify(hub) {
     byId('draft-box').hidden = !isBatch;
     byId('save-material').hidden = !(live.paragraphs.length && !live.materialDirty);
     byId('mode-description').textContent = isBatch
-      ? '整篇批量体检：粘贴或导入整篇论文，本地免 Key 抽句打分，逐句召回原文核查，汇总看板一键导出。'
+      ? '整篇批量体检：粘贴或导入整篇论文，智能清洗噪点与论断风险识别，逐句召回原文核查，汇总看板一键导出。'
       : '左栏拖入或粘贴原文，右栏填入汇报句，逐句判定并溯源原段。';
     let modelLabel;
     const profile = store.activeProfile();
@@ -294,9 +304,120 @@ export function initVerify(hub) {
     byId('draft-import-box').hidden = src === 'paste';
     byId('draft-drop-hint').textContent = src === 'self'
       ? '只上传 1 份自己的论文：摘要/结论/讨论 → 候选断言，方法/实验/结果 → 左栏依据'
-      : '.pdf / .docx / .md / .txt · 左栏放参考文献 / 实验记录，本地免 Key 清洗 + 风险打分';
+      : '.pdf / .docx / .md / .txt · 左栏放参考文献 / 实验记录，智能清洗噪点与论断风险识别';
     byId('draft-import-status').textContent = draft.importNote;
     renderDraftCandidates();
+    renderRefPanel();
+  }
+
+  // ---- Scite.ai 级参考文献真实性 & 撤稿体检面板 ----
+  function renderRefPanel() {
+    const toggle = byId('ref-check-toggle');
+    toggle.setAttribute('aria-expanded', String(draft.refPanelOpen));
+    toggle.textContent = draft.refs.length ? `📚 参考文献体检 (${draft.refs.length})` : '📚 参考文献体检';
+    byId('ref-check-panel').hidden = !draft.refPanelOpen;
+    if (!draft.refPanelOpen) return;
+    byId('ref-check-count').textContent = draft.refs.length ? `共 ${draft.refs.length} 条 · 单批上限 15 条` : '导入论文自动提取，或粘贴文献列表';
+    const pasteToggle = byId('ref-check-paste-toggle');
+    pasteToggle.setAttribute('aria-expanded', String(draft.refPasteOpen));
+    byId('ref-check-paste').hidden = !draft.refPasteOpen;
+    const run = byId('ref-check-run');
+    run.disabled = draft.refCheck.running || !draft.refs.length;
+    run.textContent = draft.refCheck.running ? '核验中…' : '核验文献真实性';
+    byId('ref-check-status').textContent = draft.refCheck.note;
+    const summary = byId('ref-check-summary');
+    const list = byId('ref-check-list');
+    summary.replaceChildren();
+    list.replaceChildren();
+    const s = draft.refCheck.summary;
+    summary.hidden = !s;
+    if (s) {
+      [['verified', `🟢 已核实 ${s.verified}`], ['retracted', `🔴 已撤稿 ${s.retracted}`], ['unverified', `🟡 未查到 ${s.unverified}`], ['error', `⚪ 网络受阻 ${s.error}`]].forEach(([tone, text]) => {
+        summary.append(el('span', text, 'ref-sum-chip ref-' + tone));
+      });
+    }
+    for (const item of draft.refCheck.items || []) {
+      const row = el('div', undefined, 'ref-item ref-' + item.status);
+      const badgeText = { verified: '🟢 已核实', retracted: '🔴 已撤稿', unverified: '🟡 未查到', error: '⚪ 网络受阻' }[item.status] || item.status;
+      row.append(el('span', badgeText, 'ref-badge ref-' + item.status));
+      const body = el('div', undefined, 'ref-item-body');
+      if (item.matchedTitle) body.append(el('strong', item.matchedTitle, 'ref-matched-title'));
+      body.append(el('p', item.raw, 'ref-raw'));
+      const metaParts = [];
+      if (item.year) metaParts.push(String(item.year));
+      if (item.venue) metaParts.push(item.venue);
+      if (item.citedBy != null) metaParts.push(`Cited ${item.citedBy}`);
+      if (metaParts.length && (item.status === 'verified' || item.status === 'retracted')) {
+        body.append(el('span', metaParts.join(' · '), 'ref-meta'));
+      }
+      if (item.status === 'retracted') body.append(el('p', '该文献已被撤稿，引用需极其谨慎并明确说明。', 'ref-warning'));
+      if (item.status === 'unverified') body.append(el('p', '未在 Crossref / OpenAlex 匹配到，疑似 AI 编造或题录有误，请人工核对。', 'ref-warning'));
+      if (item.status === 'error') body.append(el('p', '网络受阻未能核验，不代表文献造假，可稍后重试。', 'ref-note'));
+      const link = safeLink(item.url, item.doi ? `DOI 原文 ↗` : '打开来源 ↗', 'ref-link');
+      if (link && (item.status === 'verified' || item.status === 'retracted')) body.append(link);
+      row.append(body);
+      list.append(row);
+    }
+  }
+
+  function parseRefPaste() {
+    const text = byId('ref-check-input').value.trim();
+    if (!text) { draft.refCheck.note = '请先粘贴参考文献列表。'; render(); return; }
+    const refs = extractPaperReferences([{ id: 'ref-paste', label: '', text: 'References\n' + text }]);
+    if (!refs.length) { draft.refCheck.note = '未解析到文献条目，请按 [1] / 1. 编号或逐行一条粘贴。'; render(); return; }
+    draft.refs = refs;
+    draft.refCheck.items = null;
+    draft.refCheck.summary = null;
+    draft.refCheck.note = `已解析 ${refs.length} 条参考文献，点击「核验文献真实性」开始体检。`;
+    draft.refPanelOpen = true;
+    render();
+  }
+
+  async function runRefCheck() {
+    if (draft.refCheck.running || !draft.refs.length) return;
+    draft.refCheck.running = true;
+    draft.refCheck.note = '正在逐条核验文献真实性与撤稿记录（Crossref / OpenAlex，并发 ≤ 3）…';
+    render();
+    try {
+      const data = await postJson('/api/verify/check-references', { references: draft.refs.slice(0, 15) });
+      draft.refCheck.items = data.items;
+      draft.refCheck.summary = data.summary;
+      draft.refCheck.note = '';
+    } catch (error) {
+      draft.refCheck.note = `文献核验暂不可用：${error.message}`;
+    } finally {
+      draft.refCheck.running = false;
+      render();
+    }
+  }
+
+  // ---- AI 深度提炼核心论断（顶会审稿人视角），失败无缝保留本地抽句 ----
+  async function aiExtractClaims() {
+    if (draft.aiClaims.running || !draft.paperText) return;
+    draft.aiClaims.running = true;
+    draft.aiClaims.note = 'AI 正在以顶会审稿人视角深度提炼核心科学论断…';
+    render();
+    try {
+      const data = await postJson('/api/verify/extract-claims', {
+        text: draft.paperText,
+        mode: draft.source === 'self' ? 'self' : 'paper',
+        maxClaims: 12,
+        llm: store.analyzeLlmConfig('reasoning'),
+      });
+      const riskScore = { 数值断言: 6, 因果推断: 6, 范围推广: 5, 对比优势: 4, 核心结论: 3 };
+      draft.candidates = data.claims.map((c, i) => ({
+        id: `ai${i + 1}`, text: c.text, score: riskScore[c.flawRisk] || 3, tags: [c.flawRisk],
+        ai: true, aiReason: c.reason, aiSection: c.section, paragraphLabel: c.section, claimZone: true,
+        selected: i < 10,
+      }));
+      draft.maxSelect = 15;
+      draft.aiClaims.note = `AI 已提炼 ${data.claims.length} 条核心论断（${data.model}），按审稿风险类型标注并附「为何必查」提示，可微调勾选后开始体检。`;
+    } catch (error) {
+      draft.aiClaims.note = `AI 提炼暂不可用（${error.message}），已保留本地智能抽句结果，可直接开始体检。`;
+    } finally {
+      draft.aiClaims.running = false;
+      render();
+    }
   }
 
   function updateCandCount() {
@@ -309,6 +430,12 @@ export function initVerify(hub) {
     const list = byId('draft-cand-list');
     wrap.hidden = !draft.candidates.length;
     list.replaceChildren();
+    const aiBtn = byId('draft-ai-claims');
+    const modelReady = store.llmReady() || config?.configured === true;
+    aiBtn.hidden = !draft.candidates.length || draft.source === 'paste' || !modelReady || draft.candidates.some(c => c.ai);
+    aiBtn.disabled = draft.aiClaims.running;
+    aiBtn.textContent = draft.aiClaims.running ? '⏳ AI 深度提炼中…' : '✨ AI 智能提炼核心论断';
+    byId('draft-ai-status').textContent = draft.aiClaims.note;
     if (!draft.candidates.length) return;
     updateCandCount();
     for (const c of draft.candidates) {
@@ -328,10 +455,11 @@ export function initVerify(hub) {
       const body = el('span', undefined, 'draft-cand-body');
       const meta = el('span', undefined, 'draft-cand-meta');
       meta.append(el('span', `风险 ${c.score}`, 'cand-score' + (c.score >= 6 ? ' high' : c.score >= 3 ? ' mid' : '')));
-      for (const t of c.tags) meta.append(el('span', t, 'cand-tag'));
-      if (c.claimZone) meta.append(el('span', '摘要/结论区', 'cand-tag zone'));
+      for (const t of c.tags) meta.append(el('span', t, 'cand-tag' + (c.ai ? ' ai-risk' : '')));
+      if (c.claimZone && !c.ai) meta.append(el('span', '摘要/结论区', 'cand-tag zone'));
       if (c.paragraphLabel) meta.append(el('span', c.paragraphLabel, 'cand-src'));
       body.append(meta, el('span', c.text, 'draft-cand-text'));
+      if (c.ai && c.aiReason) body.append(el('span', `为何必查：${c.aiReason}`, 'cand-ai-reason'));
       row.append(input, body);
       list.append(row);
     }
@@ -345,6 +473,15 @@ export function initVerify(hub) {
     draft.items = [];
     draft.candidates = [];
     draft.importNote = '';
+    draft.paperText = '';
+    draft.refs = [];
+    draft.refPanelOpen = false;
+    draft.refPasteOpen = false;
+    draft.aiClaims = { running: false, note: '' };
+    draft.refCheck = { running: false, items: null, summary: null, note: '' };
+    draft.peer = { running: false, data: null, error: '', open: [] };
+    draft.filter = 'all';
+    externalCache.clear();
     render();
   }
 
@@ -363,6 +500,15 @@ export function initVerify(hub) {
     const audit = await import('./paper-audit.js');
     const cleaned = audit.cleanPaperParagraphs(paragraphs);
     const removed = cleaned.removedTail + cleaned.removedNoise;
+    draft.paperText = paragraphs.map(p => String(p.text || '')).join('\n\n').slice(0, 18000);
+    draft.refs = extractPaperReferences(paragraphs);
+    draft.refPanelOpen = draft.refs.length > 0;
+    draft.refCheck = { running: false, items: null, summary: null, note: '' };
+    draft.aiClaims = { running: false, note: '' };
+    draft.peer = { running: false, data: null, error: '', open: [] };
+    draft.filter = 'all';
+    externalCache.clear();
+    const refNote = draft.refs.length ? ` 检测到文末参考文献 ${draft.refs.length} 条，可在「参考文献体检」面板核验真实性与撤稿记录。` : '';
     if (!cleaned.paragraphs.length) {
       releaseDraftDoc(doc);
       draft.importNote = '清洗后没有可用正文段落，请检查文件。';
@@ -392,14 +538,14 @@ export function initVerify(hub) {
       draft.candidates = res.candidates;
       draft.maxSelect = res.maxSelect;
       draft.importNote = res.candidates.length
-        ? `已从「${name}」抽出 ${res.sentenceCount} 句（清洗噪点 ${removed} 段），候选断言 ${res.candidates.length} 个，默认勾选 Top ${Math.min(res.defaultSelect, res.candidates.length)}。${split.fallbackUsed ? split.note : ''}`
+        ? `已从「${name}」抽出 ${res.sentenceCount} 句（清洗噪点 ${removed} 段），候选断言 ${res.candidates.length} 个，默认勾选 Top ${Math.min(res.defaultSelect, res.candidates.length)}。${split.fallbackUsed ? split.note : ''}${refNote}`
         : '摘要/结论区未抽到可核查断言，可改用「导入稿件对照核查」或手动粘贴。';
     } else {
       const res = audit.extractScoredClaims(cleaned.paragraphs);
       draft.candidates = res.candidates;
       draft.maxSelect = res.maxSelect;
       draft.importNote = res.candidates.length
-        ? `已从「${name}」拆出 ${res.sentenceCount} 句（清洗噪点 ${removed} 段），筛出 ${res.totalCandidates} 个候选断言，按风险排序展示前 ${res.candidates.length} 个，默认勾选 Top ${Math.min(res.defaultSelect, res.candidates.length)}。`
+        ? `已从「${name}」拆出 ${res.sentenceCount} 句（清洗噪点 ${removed} 段），筛出 ${res.totalCandidates} 个候选断言，按风险排序展示前 ${res.candidates.length} 个，默认勾选 Top ${Math.min(res.defaultSelect, res.candidates.length)}。${refNote}`
         : '未抽到可核查断言（过短/疑问/标题已过滤），请检查稿件或改用手动粘贴。';
     }
     render();
@@ -467,6 +613,27 @@ export function initVerify(hub) {
     }
   }
 
+  // ---- NotebookLM 热力染色：统计每段被引用次数（按当前核查结果） ----
+  function paragraphHeat() {
+    const map = new Map();
+    const add = (issue) => {
+      for (const citation of issue.citations) {
+        const entry = map.get(citation.paragraphId) || { supported: 0, insufficient: 0, contradicted: 0 };
+        entry[issue.label]++;
+        map.set(citation.paragraphId, entry);
+      }
+    };
+    if (claimMode === 'batch') {
+      for (const item of draft.items) {
+        if (item.status !== 'done' || !item.rounds.length) continue;
+        item.rounds[item.rounds.length - 1].response.issues.forEach(add);
+      }
+    } else if (live.round) {
+      live.round.response.issues.forEach(add);
+    }
+    return map;
+  }
+
   function renderSources() {
     const hasRound = Boolean(live.round);
     const isBatch = claimMode === 'batch';
@@ -485,6 +652,7 @@ export function initVerify(hub) {
     byId('recall-status').textContent = isBatch ? '' : live.recall?.message || '';
     const list = byId('source-list');
     list.replaceChildren();
+    const heatMap = paragraphHeat();
     for (const paragraph of live.paragraphs) {
       const added = live.round?.ids.has(paragraph.id);
       const section = el('section', undefined, 'source');
@@ -511,6 +679,13 @@ export function initVerify(hub) {
       if (rel != null) {
         const isTop = live.recall.topIds.includes(paragraph.id);
         label.append(el('small', `相关度 ${Math.round(rel * 100)}%`, 'recall-chip' + (isTop ? ' top' : '')));
+      }
+      const heat = heatMap.get(paragraph.id);
+      if (heat) {
+        const kind = heat.contradicted ? 'contradicted' : heat.insufficient ? 'insufficient' : 'supported';
+        const heatText = kind === 'contradicted' ? `反驳 ${heat[kind]} 处` : kind === 'insufficient' ? `待补证 ${heat[kind]} 处` : `支撑 ${heat[kind]} 处`;
+        section.classList.add('heat-' + kind);
+        label.append(el('small', heatText, 'heat-chip heat-' + kind));
       }
       section.append(label, el('blockquote', paragraph.text));
       list.append(section);
@@ -577,7 +752,18 @@ export function initVerify(hub) {
     }
   }
 
-  function suggestionBlock(suggestedClaim) {
+  // ---- Grammarly 词级红绿 Diff：删改词 <del> 淡红删除线，新增严谨词 <ins> 淡绿加粗 ----
+  function diffView(original, suggested) {
+    const view = el('div', undefined, 'diff-view');
+    for (const op of diffClaimRewrite(original, suggested)) {
+      if (op.type === 'del') view.append(el('del', op.text, 'diff-del'));
+      else if (op.type === 'ins') view.append(el('ins', op.text, 'diff-ins'));
+      else view.append(document.createTextNode(op.text));
+    }
+    return view;
+  }
+
+  function suggestionBlock(suggestedClaim, original) {
     const block = el('aside', undefined, 'suggestion');
     const adopt = el('button', '采用建议并编辑', 'v-btn secondary');
     adopt.onclick = () => {
@@ -590,8 +776,76 @@ export function initVerify(hub) {
     copy.onclick = () => void copyText(suggestedClaim, copyStatus);
     const actions = el('div', undefined, 'suggestion-actions');
     actions.append(adopt, copy);
-    block.append(el('h3', '建议改稿'), el('p', suggestedClaim), actions, copyStatus);
+    block.append(el('h3', '建议改稿 · 词级对比'), diffView(original || '', suggestedClaim), actions, copyStatus);
     return block;
+  }
+
+  // ---- 外部一手证据原地补证：检索 → 引文卡片 → 一键加入左栏原文库 ----
+  async function fetchExternal(key, claim) {
+    const state = externalCache.get(key);
+    if (!state || state.running) return;
+    state.running = true;
+    state.error = '';
+    render();
+    try {
+      const report = await postJson('/api/primary-sources', { question: claim, scope: 'paper' });
+      state.items = Array.isArray(report.evidence) ? report.evidence.slice(0, 4) : [];
+    } catch (error) {
+      state.error = `外部检索暂不可用：${error.message}`;
+    } finally {
+      state.running = false;
+      render();
+    }
+  }
+
+  function externalBlock(key, claim) {
+    const state = externalCache.get(key) || { running: false, items: null, error: '', added: new Set() };
+    externalCache.set(key, state);
+    const wrap = el('div', undefined, 'external-block');
+    if (!state.items && !state.running) {
+      const btn = el('button', '🔍 检索外部一手证据补证', 'external-search-btn');
+      btn.type = 'button';
+      btn.onclick = () => void fetchExternal(key, claim);
+      wrap.append(btn);
+    }
+    if (state.running) wrap.append(el('p', '正在检索外部一手学术来源…', 'note'));
+    if (state.error) wrap.append(el('p', state.error, 'note'));
+    if (state.items) {
+      if (!state.items.length) wrap.append(el('p', '未检索到相关一手来源，可调整表述后重试。', 'note'));
+      state.items.forEach((ev, i) => {
+        const card = el('div', undefined, 'external-card');
+        card.append(el('strong', ev.title || '未命名来源', 'external-title'));
+        const meta = [ev.author_or_issuer, ev.venue, ev.date].filter(Boolean).join(' · ');
+        if (meta) card.append(el('span', meta, 'external-meta'));
+        if (ev.quote) card.append(el('blockquote', ev.quote, 'external-quote'));
+        const actions = el('div', undefined, 'external-actions');
+        const link = safeLink(ev.url, '打开原文 ↗', 'external-link');
+        if (link) actions.append(link);
+        const addBtn = el('button', state.added.has(i) ? '✓ 已加入左栏' : '＋ 加入左栏原文库', 'external-add-btn');
+        addBtn.type = 'button';
+        addBtn.disabled = state.added.has(i);
+        addBtn.onclick = () => {
+          const text = String(ev.quote || ev.title || '').trim();
+          if (!text) return;
+          const id = `ext-${Date.now()}-${i}`;
+          live.paragraphs.push({ id, label: `外部 · ${String(ev.title || '一手来源').slice(0, 24)}`, text });
+          live.selected.add(id);
+          state.added.add(i);
+          expandLeft();
+          render();
+          const section = byId(`source-${id}`);
+          if (section) {
+            section.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            section.classList.add('pulse');
+            setTimeout(() => section.classList.remove('pulse'), 1800);
+          }
+        };
+        actions.append(addBtn);
+        card.append(actions);
+        wrap.append(card);
+      });
+    }
+    return wrap;
   }
 
   // ---- 未核查时的 3 步引导空态 ----
@@ -690,6 +944,7 @@ export function initVerify(hub) {
           });
         };
         item.append(tutorBtn);
+        if (issue.label === 'insufficient') item.append(externalBlock(`single:${issue.id}`, issue.claim));
       }
       analysis.append(item);
     }
@@ -698,7 +953,7 @@ export function initVerify(hub) {
       block.append(el('h3', '导师追问'), el('p', question));
       analysis.append(block);
     }
-    if (suggestedClaim) analysis.append(suggestionBlock(suggestedClaim));
+    if (suggestedClaim) analysis.append(suggestionBlock(suggestedClaim, round.claim));
   }
 
   function render() {
@@ -1288,6 +1543,9 @@ export function initVerify(hub) {
     draft.running = true;
     draft.stopped = false;
     draft.capNote = capNote;
+    draft.peer = { running: false, data: null, error: '', open: [] };
+    draft.filter = 'all';
+    externalCache.clear();
     render();
     for (const item of draft.items) {
       if (draft.stopped) { item.status = 'stopped'; continue; }
@@ -1295,6 +1553,187 @@ export function initVerify(hub) {
     }
     draft.running = false;
     render();
+  }
+
+  // ---- FActScore 环形健康仪表盘（纯 SVG createElementNS，零字符串拼接） ----
+  function healthGauge(health) {
+    const wrap = el('div', undefined, 'health-gauge');
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 120 120');
+    svg.setAttribute('class', 'health-ring grade-' + health.grade);
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', `循证健康分 ${health.score} / 100`);
+    const circle = (className) => {
+      const c = document.createElementNS(NS, 'circle');
+      c.setAttribute('cx', '60');
+      c.setAttribute('cy', '60');
+      c.setAttribute('r', '52');
+      c.setAttribute('fill', 'none');
+      c.setAttribute('stroke-width', '10');
+      c.setAttribute('class', className);
+      return c;
+    };
+    const track = circle('ring-track');
+    const progress = circle('ring-progress');
+    const circumference = 2 * Math.PI * 52;
+    progress.setAttribute('stroke-dasharray', `${(circumference * health.score / 100).toFixed(1)} ${circumference.toFixed(1)}`);
+    progress.setAttribute('stroke-linecap', 'round');
+    progress.setAttribute('transform', 'rotate(-90 60 60)');
+    const num = document.createElementNS(NS, 'text');
+    num.setAttribute('x', '60');
+    num.setAttribute('y', '62');
+    num.setAttribute('text-anchor', 'middle');
+    num.setAttribute('class', 'ring-num');
+    num.textContent = String(health.score);
+    const sub = document.createElementNS(NS, 'text');
+    sub.setAttribute('x', '60');
+    sub.setAttribute('y', '80');
+    sub.setAttribute('text-anchor', 'middle');
+    sub.setAttribute('class', 'ring-sub');
+    sub.textContent = '健康分';
+    svg.append(track, progress, num, sub);
+    wrap.append(svg, el('span', health.label, 'health-grade grade-' + health.grade));
+    return wrap;
+  }
+
+  function healthBoard(items, counts, health) {
+    const board = el('div', undefined, 'health-board');
+    board.append(healthGauge(health));
+    const side = el('div', undefined, 'health-side');
+    const stats = el('div', undefined, 'draft-stats');
+    [['总句数', items.length, ''], ['有据支持', counts.supported, 'supported'], ['证据不足', counts.insufficient, 'insufficient'], ['与原文矛盾', counts.contradicted, 'contradicted']].forEach(([label, n, tone]) => {
+      const card = el('div', undefined, 'draft-stat' + (tone ? ' tone-' + tone : ''));
+      card.append(el('strong', String(n), 'draft-stat-num'), el('span', label, 'draft-stat-label'));
+      stats.append(card);
+    });
+    side.append(stats);
+    if (health.counts.total) {
+      const seg = el('div', undefined, 'health-seg');
+      seg.setAttribute('role', 'img');
+      seg.setAttribute('aria-label', `有据支持 ${counts.supported} · 证据不足 ${counts.insufficient} · 与原文矛盾 ${counts.contradicted}`);
+      for (const tone of ['supported', 'insufficient', 'contradicted']) {
+        if (!counts[tone]) continue;
+        const part = el('span', undefined, 'seg-' + tone);
+        part.style.width = (counts[tone] / health.counts.total * 100).toFixed(1) + '%';
+        seg.append(part);
+      }
+      side.append(seg);
+    }
+    const filters = el('div', undefined, 'health-filters');
+    filters.setAttribute('role', 'group');
+    filters.setAttribute('aria-label', '按判定筛选');
+    [['all', `全部 ${items.length}`], ['contradicted', `与原文矛盾 ${counts.contradicted}`], ['insufficient', `证据不足 ${counts.insufficient}`], ['supported', `有据支持 ${counts.supported}`]].forEach(([key, text]) => {
+      const btn = el('button', text, 'health-filter' + (key !== 'all' ? ' tone-' + key : ''));
+      btn.type = 'button';
+      btn.dataset.filter = key;
+      btn.setAttribute('aria-pressed', String(draft.filter === key));
+      btn.onclick = () => { draft.filter = key; render(); };
+      filters.append(btn);
+    });
+    side.append(filters);
+    board.append(side);
+    return board;
+  }
+
+  // ---- AI 审稿人深度总评 + 答辩追问预演 ----
+  async function runPeerReview() {
+    if (draft.peer.running) return;
+    const done = draft.items.filter(i => i.status === 'done');
+    if (!done.length) return;
+    draft.peer.running = true;
+    draft.peer.error = '';
+    render();
+    const results = done.slice(0, 15).map((item) => {
+      const last = item.rounds[item.rounds.length - 1];
+      return {
+        claim: item.claim,
+        verdict: draftVerdict(item.rounds),
+        reasons: last.response.issues.map(x => `${x.claim}：${x.reason}`).join('\n').slice(0, 2000),
+        suggestedClaim: last.response.suggestedClaim || '',
+      };
+    });
+    const health = computeAuditHealth(done.map(i => draftVerdict(i.rounds)));
+    try {
+      const data = await postJson('/api/verify/peer-review', {
+        results,
+        healthScore: health.score,
+        refSummary: draft.refCheck.summary || undefined,
+        llm: store.analyzeLlmConfig('reasoning'),
+      });
+      draft.peer.data = data.review;
+      draft.peer.open = data.review.defenseQuestions.map(() => false);
+    } catch (error) {
+      draft.peer.error = error.message;
+    } finally {
+      draft.peer.running = false;
+      render();
+    }
+  }
+
+  function peerReviewCard(review) {
+    const card = el('div', undefined, 'peer-review-card');
+    const head = el('div', undefined, 'pr-head');
+    head.append(el('h3', '🎓 AI 审稿人总评'));
+    const regen = el('button', '重新生成', 'v-mini-btn');
+    regen.type = 'button';
+    regen.disabled = draft.peer.running;
+    regen.onclick = () => void runPeerReview();
+    head.append(regen);
+    card.append(head, el('p', review.overallVerdict, 'pr-overall'));
+    const strengths = el('div', undefined, 'pr-block');
+    strengths.append(el('h4', '扎实亮点'));
+    const ul = el('ul', undefined, 'pr-strengths');
+    review.strengths.forEach(s => ul.append(el('li', s)));
+    strengths.append(ul);
+    card.append(strengths);
+    if (review.criticalFlaws.length) {
+      const flaws = el('div', undefined, 'pr-block');
+      flaws.append(el('h4', '致命硬伤修复清单'));
+      review.criticalFlaws.forEach((f) => {
+        const row = el('div', undefined, 'pr-flaw');
+        const badges = el('div', undefined, 'pr-flaw-badges');
+        badges.append(el('span', f.type, 'pr-type'), el('span', `优先级 ${f.fixPriority}`, 'pr-pri ' + (f.fixPriority === '高' ? 'high' : 'mid')));
+        row.append(badges, el('p', f.issue, 'pr-issue'));
+        if (f.action) row.append(el('p', `改法：${f.action}`, 'pr-action'));
+        flaws.append(row);
+      });
+      card.append(flaws);
+    }
+    const questions = el('div', undefined, 'pr-block');
+    questions.append(el('h4', '答辩 / 组会 · 3 大尖锐追问预演'));
+    review.defenseQuestions.forEach((q, i) => {
+      const item = el('div', undefined, 'pr-q');
+      const open = Boolean(draft.peer.open[i]);
+      const headBtn = el('button', undefined, 'pr-q-head');
+      headBtn.type = 'button';
+      headBtn.setAttribute('aria-expanded', String(open));
+      headBtn.append(el('span', `Q${i + 1}`, 'pr-q-num'), el('span', q.question, 'pr-q-text'), el('span', open ? '▾' : '▸', 'pr-q-caret'));
+      headBtn.onclick = () => { draft.peer.open[i] = !open; render(); };
+      item.append(headBtn);
+      if (open) {
+        const body = el('div', undefined, 'pr-q-body');
+        if (q.intent) body.append(el('p', `审稿人意图：${q.intent}`, 'pr-intent'));
+        if (q.responseTip) body.append(el('p', `严谨回应思路：${q.responseTip}`, 'pr-tip'));
+        item.append(body);
+      }
+      questions.append(item);
+    });
+    card.append(questions);
+    return card;
+  }
+
+  function peerReviewSection() {
+    if (draft.peer.data) return peerReviewCard(draft.peer.data);
+    const wrap = el('div', undefined, 'peer-review-entry');
+    const btn = el('button', draft.peer.running ? '⏳ AI 审稿人正在撰写总评…' : '🎓 生成 AI 审稿人总评与答辩追问', 'v-btn secondary peer-review-btn');
+    btn.type = 'button';
+    btn.id = 'peer-review-btn';
+    btn.disabled = draft.peer.running;
+    btn.onclick = () => void runPeerReview();
+    wrap.append(btn);
+    if (draft.peer.error) wrap.append(el('p', `总评生成暂不可用：${draft.peer.error}`, 'note'));
+    return wrap;
   }
 
   function renderDraftDashboard() {
@@ -1307,16 +1746,15 @@ export function initVerify(hub) {
     }
     const counts = { supported: 0, insufficient: 0, contradicted: 0 };
     items.filter(i => i.status === 'done').forEach(i => { counts[draftVerdict(i.rounds)]++; });
-    const stats = el('div', undefined, 'draft-stats');
-    [['总句数', items.length, ''], ['有据支持', counts.supported, 'supported'], ['证据不足', counts.insufficient, 'insufficient'], ['与原文矛盾', counts.contradicted, 'contradicted']].forEach(([label, n, tone]) => {
-      const card = el('div', undefined, 'draft-stat' + (tone ? ' tone-' + tone : ''));
-      card.append(el('strong', String(n), 'draft-stat-num'), el('span', label, 'draft-stat-label'));
-      stats.append(card);
-    });
-    analysis.append(stats);
+    const health = computeAuditHealth(items.filter(i => i.status === 'done').map(i => draftVerdict(i.rounds)));
+    analysis.append(healthBoard(items, counts, health));
+    if (health.counts.total >= 1) analysis.append(peerReviewSection());
     const list = el('div', undefined, 'draft-list');
     const statusLabel = { idle: '等待中', running: '体检中', error: '体检失败', stopped: '已停止' };
+    let shown = 0;
     items.forEach((item, i) => {
+      if (draft.filter !== 'all' && !(item.status === 'done' && draftVerdict(item.rounds) === draft.filter)) return;
+      shown++;
       const row = el('div', undefined, 'draft-item');
       const head = el('button', undefined, 'draft-item-head');
       head.type = 'button';
@@ -1349,6 +1787,7 @@ export function initVerify(hub) {
               btn.addEventListener('click', () => locate(citation));
               block.append(btn);
             }
+            if (issue.label === 'insufficient') block.append(externalBlock(`d:${item.id}:${issue.id}`, issue.claim));
             body.append(block);
           }
           if (ri === item.rounds.length - 1) {
@@ -1359,7 +1798,7 @@ export function initVerify(hub) {
               copy.type = 'button';
               const copyStatus = el('span', '', 'note');
               copy.addEventListener('click', () => void copyText(round.response.suggestedClaim, copyStatus));
-              sug.append(el('p', '建议改稿：' + round.response.suggestedClaim, 'note'), copy, copyStatus);
+              sug.append(el('p', '建议改稿 · 词级对比', 'note'), diffView(item.claim, round.response.suggestedClaim), copy, copyStatus);
               body.append(sug);
             }
           }
@@ -1386,6 +1825,7 @@ export function initVerify(hub) {
       }
       list.append(row);
     });
+    if (!shown) list.append(el('p', '当前筛选下没有已完成的条目，可切换「全部」查看。', 'empty'));
     analysis.append(list);
   }
 
@@ -1394,12 +1834,14 @@ export function initVerify(hub) {
     if (!items.length) return;
     const counts = { supported: 0, insufficient: 0, contradicted: 0 };
     items.filter(i => i.status === 'done').forEach(i => { counts[draftVerdict(i.rounds)]++; });
+    const health = computeAuditHealth(items.filter(i => i.status === 'done').map(i => draftVerdict(i.rounds)));
     const lines = [
       '# 依据核查 · 整篇体检报告', '',
       `- **导出时间**：${new Date().toLocaleString('zh-CN')}`,
       `- **核查模式**：${byId('feedback-mode').textContent}`,
       `- **总句数**：${items.length}`,
       `- **统计**：有据支持 ${counts.supported} · 证据不足 ${counts.insufficient} · 与原文矛盾 ${counts.contradicted}`,
+      `- **循证健康分**：${health.score} / 100（${health.label}）`,
       '', '## 汇总看板', '',
       '| # | 汇报句 | 判定 | 轮数 | 耗时 |',
       '| --- | --- | --- | --- | --- |',
@@ -1432,6 +1874,41 @@ export function initVerify(hub) {
         }
       });
     });
+    if (draft.peer.data) {
+      const review = draft.peer.data;
+      lines.push('## AI 审稿人总评', '', review.overallVerdict, '', '### 扎实亮点', '');
+      review.strengths.forEach(s => lines.push(`- ${s}`));
+      lines.push('');
+      if (review.criticalFlaws.length) {
+        lines.push('### 致命硬伤修复清单', '');
+        review.criticalFlaws.forEach(f => lines.push(`- **[${f.fixPriority}] ${f.type}**：${f.issue}${f.action ? ` → 改法：${f.action}` : ''}`));
+        lines.push('');
+      }
+      lines.push('### 答辩 / 组会 3 大尖锐追问预演', '');
+      review.defenseQuestions.forEach((q, i) => {
+        lines.push(`${i + 1}. ${q.question}`);
+        if (q.intent) lines.push(`   - 审稿人意图：${q.intent}`);
+        if (q.responseTip) lines.push(`   - 严谨回应思路：${q.responseTip}`);
+      });
+      lines.push('');
+    }
+    if (draft.refCheck.items?.length) {
+      const s = draft.refCheck.summary;
+      lines.push('## 参考文献真实性体检', '',
+        `- **统计**：共 ${s.total} 条 · 🟢 已核实 ${s.verified} · 🔴 已撤稿 ${s.retracted} · 🟡 未查到 ${s.unverified} · ⚪ 网络受阻 ${s.error}`, '');
+      const statusLabel = { verified: '🟢 已核实', retracted: '🔴 已撤稿', unverified: '🟡 未查到', error: '⚪ 网络受阻' };
+      draft.refCheck.items.forEach((item, i) => {
+        lines.push(`${i + 1}. **[${statusLabel[item.status] || item.status}]** ${item.raw}`);
+        if (item.matchedTitle) {
+          const meta = [item.year, item.venue, item.citedBy != null ? `Cited ${item.citedBy}` : null].filter(Boolean).join(' · ');
+          lines.push(`   - 匹配：${item.matchedTitle}${meta ? `（${meta}）` : ''}`);
+        }
+        if (item.doi) lines.push(`   - DOI：${item.doi}`);
+        if (item.status === 'retracted') lines.push('   - ⚠ 该文献已被撤稿，引用需极其谨慎并明确说明。');
+        if (item.status === 'unverified') lines.push('   - ⚠ 未在学术库匹配到，疑似 AI 编造或题录有误，请人工核对。');
+      });
+      lines.push('');
+    }
     const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = el('a');
@@ -1544,6 +2021,11 @@ export function initVerify(hub) {
   byId('draft-src-self').onclick = () => setDraftSource('self');
   byId('draft-cand-top').onclick = () => { draft.candidates.forEach((c, i) => { c.selected = i < 10; }); render(); };
   byId('draft-cand-clear').onclick = () => { draft.candidates.forEach(c => { c.selected = false; }); render(); };
+  byId('draft-ai-claims').onclick = () => void aiExtractClaims();
+  byId('ref-check-toggle').onclick = () => { draft.refPanelOpen = !draft.refPanelOpen; render(); };
+  byId('ref-check-paste-toggle').onclick = () => { draft.refPasteOpen = !draft.refPasteOpen; render(); };
+  byId('ref-check-parse').onclick = parseRefPaste;
+  byId('ref-check-run').onclick = () => void runRefCheck();
   byId('draft-file').onchange = (event) => {
     const [file] = event.target.files;
     event.target.value = '';

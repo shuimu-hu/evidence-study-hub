@@ -87,7 +87,7 @@
         <div class="chat-area" id="chatArea">
           <section class="welcome" id="welcome">
             <div class="hero-orb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="m8.5 11 1.8 1.8 3.2-3.6"/></svg></div>
-            <span class="welcome-eyebrow">PRIMARY SOURCES · 无需 API KEY</span>
+            <span class="welcome-eyebrow">PRIMARY SOURCES · 直连一手来源</span>
             <h1>让每个结论，<span>都有据可查。</span></h1>
             <p class="welcome-copy">直连一手检索：实时打开论文原文、统计局原表与引语考证页面，<br>给出判定、逐字引文与来源链接。配置模型后可切换 AI 对话模式。</p>
             <div class="suggestions" id="suggestions"></div>
@@ -98,7 +98,7 @@
             <div class="batch-wrap">
               <div class="batch-head">
                 <div class="batch-head-text">
-                  <span class="batch-eyebrow">BATCH VERIFY · 无需 API KEY</span>
+                  <span class="batch-eyebrow">BATCH VERIFY · 逐句溯源核查</span>
                   <h2>整段多句 · 批量核查</h2>
                   <p>粘贴一段综述或汇报稿，按中英文句末标点自动拆句，逐条直连一手来源核查（并发 ≤ 2）。</p>
                 </div>
@@ -163,7 +163,7 @@
               </div>
             </div>
           </div>
-          <div class="composer-footnote"><span class="privacy-dot" aria-hidden="true"></span><span id="composerHint">直连模式无需 API Key · Enter 发送，Shift+Enter 换行</span></div>
+          <div class="composer-footnote"><span class="privacy-dot" aria-hidden="true"></span><span id="composerHint">直连一手来源 · Enter 发送，Shift+Enter 换行</span></div>
         </footer>
       </section>
 
@@ -240,7 +240,7 @@
                 <div id="draft-import-box" hidden>
                   <div class="v-drop" id="draftDrop" tabindex="0" role="button" aria-label="拖入或点击导入论文 / 汇报稿">
                     <strong>⬆ 拖入或点击导入论文 / 汇报稿</strong>
-                    <span id="draft-drop-hint">.pdf / .docx / .md / .txt · 本地免 Key 清洗噪点 + 断言风险打分</span>
+                    <span id="draft-drop-hint">.pdf / .docx / .md / .txt · 智能清洗噪点与论断风险识别</span>
                   </div>
                   <input id="draft-file" type="file" accept=".pdf,.docx,.md,.txt,application/pdf,text/markdown,text/plain" hidden>
                   <p id="draft-import-status" class="note" role="status"></p>
@@ -248,11 +248,31 @@
                     <div class="draft-cand-head">
                       <strong>候选断言清单</strong>
                       <span id="draft-cand-count" class="note"></span>
+                      <button id="draft-ai-claims" class="v-mini-btn ai-claims-btn" type="button" hidden>✨ AI 智能提炼核心论断</button>
                       <button id="draft-cand-top" class="v-mini-btn" type="button">勾选 Top 10</button>
                       <button id="draft-cand-clear" class="v-mini-btn" type="button">清空勾选</button>
                     </div>
                     <div id="draft-cand-list"></div>
+                    <p id="draft-ai-status" class="note" role="status"></p>
                   </div>
+                </div>
+                <div class="draft-run-row">
+                  <button id="ref-check-toggle" class="v-mini-btn" type="button" aria-expanded="false">📚 参考文献体检</button>
+                </div>
+                <div id="ref-check-panel" hidden>
+                  <div class="ref-check-head">
+                    <strong>参考文献真实性 · 撤稿核验</strong>
+                    <span id="ref-check-count" class="note"></span>
+                    <button id="ref-check-paste-toggle" class="v-mini-btn" type="button" aria-expanded="false">粘贴文献列表</button>
+                    <button id="ref-check-run" class="v-mini-btn ref-run-btn" type="button">核验文献真实性</button>
+                  </div>
+                  <div id="ref-check-paste" hidden>
+                    <textarea id="ref-check-input" rows="4" maxlength="8000" placeholder="粘贴参考文献列表（[1] / 1. 编号或逐行一条，最多 15 条）"></textarea>
+                    <button id="ref-check-parse" class="v-mini-btn" type="button">解析粘贴的文献</button>
+                  </div>
+                  <p id="ref-check-status" class="note" role="status"></p>
+                  <div id="ref-check-summary" hidden></div>
+                  <div id="ref-check-list"></div>
                 </div>
                 <p class="note">每句先按本地 BM25 自动召回 Top-4 最相关段落，再顺序送当前模型核查，可随时停止。</p>
                 <button id="draft-run" class="v-btn primary">开始整篇体检</button>
@@ -364,7 +384,7 @@
     </div>
   </div>
 
-  <!-- 课表统一导入（AI 截图识课表 / 免 Key 教务文本 / .ics） -->
+  <!-- 课表统一导入（AI 截图识课表 / 教务文本 / .ics） -->
   <div class="modal-overlay" id="ttImportOverlay" role="dialog" aria-modal="true" aria-labelledby="ttImportTitle">
     <div class="modal modal-wide">
       <h3 id="ttImportTitle">导入课表</h3>
@@ -381,12 +401,12 @@
         <img id="ttImgPreview" alt="课表截图预览" hidden>
         <div class="tt-import-actions">
           <button class="m-btn primary" id="ttImgParse" type="button">AI 识别课表</button>
-          <button class="m-btn" id="ttImgToText" type="button" hidden>改用免 Key 文本导入 →</button>
+          <button class="m-btn" id="ttImgToText" type="button" hidden>改用文本导入 →</button>
         </div>
         <p class="bk-status" id="ttImgStatus" role="status"></p>
       </div>
       <div id="ttImpTextPanel" hidden>
-        <label class="field-label" for="ttTextImport">逐行粘贴课表文本（| 或 Tab 分隔，免 Key 本地毫秒解析）</label>
+        <label class="field-label" for="ttTextImport">逐行粘贴课表文本（| 或 Tab 分隔，本地毫秒解析）</label>
         <textarea id="ttTextImport" rows="6" placeholder="高等数学 | 周一 1-2节 | 1-16周 | 单周 | 教1-201 | 张教授&#10;大学英语 | 周三 3-4节 | 1-16周 | 每周 | 外语楼305 | 李慧"></textarea>
         <div class="tt-import-actions">
           <button class="m-btn primary" id="ttTextParse" type="button">解析文本</button>
@@ -416,7 +436,7 @@
   <div class="modal-overlay" id="llmOverlay" role="dialog" aria-modal="true" aria-labelledby="llmTitle">
     <div class="modal">
       <h3 id="llmTitle">模型与工具设置</h3>
-      <p class="llm-hint"><span class="llm-status" id="llmStatus">未配置模型</span><br>「一手检索」直连模式无需任何配置。配置兼容 OpenAI 接口的模型后：一手检索可切换 AI 对话并自动调用检索工具；依据核查将使用当前激活配置（服务端 .env 可作兜底）；辅助学习、循证刷题与英语词卡的 AI 引导 / 出题 / 批改同样复用当前激活配置，未配置时自动降级为免 Key 体验；课表「截图识课表」使用识图模型。思考等级按 reasoning_effort / thinking 参数下发，接口不支持时自动按默认重试。密钥仅保存在本机浏览器，只发送到你填写的接口地址；Tavily key 仅用于搜索增强。</p>
+      <p class="llm-hint"><span class="llm-status" id="llmStatus">未配置模型</span><br>「一手检索」直连模式无需任何配置。配置兼容 OpenAI 接口的模型后：一手检索可切换 AI 对话并自动调用检索工具；依据核查将使用当前激活配置（服务端 .env 可作兜底）；辅助学习、循证刷题与英语词卡的 AI 引导 / 出题 / 批改同样复用当前激活配置，未配置时自动降级为本地体验；课表「截图识课表」使用识图模型。思考等级按 reasoning_effort / thinking 参数下发，接口不支持时自动按默认重试。密钥仅保存在本机浏览器，只发送到你填写的接口地址；Tavily key 仅用于搜索增强。</p>
       <div class="f-row"><label for="llmProfile">已存模型配置</label><div class="llm-profile-row"><select id="llmProfile"></select><button class="m-btn" id="llmNew" type="button">新增</button></div></div>
       <div class="f-row"><label for="llmName">配置名称</label><input id="llmName" placeholder="如：DeepSeek 官方（留空则用模型名）" maxlength="40"></div>
       <div class="f-row"><label for="llmBase">接口地址（Base URL）</label><input id="llmBase" placeholder="https://api.openai.com/v1" maxlength="200"></div>

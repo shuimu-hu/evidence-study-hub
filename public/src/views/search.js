@@ -467,8 +467,8 @@ export function initSearch(hub) {
     byId('composerHint').textContent = mode === 'ai'
       ? 'AI 对话模式：模型自动决定是否调用一手检索工具 · Enter 发送'
       : isBatch
-        ? '批量核查无需 API Key · 拆句后逐条直连一手来源，并发 ≤ 2'
-        : '直连模式无需 API Key · Enter 发送，Shift+Enter 换行';
+        ? '批量核查 · 拆句后逐条直连一手来源，并发 ≤ 2'
+        : '直连一手来源 · Enter 发送，Shift+Enter 换行';
     updateTokenStat();
     updateHeader();
   }

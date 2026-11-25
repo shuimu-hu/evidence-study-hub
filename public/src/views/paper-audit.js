@@ -236,6 +236,135 @@ function paragraphInClaimZone(p) {
   return INLINE_CLAIM.test(first) || headingRole(first) === 'claim';
 }
 
+// ---- Grammarly 词级红绿 Diff：中英混合分词（中文单字 / 英文数字按词 / 标点空白保留）+ 轻量 LCS ----
+const DIFF_TOKEN = /[A-Za-z0-9]+(?:['’.-][A-Za-z0-9]+)*|[一-鿿]|\s+|[\s\S]/g;
+const DIFF_LCS_CAP = 40000; // 中段 token 数乘积超过该值时降级为整段删+增，避免长文卡顿
+
+export function diffClaimRewrite(original, suggested) {
+  const a = String(original ?? '').match(DIFF_TOKEN) || [];
+  const b = String(suggested ?? '').match(DIFF_TOKEN) || [];
+  const ops = [];
+  const push = (type, tokens) => {
+    if (!tokens.length) return;
+    const text = tokens.join('');
+    const last = ops[ops.length - 1];
+    if (last && last.type === type) last.text += text;
+    else ops.push({ type, text });
+  };
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let endA = a.length, endB = b.length;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA--; endB--; }
+  push('same', a.slice(0, start));
+  const midA = a.slice(start, endA), midB = b.slice(start, endB);
+  if (midA.length * midB.length > DIFF_LCS_CAP) {
+    push('del', midA);
+    push('ins', midB);
+  } else if (midA.length || midB.length) {
+    const n = midA.length, m = midB.length, w = m + 1;
+    const dp = new Uint32Array((n + 1) * w);
+    for (let i = n - 1; i >= 0; i--) {
+      for (let j = m - 1; j >= 0; j--) {
+        dp[i * w + j] = midA[i] === midB[j]
+          ? dp[(i + 1) * w + j + 1] + 1
+          : Math.max(dp[(i + 1) * w + j], dp[i * w + j + 1]);
+      }
+    }
+    let i = 0, j = 0;
+    while (i < n && j < m) {
+      if (midA[i] === midB[j]) { push('same', [midA[i]]); i++; j++; }
+      else if (dp[(i + 1) * w + j] >= dp[i * w + j + 1]) { push('del', [midA[i]]); i++; }
+      else { push('ins', [midB[j]]); j++; }
+    }
+    push('del', midA.slice(i));
+    push('ins', midB.slice(j));
+  }
+  push('same', a.slice(endA));
+  return ops;
+}
+
+// ---- FActScore 循证健康度：已完成项均分（supported=100 / insufficient=45 / contradicted=0） ----
+const HEALTH_POINTS = { supported: 100, insufficient: 45, contradicted: 0 };
+
+export function computeAuditHealth(items) {
+  const counts = { supported: 0, insufficient: 0, contradicted: 0 };
+  let total = 0, sum = 0;
+  for (const item of items || []) {
+    const label = typeof item === 'string' ? item : item?.label;
+    if (!Object.hasOwn(HEALTH_POINTS, label)) continue;
+    counts[label]++;
+    total++;
+    sum += HEALTH_POINTS[label];
+  }
+  const score = total ? Math.round(sum / total) : 0;
+  const grade = score >= 85 ? 'high' : score >= 60 ? 'mid' : 'low';
+  const label = grade === 'high' ? '证据稳健' : grade === 'mid' ? '需要润色' : '存在硬伤';
+  return { score, grade, label, counts: { ...counts, total } };
+}
+
+// ---- 参考文献提取：References / 参考文献 / Bibliography 区块，遇致谢 / 附录截断 ----
+const REF_HEAD = /^(?:references|bibliography|参考文献|引用文献)$/i;
+const REF_STOP = /^(?:acknowledg(?:e)?ments?|appendix(?:\s+[A-Z0-9][\w.-]*)?|supplementary(?:\s+materials?)?|致谢|附录|补充材料)$/i;
+const REF_MARK = /^\s*(?:\[\d+\]|\d+[.)、．])\s*\S/;
+
+function parseRefEntry(raw, index) {
+  const cleaned = raw.replace(/^\s*(?:\[\d+\]|\d+[.)、．])\s*/, '').trim();
+  const doiMatch = cleaned.match(/10\.\d{4,9}\/[^\s"'<>）)]+/);
+  const doi = doiMatch ? doiMatch[0].replace(/[.,;，。；]+$/, '').toLowerCase() : null;
+  const yearMatch = cleaned.match(/(?:1[89]\d{2}|20\d{2})/);
+  const year = yearMatch ? Number(yearMatch[0]) : null;
+  const noLink = cleaned.replace(/https?:\/\/\S+/gi, '').replace(/doi\s*[:：]?\s*10\.\d{4,9}\/\S+/gi, '').trim();
+  let title = null;
+  const apa = noLink.match(/\((?:1[89]\d{2}|20\d{2})\)\.\s*([^.。]+)/);
+  if (apa) {
+    title = apa[1].trim();
+  } else {
+    const segments = noLink.split(/(?<=[.。])\s+/).map(s => s.replace(/[.。]\s*$/, '').trim()).filter(Boolean);
+    const candidates = segments.filter(s => !/(?:1[89]\d{2}|20\d{2})/.test(s));
+    const pick = candidates.length > 1 ? candidates[1] : candidates[0];
+    if (pick) title = pick.replace(/\[[JCDMNR]\]\s*$/, '').trim() || null;
+  }
+  return { id: `r${index + 1}`, raw, doi, year, title };
+}
+
+export function extractPaperReferences(paragraphs, { maxRefs = 15 } = {}) {
+  const lines = [];
+  let inRefs = false;
+  let done = false;
+  for (const p of paragraphs || []) {
+    if (done) break;
+    const lh = /^§\s*(.+)$/.exec(String(p?.label || ''));
+    const labelHead = lh ? stripHeadPrefix(lh[1]).replace(/[:：]\s*$/, '') : '';
+    if (labelHead && REF_STOP.test(labelHead)) { if (inRefs) done = true; continue; }
+    if (labelHead && REF_HEAD.test(labelHead)) inRefs = true;
+    for (const rawLine of String(p?.text || '').split('\n')) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      const head = line.length <= 48 && !/[。！？]/.test(line) ? stripHeadPrefix(line).replace(/[:：]\s*$/, '') : '';
+      if (head && REF_STOP.test(head)) { if (inRefs) done = true; break; }
+      if (head && REF_HEAD.test(head)) { inRefs = true; continue; }
+      if (inRefs) lines.push(line);
+    }
+  }
+  if (!lines.length) return [];
+  const entries = [];
+  if (lines.some(l => REF_MARK.test(l))) {
+    let buf = [];
+    for (const line of lines) {
+      if (REF_MARK.test(line)) {
+        if (buf.length) entries.push(buf.join(' '));
+        buf = [line];
+      } else if (buf.length) {
+        buf.push(line);
+      }
+    }
+    if (buf.length) entries.push(buf.join(' '));
+  } else {
+    entries.push(...lines);
+  }
+  return entries.slice(0, maxRefs).map((raw, i) => parseRefEntry(raw, i));
+}
+
 // 拆句 → 过滤 → 风险打分 → 去重 → 按分数降序，默认勾选 Top defaultSelect，勾选上限 maxSelect。
 export function extractScoredClaims(paragraphs, { maxCandidates = 40, defaultSelect = 10, maxSelect = 15 } = {}) {
   const all = [];
