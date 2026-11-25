@@ -1,0 +1,1295 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>循证学习工作台 · Elite Design-Engineering Prototype (Impeccable × Emil × Jakub)</title>
+<style>
+  /* ==========================================================================
+     ELITE DESIGN ENGINEERING SYSTEM
+     Built strictly under:
+       - pbakaus/impeccable (Operate+Read mode, OKLCH tinted neutrals, zero card-in-card)
+       - emilkowalski/skills (--ease-out, <=200ms, active scale(0.97), origin-aware modal)
+       - jakubkrehel/interfaces.dev (concentric radii, layered shadows, optical alignment)
+       - Leonxlnx/taste-skill (editorial hierarchy, zero neon/orb slop, zero fake mockups)
+     ========================================================================== */
+
+  :root {
+    --serif: "Newsreader", "Iowan Old Style", "Georgia", "Songti SC", "STSong", "Noto Serif SC", serif;
+    --sans: "PingFang SC", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
+    /* OKLCH Warm Tinted Neutrals — Signature Light Atelier */
+    --bg:           oklch(0.975 0.006 82);
+    --rail:         oklch(0.952 0.008 82);
+    --surface:      oklch(0.996 0.002 82);
+    --surface-tint: oklch(0.935 0.009 82 / 0.55);
+    --surface-press:oklch(0.915 0.011 82 / 0.75);
+
+    --ink:          oklch(0.185 0.012 75);
+    --ink-2:        oklch(0.415 0.012 75);
+    --ink-3:        oklch(0.565 0.010 75);
+    --ink-4:        oklch(0.700 0.008 75);
+
+    --hairline:     oklch(0.22 0.012 75 / 0.085);
+    --hairline-2:   oklch(0.22 0.012 75 / 0.145);
+
+    /* Single Editorial Brand Accent (Terracotta Clay) + Semantic Verification Sage */
+    --accent:       oklch(0.545 0.155 34);
+    --accent-hover: oklch(0.485 0.160 34);
+    --accent-soft:  oklch(0.545 0.155 34 / 0.09);
+    --accent-ink:   oklch(0.99 0.003 82);
+
+    --verify:       oklch(0.49 0.115 156);
+    --verify-soft:  oklch(0.49 0.115 156 / 0.10);
+
+    --warn:         oklch(0.58 0.14 68);
+    --warn-soft:    oklch(0.58 0.14 68 / 0.11);
+
+    /* Jakub Krehel Layered Semi-Transparent Elevation Shadows (No harsh solid borders) */
+    --shadow-elevated:
+      0 0 0 1px oklch(0.2 0.012 75 / 0.065),
+      0 1px 2px oklch(0.2 0.012 75 / 0.04),
+      0 10px 28px -8px oklch(0.2 0.015 75 / 0.075),
+      0 2px 6px -1px oklch(0.2 0.012 75 / 0.03);
+    --shadow-pill:
+      0 0 0 1px oklch(0.2 0.012 75 / 0.07),
+      0 1px 2px oklch(0.2 0.012 75 / 0.05);
+    --shadow-modal:
+      0 0 0 1px oklch(0.2 0.012 75 / 0.08),
+      0 24px 64px -16px oklch(0.15 0.015 75 / 0.22),
+      0 8px 20px -6px oklch(0.15 0.015 75 / 0.08);
+  }
+
+  body.dark {
+    /* OKLCH Warm Obsidian Darkroom — Zero Pure Black, Zero Neon */
+    --bg:           oklch(0.155 0.008 75);
+    --rail:         oklch(0.132 0.007 75);
+    --surface:      oklch(0.192 0.009 75);
+    --surface-tint: oklch(0.255 0.010 75 / 0.55);
+    --surface-press:oklch(0.285 0.011 75 / 0.8);
+
+    --ink:          oklch(0.935 0.007 82);
+    --ink-2:        oklch(0.735 0.009 82);
+    --ink-3:        oklch(0.565 0.009 82);
+    --ink-4:        oklch(0.415 0.008 82);
+
+    --hairline:     oklch(0.95 0.006 82 / 0.075);
+    --hairline-2:   oklch(0.95 0.006 82 / 0.135);
+
+    --accent:       oklch(0.685 0.145 38);
+    --accent-hover: oklch(0.735 0.140 38);
+    --accent-soft:  oklch(0.685 0.145 38 / 0.14);
+    --accent-ink:   oklch(0.15 0.01 40);
+
+    --verify:       oklch(0.73 0.12 156);
+    --verify-soft:  oklch(0.73 0.12 156 / 0.13);
+
+    --warn:         oklch(0.77 0.13 74);
+    --warn-soft:    oklch(0.77 0.13 74 / 0.13);
+
+    --shadow-elevated:
+      0 0 0 1px oklch(0.98 0.005 82 / 0.08),
+      0 1px 0 inset oklch(0.98 0.005 82 / 0.05),
+      0 14px 36px -10px oklch(0 0 0 / 0.45),
+      0 2px 6px oklch(0 0 0 / 0.28);
+    --shadow-pill:
+      0 0 0 1px oklch(0.98 0.005 82 / 0.09),
+      0 1px 0 inset oklch(0.98 0.005 82 / 0.06),
+      0 2px 6px oklch(0 0 0 / 0.25);
+    --shadow-modal:
+      0 0 0 1px oklch(0.98 0.005 82 / 0.11),
+      0 1px 0 inset oklch(0.98 0.005 82 / 0.07),
+      0 32px 80px -12px oklch(0 0 0 / 0.7);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.55;
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overflow: hidden;
+    transition: background-color 220ms var(--ease-out), color 220ms var(--ease-out);
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: 0; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* ==========================================================================
+     APP SHELL — Recessed Rail + Breathable Single-Plane Canvas
+     ========================================================================== */
+  .shell {
+    display: grid;
+    grid-template-columns: 236px minmax(0, 1fr);
+    height: 100dvh;
+  }
+
+  /* Left Navigation Rail (Separated by tonal recess, zero heavy border) */
+  .rail {
+    background: var(--rail);
+    border-right: 1px solid var(--hairline);
+    padding: 16px 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    overflow-y: auto;
+    user-select: none;
+  }
+
+  .brand-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 8px;
+  }
+  .brand-id {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand-seal {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: var(--ink);
+    color: var(--bg);
+    display: grid;
+    place-items: center;
+    font-family: var(--serif);
+    font-size: 14px;
+    font-weight: 700;
+    font-style: italic;
+    letter-spacing: -0.04em;
+    flex-shrink: 0;
+  }
+  .brand-text strong {
+    display: block;
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+  }
+  .brand-text span {
+    display: block;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--ink-3);
+    letter-spacing: 0.08em;
+    margin-top: 2px;
+  }
+
+  .rail-section {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .rail-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ink-3);
+    padding: 0 10px 6px;
+    letter-spacing: 0.02em;
+  }
+  .nav-btn {
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--ink-2);
+    font-size: 13px;
+    font-weight: 450;
+    text-align: left;
+    transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 110ms var(--ease-out);
+  }
+  .nav-btn svg {
+    width: 15px;
+    height: 15px;
+    stroke-width: 1.75;
+    color: var(--ink-3);
+    flex-shrink: 0;
+    /* Optical vertical nudge for crisp alignment with Chinese+Latin baseline */
+    transform: translateY(-0.5px);
+    transition: color 140ms var(--ease-out);
+  }
+  .nav-btn:hover { background: var(--surface-tint); color: var(--ink); }
+  .nav-btn:hover svg { color: var(--ink-2); }
+  .nav-btn:active { transform: scale(0.98); }
+  .nav-btn.active {
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 550;
+    box-shadow: var(--shadow-pill);
+  }
+  .nav-btn.active svg { color: var(--accent); }
+  .nav-meta {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .recent-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .recent-btn {
+    height: 31px;
+    padding: 0 10px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--ink-3);
+    font-size: 12.5px;
+    text-align: left;
+    transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+  }
+  .recent-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .recent-btn:hover { background: var(--surface-tint); color: var(--ink); }
+
+  .rail-foot {
+    margin-top: auto;
+    padding: 12px 10px 2px;
+    border-top: 1px solid var(--hairline);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+  .privacy-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--verify);
+    flex-shrink: 0;
+  }
+
+  /* ==========================================================================
+     MAIN CANVAS
+     ========================================================================== */
+  .canvas {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  /* Whisper-Quiet Header Bar */
+  .topbar {
+    height: 52px;
+    padding: 0 clamp(20px, 4vw, 48px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .top-date {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--ink-3);
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .quiet-btn {
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-2);
+    transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 110ms var(--ease-out);
+    font-variant-numeric: tabular-nums;
+  }
+  .quiet-btn:hover { background: var(--surface-tint); color: var(--ink); }
+  .quiet-btn:active { transform: scale(0.97); }
+  .quiet-btn.running { background: var(--accent-soft); color: var(--accent); }
+  .quiet-btn kbd {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--ink-3);
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--surface-tint);
+  }
+  .quiet-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  /* Scrollable Single-Plane Workspace */
+  .scroll-area {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: clamp(24px, 4vh, 44px) clamp(20px, 4vw, 48px) 64px;
+  }
+  .scroll-area::-webkit-scrollbar { width: 8px; }
+  .scroll-area::-webkit-scrollbar-thumb {
+    background: var(--hairline-2);
+    border-radius: 8px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  .desk {
+    max-width: 920px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 44px;
+  }
+
+  /* ==========================================================================
+     ZONE 1: EDITORIAL GREETING + TACTILE COMPOSER (Single Focal Point)
+     ========================================================================== */
+  .hero-zone {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .hero-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .hero-title {
+    font-family: var(--serif);
+    font-size: clamp(28px, 3.2vw, 38px);
+    font-weight: 600;
+    letter-spacing: -0.028em;
+    line-height: 1.18;
+    color: var(--ink);
+  }
+  .hero-title em {
+    font-style: italic;
+    font-weight: 500;
+    color: var(--accent);
+  }
+  .hero-progress {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 5px;
+    font-size: 12px;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .progress-hair {
+    width: 76px;
+    height: 3px;
+    border-radius: 99px;
+    background: var(--hairline-2);
+    overflow: hidden;
+  }
+  .progress-hair i {
+    display: block;
+    height: 100%;
+    width: 82%;
+    background: var(--verify);
+    border-radius: 99px;
+  }
+
+  /* Tactile Elevated Composer — Concentric Radius: Outer 18px = Inner 12px + Padding 6px */
+  .composer-shell {
+    background: var(--surface);
+    border-radius: 18px;
+    padding: 6px;
+    box-shadow: var(--shadow-elevated);
+    transition: box-shadow 180ms var(--ease-out);
+  }
+  .composer-shell:focus-within {
+    box-shadow:
+      0 0 0 1.5px var(--accent),
+      0 16px 40px -12px oklch(0.2 0.02 34 / 0.14);
+  }
+  .composer-input-wrap {
+    padding: 12px 14px 8px;
+  }
+  .composer-input {
+    width: 100%;
+    border: 0;
+    outline: 0;
+    resize: none;
+    background: transparent;
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--ink);
+    min-height: 52px;
+  }
+  .composer-input::placeholder { color: var(--ink-3); }
+
+  .composer-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 4px 6px 4px 6px;
+    flex-wrap: wrap;
+  }
+
+  /* Emil Kowalski Sliding Segmented Control (Concentric: 12px outer, 3px pad, 9px thumb) */
+  .seg-track {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    padding: 3px;
+    border-radius: 12px;
+    background: var(--rail);
+  }
+  .seg-indicator {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    left: 3px;
+    border-radius: 9px;
+    background: var(--surface);
+    box-shadow: var(--shadow-pill);
+    transition: transform 200ms var(--ease-out), width 200ms var(--ease-out);
+    pointer-events: none;
+  }
+  .seg-btn {
+    position: relative;
+    z-index: 1;
+    height: 28px;
+    padding: 0 11px;
+    border-radius: 9px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink-3);
+    transition: color 160ms var(--ease-out);
+  }
+  .seg-btn:hover { color: var(--ink-2); }
+  .seg-btn.active { color: var(--ink); font-weight: 550; }
+
+  .composer-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .attach-btn {
+    height: 32px;
+    padding: 0 11px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-2);
+    transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 110ms var(--ease-out);
+  }
+  .attach-btn:hover { background: var(--surface-tint); color: var(--ink); }
+  .attach-btn:active { transform: scale(0.97); }
+  .attach-btn svg { width: 14px; height: 14px; }
+
+  .submit-btn {
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 10px;
+    background: var(--ink);
+    color: var(--bg);
+    font-size: 12.5px;
+    font-weight: 550;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: opacity 140ms var(--ease-out), transform 110ms var(--ease-out);
+  }
+  .submit-btn:hover { opacity: 0.88; }
+  .submit-btn:active { transform: scale(0.96); }
+
+  /* Whisper Starter Prompts (Zero Heavy Boxes) */
+  .starter-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 0 4px;
+  }
+  .starter-label {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    margin-right: 2px;
+  }
+  .starter-chip {
+    padding: 4px 10px;
+    border-radius: 99px;
+    font-size: 12px;
+    color: var(--ink-2);
+    background: transparent;
+    border: 1px solid var(--hairline-2);
+    transition: border-color 150ms var(--ease-out), color 150ms var(--ease-out), background-color 150ms var(--ease-out), transform 110ms var(--ease-out);
+  }
+  .starter-chip:hover { border-color: var(--ink-3); color: var(--ink); background: var(--surface); }
+  .starter-chip:active { transform: scale(0.97); }
+
+  /* ==========================================================================
+     ZONE 2: ASYMMETRIC TWO-COLUMN TODAY'S DESK (Flat Hairline Separation!)
+     ========================================================================== */
+  .desk-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(260px, 0.95fr);
+    gap: 44px;
+    align-items: start;
+  }
+
+  .sec-bar {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--hairline-2);
+    margin-bottom: 4px;
+  }
+  .sec-bar h2 {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--ink-2);
+  }
+  .sec-bar span, .sec-bar button {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-3);
+    transition: color 140ms var(--ease-out);
+  }
+  .sec-bar button:hover { color: var(--accent); }
+
+  /* Active Continuity Rows (Linear / Things 3 Craft — NO nested boxes) */
+  .stream-list {
+    display: flex;
+    flex-direction: column;
+  }
+  .stream-row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 15px 10px;
+    margin: 0 -10px;
+    border-radius: 11px;
+    border-bottom: 1px solid var(--hairline);
+    cursor: pointer;
+    transition: background-color 150ms var(--ease-out), transform 110ms var(--ease-out);
+  }
+  .stream-row:last-child { border-bottom-color: transparent; }
+  .stream-row:hover { background: var(--surface-tint); }
+  .stream-row:active { transform: scale(0.992); }
+
+  .stream-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .stream-title-group {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+  }
+  .stream-kicker {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--ink-3);
+    flex-shrink: 0;
+  }
+  .stream-title {
+    font-size: 14px;
+    font-weight: 550;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .stream-badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 550;
+    padding: 2px 8px;
+    border-radius: 6px;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .stream-badge.ok { background: var(--verify-soft); color: var(--verify); }
+  .stream-badge.warn { background: var(--warn-soft); color: var(--warn); }
+  .stream-badge.neutral { background: var(--surface-tint); color: var(--ink-2); }
+
+  .stream-sub {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+  .stream-arrow {
+    color: var(--ink-3);
+    opacity: 0;
+    transform: translateX(-4px);
+    transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out), color 150ms var(--ease-out);
+  }
+  .stream-row:hover .stream-arrow { opacity: 1; transform: translateX(0); color: var(--accent); }
+
+  /* Inline Micro Flashcard Drawer (Zero Card-in-Card, pure tactile inline expand) */
+  .vocab-reveal {
+    margin-top: 6px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: var(--shadow-pill);
+    display: none;
+    animation: popIn 170ms var(--ease-out) both;
+  }
+  .vocab-reveal.open { display: block; }
+  .vocab-reveal strong { font-family: var(--serif); font-size: 16px; color: var(--ink); }
+  .vocab-reveal small { font-family: var(--mono); font-size: 11px; color: var(--ink-3); margin-left: 8px; }
+  .vocab-reveal p { font-size: 12.5px; color: var(--ink-2); margin-top: 4px; }
+  @keyframes popIn {
+    from { opacity: 0; transform: translateY(-4px) scale(0.985); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  /* Right Column: Today's Schedule + DDL (Notion Calendar / Cron Rhythm) */
+  .side-col {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+  .agenda-list { display: flex; flex-direction: column; }
+  .agenda-row {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 10px;
+    padding: 11px 8px;
+    margin: 0 -8px;
+    border-radius: 9px;
+    border-bottom: 1px solid var(--hairline);
+    cursor: pointer;
+    transition: background-color 140ms var(--ease-out);
+  }
+  .agenda-row:last-child { border-bottom-color: transparent; }
+  .agenda-row:hover { background: var(--surface-tint); }
+  .agenda-time {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .agenda-row.next .agenda-time { color: var(--accent); font-weight: 600; }
+  .agenda-name { font-size: 13.5px; font-weight: 500; color: var(--ink); }
+  .agenda-loc { display: block; font-size: 11.5px; color: var(--ink-3); margin-top: 1px; }
+  .agenda-tag {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .agenda-row.next .agenda-tag { color: var(--accent); font-weight: 600; }
+
+  .ddl-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--hairline);
+    font-size: 13px;
+  }
+  .ddl-row:last-child { border-bottom: 0; }
+  .ddl-days {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-3);
+  }
+  .ddl-days.urgent { color: var(--accent); font-weight: 600; }
+
+  /* ==========================================================================
+     ZONE 3: SWISS ARCHITECTURAL MODULE INDEX (Shared 1px Hairlines, ZERO Box Soup)
+     ========================================================================== */
+  .index-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--hairline-2);
+    border-left: 1px solid var(--hairline);
+  }
+  .index-cell {
+    padding: 20px 20px 18px;
+    border-right: 1px solid var(--hairline);
+    border-bottom: 1px solid var(--hairline);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    text-align: left;
+    transition: background-color 150ms var(--ease-out);
+  }
+  .index-cell:hover { background: var(--surface); }
+  .index-cell:active { background: var(--surface-tint); }
+  .index-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .index-cell:hover .index-num { color: var(--accent); }
+  .index-cell h3 {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .index-cell h3 i {
+    font-style: normal;
+    font-size: 13px;
+    color: var(--ink-3);
+    opacity: 0;
+    transform: translateX(-4px);
+    transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
+  }
+  .index-cell:hover h3 i { opacity: 1; transform: translateX(0); color: var(--accent); }
+  .index-cell p {
+    font-size: 12.5px;
+    color: var(--ink-3);
+    line-height: 1.55;
+  }
+
+  /* ==========================================================================
+     ORIGIN-AWARE COMMAND PALETTE (Ctrl+K) — Emil Kowalski Popover Physics
+     ========================================================================== */
+  .palette-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: oklch(0.1 0.01 75 / 0.36);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 14vh;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms var(--ease-out);
+  }
+  .palette-backdrop.open { opacity: 1; pointer-events: auto; }
+  .palette-dialog {
+    width: min(560px, calc(100vw - 32px));
+    background: var(--surface);
+    border-radius: 16px;
+    padding: 6px;
+    box-shadow: var(--shadow-modal);
+    transform-origin: top center;
+    transform: translateY(-6px) scale(0.96);
+    transition: transform 180ms var(--ease-out);
+  }
+  .palette-backdrop.open .palette-dialog { transform: translateY(0) scale(1); }
+  .palette-search {
+    width: 100%;
+    padding: 12px 14px;
+    border: 0;
+    border-bottom: 1px solid var(--hairline);
+    outline: 0;
+    background: transparent;
+    font-size: 14.5px;
+    color: var(--ink);
+  }
+  .palette-list {
+    padding: 6px 0 2px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .palette-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 12px;
+    border-radius: 10px; /* Concentric: 16px - 6px = 10px */
+    font-size: 13px;
+    color: var(--ink-2);
+    text-align: left;
+    transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
+  }
+  .palette-item:hover { background: var(--surface-tint); color: var(--ink); }
+  .palette-item kbd {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--ink-3);
+  }
+
+  /* Subtle Status Toast */
+  .toast {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 200;
+    padding: 9px 14px;
+    border-radius: 10px;
+    background: var(--ink);
+    color: var(--bg);
+    font-size: 12.5px;
+    font-weight: 500;
+    box-shadow: var(--shadow-modal);
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+    pointer-events: none;
+    transition: opacity 160ms var(--ease-out), transform 180ms var(--ease-out);
+  }
+  .toast.show { opacity: 1; transform: translateY(0) scale(1); }
+
+  @media (max-width: 960px) {
+    .shell { grid-template-columns: 1fr; }
+    .rail { display: none; }
+    .desk-split { grid-template-columns: 1fr; gap: 32px; }
+    .index-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 600px) {
+    .index-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <!-- LEFT RECESSED NAVIGATION RAIL -->
+  <aside class="rail" aria-label="主导航">
+    <div class="brand-row">
+      <div class="brand-id">
+        <div class="brand-seal" aria-hidden="true">E</div>
+        <div class="brand-text">
+          <strong>循证学习工作台</strong>
+          <span>EVIDENCE HUB</span>
+        </div>
+      </div>
+    </div>
+
+    <nav class="rail-section">
+      <button class="nav-btn active" onclick="toast('当前视图：今日总览')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/></svg>
+        <span>今日总览</span>
+      </button>
+      <button class="nav-btn" onclick="toast('切换视图：一手检索（5 通道直连）')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span>一手检索</span>
+      </button>
+      <button class="nav-btn" onclick="toast('切换视图：依据核查（FActScore 审稿台）')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3 4.5 6v5c0 4.5 3 8.2 7.5 10 4.5-1.8 7.5-5.5 7.5-10V6Z"/><path d="m9 11.5 2.2 2.2L15.5 9"/></svg>
+        <span>依据核查</span>
+        <span class="nav-meta">92</span>
+      </button>
+      <button class="nav-btn" onclick="toast('切换视图：辅助学习（Studio 概念实验室）')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5c-3.5-.5-6.5 0-8.5 1.5Z"/><path d="M12 6.5v13"/></svg>
+        <span>辅助学习</span>
+      </button>
+      <button class="nav-btn" onclick="toast('切换视图：循证刷题（76 套四级真题）')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 11.5 11.2 14 15.5 9.5"/><rect x="4" y="3.5" width="16" height="17" rx="2.5"/></svg>
+        <span>循证刷题</span>
+        <span class="nav-meta">6 错题</span>
+      </button>
+      <button class="nav-btn" onclick="toast('切换视图：英语词卡（13,582 离线词库）')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
+        <span>英语词卡</span>
+        <span class="nav-meta">14</span>
+      </button>
+      <button class="nav-btn" onclick="toast('切换视图：复习中心')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="m12 3 9 4.5-9 4.5-9-4.5Z"/><path d="m3 12.5 9 4.5 9-4.5"/></svg>
+        <span>复习中心</span>
+      </button>
+      <button class="nav-btn" onclick="toast('切换视图：本周课表（第 13 周）')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5V5.5M16 2.5V5.5"/></svg>
+        <span>本周课表</span>
+      </button>
+    </nav>
+
+    <div class="rail-section">
+      <div class="rail-label">最近考证记录</div>
+      <div class="recent-list">
+        <button class="recent-btn" onclick="toast('载入记录：Attention WMT14 BLEU 核查')"><span>Attention WMT14 BLEU 原文核查</span></button>
+        <button class="recent-btn" onclick="toast('载入记录：2025 国家统计局研发经费占比')"><span>国家统计局 R&amp;D 经费占比考证</span></button>
+        <button class="recent-btn" onclick="toast('载入记录：PubMed 间歇性禁食综述')"><span>PubMed 间歇性禁食临床共识</span></button>
+      </div>
+    </div>
+
+    <div class="rail-foot">
+      <span class="privacy-dot" aria-hidden="true"></span>
+      <span>本地存储 · 密钥零落盘</span>
+    </div>
+  </aside>
+
+  <!-- MAIN SINGLE-PLANE WORKSPACE -->
+  <main class="canvas">
+    <header class="topbar">
+      <div class="top-date">2026.11.25 · 星期三 · 第 13 教学周</div>
+      <div class="top-actions">
+        <button class="quiet-btn" id="pomoBtn" title="点击开始或暂停 25 分钟番茄专注">
+          <span class="quiet-dot" aria-hidden="true"></span>
+          <span id="pomoText">25:00</span>
+        </button>
+        <button class="quiet-btn" onclick="openPalette()">
+          <span>快速跳转</span>
+          <kbd>⌘K</kbd>
+        </button>
+        <button class="quiet-btn" id="themeBtn" title="切换暖纸浅色 / 墨石深色 (快捷键 T)">
+          <span id="themeLabel">深色</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="scroll-area">
+      <div class="desk">
+        <!-- ZONE 1: EDITORIAL GREETING + TACTILE COMPOSER -->
+        <section class="hero-zone" aria-label="快速发起循证研究">
+          <div class="hero-header">
+            <h1 class="hero-title">下午好，从<em>一手证据</em>开始今天。</h1>
+            <div class="hero-progress" title="今日词卡 18/20 + 刷题 8/10 + 专注 75 分钟">
+              <span>连续 12 天</span>
+              <span>·</span>
+              <span>今日进度 82%</span>
+              <span class="progress-hair" aria-hidden="true"><i></i></span>
+            </div>
+          </div>
+
+          <div class="composer-shell">
+            <div class="composer-input-wrap">
+              <textarea id="composerInput" class="composer-input" rows="2" placeholder="输入待核实的论文论断、数据说法或 DOI，直连 arXiv · PubMed · 官方统计原表…"></textarea>
+            </div>
+            <div class="composer-bar">
+              <div class="seg-track" id="segTrack" role="tablist" aria-label="工作模式">
+                <div class="seg-indicator" id="segIndicator" aria-hidden="true"></div>
+                <button class="seg-btn active" role="tab" aria-selected="true" data-mode="search" data-ph="输入待核实的论文论断、数据说法或 DOI，直连 arXiv · PubMed · 官方统计原表…">一手检索</button>
+                <button class="seg-btn" role="tab" aria-selected="false" data-mode="verify" data-ph="粘贴一段组会汇报或论文段落，逐句对照原文打 FActScore 并生成词级 Diff…">论文自检</button>
+                <button class="seg-btn" role="tab" aria-selected="false" data-mode="learn" data-ph="输入卡壳的定理、公式或研究概念，启动思维导图与苏格拉底式推导…">辅助学习</button>
+                <button class="seg-btn" role="tab" aria-selected="false" data-mode="practice" data-ph="搜索 76 套四级真题、考研数学真题或四六级高频词汇…">真题词库</button>
+              </div>
+              <div class="composer-right">
+                <button class="attach-btn" onclick="toast('已打开文件选择器：支持 .pdf / .docx / .pptx / .md')">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                  <span>导入论文</span>
+                </button>
+                <button class="submit-btn" onclick="runComposer()">
+                  <span>开始</span>
+                  <span aria-hidden="true">↵</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="starter-row">
+            <span class="starter-label">试试：</span>
+            <button class="starter-chip" onclick="fillPrompt('search', 'Attention Is All You Need 在 WMT 2014 英德任务上的 BLEU 值是多少？')">Attention 原文 BLEU 值</button>
+            <button class="starter-chip" onclick="fillPrompt('verify', 'Transformer 在英德翻译上比当时最佳集成模型高出 5.0 BLEU。')">核查一条组会汇报句</button>
+            <button class="starter-chip" onclick="fillPrompt('practice', '2025 年 6 月四级真题（第 1 套）')">2025.06 四级真题</button>
+          </div>
+        </section>
+
+        <!-- ZONE 2: ASYMMETRIC TWO-COLUMN TODAY'S DESK -->
+        <section class="desk-split" aria-label="今日学习流与日程">
+          <div>
+            <div class="sec-bar">
+              <h2>继续上次研究与练习</h2>
+              <span>3 项进行中</span>
+            </div>
+            <div class="stream-list">
+              <div class="stream-row" onclick="toast('回到依据核查：WMT14_Report.pdf（1 处待采纳修订）')">
+                <div class="stream-top">
+                  <div class="stream-title-group">
+                    <span class="stream-kicker">审稿</span>
+                    <span class="stream-title">WMT14_Report.pdf · 整篇论文自检</span>
+                  </div>
+                  <span class="stream-badge ok">FActScore 92</span>
+                </div>
+                <div class="stream-sub">
+                  <span>12 条核心论断已溯源 · 1 处数值偏差已生成词级修订与 3 道答辩追问</span>
+                  <span class="stream-arrow">继续 →</span>
+                </div>
+              </div>
+
+              <div class="stream-row" onclick="toast('回到循证刷题：2025.06 四级真题第 1 套')">
+                <div class="stream-top">
+                  <div class="stream-title-group">
+                    <span class="stream-kicker">刷题</span>
+                    <span class="stream-title">2025 年 6 月四级全真卷（第 1 套）</span>
+                  </div>
+                  <span class="stream-badge warn">6 道错题待消灭</span>
+                </div>
+                <div class="stream-sub">
+                  <span>已完成 34 / 57 题 · 最薄弱章节：长篇阅读段落匹配 · 含草稿白板</span>
+                  <span class="stream-arrow">继续 →</span>
+                </div>
+              </div>
+
+              <div class="stream-row" onclick="toggleVocab(event)">
+                <div class="stream-top">
+                  <div class="stream-title-group">
+                    <span class="stream-kicker">词卡</span>
+                    <span class="stream-title">四六级 + 考研高频词 · 今日 18 / 20</span>
+                  </div>
+                  <span class="stream-badge neutral">14 张到期</span>
+                </div>
+                <div class="stream-sub">
+                  <span>点击此行可原地速背下一张到期词卡（corroborate）</span>
+                  <span class="stream-arrow">展开 ↕</span>
+                </div>
+                <div class="vocab-reveal" id="vocabReveal" onclick="event.stopPropagation()">
+                  <div><strong>corroborate</strong><small>/kəˈrɒbəreɪt/ · v.</small></div>
+                  <p>证实，确证（以独立证据支持某论断）—— “Primary datasets corroborate the reported gain.”</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <aside class="side-col">
+            <div>
+              <div class="sec-bar">
+                <h2>今日课表</h2>
+                <button onclick="toast('打开完整周课表（单双周 + 1–20 周点阵）')">完整周表 →</button>
+              </div>
+              <div class="agenda-list">
+                <div class="agenda-row next" onclick="toast('进入《机器学习导论》课程空间')">
+                  <span class="agenda-time">14:00</span>
+                  <div>
+                    <span class="agenda-name">机器学习导论</span>
+                    <span class="agenda-loc">教三 204 · 关联复习卡 6 张</span>
+                  </div>
+                  <span class="agenda-tag">下节</span>
+                </div>
+                <div class="agenda-row" onclick="toast('进入《学术英语与论文写作》课程空间')">
+                  <span class="agenda-time">16:00</span>
+                  <div>
+                    <span class="agenda-name">学术英语与论文写作</span>
+                    <span class="agenda-loc">研楼 B301 · 论文自检待续</span>
+                  </div>
+                  <span class="agenda-tag">2 节</span>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div class="sec-bar">
+                <h2>近期截稿与考试</h2>
+                <button onclick="toast('打开新建 DDL 弹窗')">+ 添加</button>
+              </div>
+              <div>
+                <div class="ddl-row">
+                  <span>组会文献综述初稿</span>
+                  <span class="ddl-days urgent">2 天后</span>
+                </div>
+                <div class="ddl-row">
+                  <span>2026 四级全真模考</span>
+                  <span class="ddl-days">4 天后</span>
+                </div>
+                <div class="ddl-row">
+                  <span>数模算法实验报告</span>
+                  <span class="ddl-days">9 天后</span>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </section>
+
+        <!-- ZONE 3: SWISS ARCHITECTURAL MODULE INDEX (Shared 1px Hairlines) -->
+        <section aria-label="六大核心工作台">
+          <div class="sec-bar" style="border-bottom:0; margin-bottom:10px; padding-bottom:0;">
+            <h2>全部工作台</h2>
+            <span>6 个核心模块 · 本地隐私优先</span>
+          </div>
+          <div class="index-grid">
+            <button class="index-cell" onclick="toast('打开 01 一手检索')">
+              <div class="index-head"><span class="index-num">01</span><span>5 通道 · 7 列矩阵</span></div>
+              <h3>一手检索 <i aria-hidden="true">→</i></h3>
+              <p>直连论文原文、官方统计与技术文档，自动生成行内引用、共识条与撤稿警示。</p>
+            </button>
+            <button class="index-cell" onclick="toast('打开 02 依据核查')">
+              <div class="index-head"><span class="index-num">02</span><span>FActScore · Diff</span></div>
+              <h3>依据核查 <i aria-hidden="true">→</i></h3>
+              <p>左栏原文热力定位，右栏整篇智能抽句自检、词级红绿修订与外部补证闭环。</p>
+            </button>
+            <button class="index-cell" onclick="toast('打开 03 辅助学习')">
+              <div class="index-head"><span class="index-num">03</span><span>Studio 概念实验室</span></div>
+              <h3>辅助学习 <i aria-hidden="true">→</i></h3>
+              <p>思维导图与交互概念实验室，阶梯式苏格拉底引导，不直接甩答案。</p>
+            </button>
+            <button class="index-cell" onclick="toast('打开 04 循证刷题')">
+              <div class="index-head"><span class="index-num">04</span><span>76 套真题 · 4,675 题</span></div>
+              <h3>循证刷题 <i aria-hidden="true">→</i></h3>
+              <p>2015–2026 四级历年真题与考研竞赛题库，配希沃草稿白板与错题连对机制。</p>
+            </button>
+            <button class="index-cell" onclick="toast('打开 05 英语词卡')">
+              <div class="index-head"><span class="index-num">05</span><span>13,582 词 · 离线</span></div>
+              <h3>英语词卡 <i aria-hidden="true">→</i></h3>
+              <p>四六级与考研离线词库，间隔重复排期复习，阅读界面支持划词即查入卡。</p>
+            </button>
+            <button class="index-cell" onclick="toast('打开 06 本周课表')">
+              <div class="index-head"><span class="index-num">06</span><span>1–20 周 · AI 识图</span></div>
+              <h3>本周课表 <i aria-hidden="true">→</i></h3>
+              <p>单双周点阵与 AI 截图识课表，点击任意课程直达关联题库、导师与复习卡。</p>
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ORIGIN-AWARE COMMAND PALETTE (Ctrl+K) -->
+<div class="palette-backdrop" id="palette" onclick="if(event.target===this)closePalette()">
+  <div class="palette-dialog" role="dialog" aria-modal="true" aria-label="全局命令面板">
+    <input id="paletteInput" class="palette-search" type="text" placeholder="搜索模块、真题、词卡或最近审稿记录…">
+    <div class="palette-list">
+      <button class="palette-item" onclick="closePalette(); toast('执行：打开一手检索')"><span>前往 · 一手检索（学术 / 统计 / PubMed）</span><kbd>G S</kbd></button>
+      <button class="palette-item" onclick="closePalette(); toast('执行：导入 PDF 开始论文自检')"><span>操作 · 导入整篇论文一键自检（FActScore）</span><kbd>G V</kbd></button>
+      <button class="palette-item" onclick="closePalette(); toast('执行：进入 2025.06 四级真题')"><span>真题 · 2025 年 6 月四级历年真题（76 套）</span><kbd>G P</kbd></button>
+      <button class="palette-item" onclick="closePalette(); toggleTheme()"><span>外观 · 切换暖纸浅色 / 墨石深色模式</span><kbd>T</kbd></button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+  // ---- Emil Kowalski Sliding Segmented Indicator ----
+  const segTrack = document.getElementById('segTrack');
+  const segIndicator = document.getElementById('segIndicator');
+  const segBtns = Array.from(segTrack.querySelectorAll('.seg-btn'));
+  const composerInput = document.getElementById('composerInput');
+  let activeMode = 'search';
+
+  function moveIndicator(btn) {
+    segIndicator.style.width = btn.offsetWidth + 'px';
+    segIndicator.style.transform = `translateX(${btn.offsetLeft - 3}px)`;
+  }
+  segBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      segBtns.forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
+      btn.classList.add('active');
+      btn.setAttribute('aria-selected', 'true');
+      activeMode = btn.dataset.mode;
+      composerInput.placeholder = btn.dataset.ph;
+      moveIndicator(btn);
+      composerInput.focus();
+    });
+  });
+  window.addEventListener('load', () => moveIndicator(segBtns[0]));
+  window.addEventListener('resize', () => moveIndicator(segTrack.querySelector('.seg-btn.active')));
+
+  function fillPrompt(mode, text) {
+    const target = segBtns.find(b => b.dataset.mode === mode);
+    if (target) target.click();
+    composerInput.value = text;
+    composerInput.focus();
+  }
+
+  function runComposer() {
+    const val = composerInput.value.trim();
+    const names = { search: '一手检索', verify: '论文自检', learn: '辅助学习', practice: '真题词库' };
+    toast(val ? `[${names[activeMode]}] 已受理：${val.slice(0, 26)}${val.length > 26 ? '…' : ''}` : `已切换至「${names[activeMode]}」工作台`);
+  }
+  composerInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); runComposer(); }
+  });
+
+  // ---- Inline Vocab Reveal ----
+  function toggleVocab(e) {
+    document.getElementById('vocabReveal').classList.toggle('open');
+  }
+
+  // ---- Live Tactile Pomodoro Timer ----
+  let pomoSec = 25 * 60;
+  let pomoTimer = null;
+  const pomoBtn = document.getElementById('pomoBtn');
+  const pomoText = document.getElementById('pomoText');
+  pomoBtn.addEventListener('click', () => {
+    if (pomoTimer) {
+      clearInterval(pomoTimer); pomoTimer = null;
+      pomoBtn.classList.remove('running');
+      toast('番茄专注已暂停');
+    } else {
+      pomoBtn.classList.add('running');
+      toast('番茄专注已开始');
+      pomoTimer = setInterval(() => {
+        if (pomoSec > 0) pomoSec--;
+        const m = String(Math.floor(pomoSec / 60)).padStart(2, '0');
+        const s = String(pomoSec % 60).padStart(2, '0');
+        pomoText.textContent = `${m}:${s}`;
+      }, 1000);
+    }
+  });
+
+  // ---- OKLCH Theme Toggle (Warm Alabaster Light <-> Warm Obsidian Dark) ----
+  const themeBtn = document.getElementById('themeBtn');
+  const themeLabel = document.getElementById('themeLabel');
+  function toggleTheme() {
+    const dark = document.body.classList.toggle('dark');
+    themeLabel.textContent = dark ? '浅色' : '深色';
+    toast(dark ? '已切换：墨石深色（OKLCH 暖黑）' : '已切换：暖纸浅色（OKLCH 象牙白）');
+  }
+  themeBtn.addEventListener('click', toggleTheme);
+
+  // ---- Command Palette (Ctrl+K / Cmd+K) ----
+  const palette = document.getElementById('palette');
+  const paletteInput = document.getElementById('paletteInput');
+  function openPalette() {
+    palette.classList.add('open');
+    setTimeout(() => paletteInput.focus(), 40);
+  }
+  function closePalette() { palette.classList.remove('open'); }
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      palette.classList.contains('open') ? closePalette() : openPalette();
+    } else if (e.key === 'Escape') {
+      closePalette();
+    } else if (e.key.toLowerCase() === 't' && !['INPUT', 'TEXTAREA'].includes(e.target.tagName)) {
+      toggleTheme();
+    }
+  });
+
+  // ---- Toast ----
+  let toastTimer = null;
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+</script>
+</body>
+</html>

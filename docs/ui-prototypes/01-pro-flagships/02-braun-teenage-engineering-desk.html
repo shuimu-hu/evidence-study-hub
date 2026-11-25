@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>循证学习工作台 · Braun × Teenage Engineering 精密工业工作台</title>
+<style>
+  /* ==========================================================================
+     PRO-2: DIETER RAMS BRAUN × TEENAGE ENGINEERING × NOTHING INDUSTRIAL CRAFT
+     Strict Discipline:
+       - ZERO emojis. Pure geometric hardware marks & engraved Swiss typography.
+       - Matte anodized aluminum (#E9E7E2) / Leica darkroom charcoal (#171719).
+       - Iconic Braun ET66 tactile mechanical keycap grid with real 3px travel.
+       - Authentic Dieter Rams perforated dot-grille detail.
+       - Working Mechanical Split-Flap Focus Clock, Physical Ink Verification Stamp,
+         and Ring-Bound Flip Vocab Pad.
+     ========================================================================== */
+  :root {
+    --sans: "Helvetica Neue", "Inter", "PingFang SC", -apple-system, BlinkMacSystemFont, "Microsoft YaHei UI", sans-serif;
+    --serif: "Newsreader", Georgia, "Songti SC", "Noto Serif SC", serif;
+    --mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --spring: cubic-bezier(0.32, 1.38, 0.42, 1);
+
+    /* Matte Anodized Aluminum Light */
+    --table:     #dfddd7;
+    --chassis:   #eeece7;
+    --recess:    #e3e0d9;
+    --paper:     #faf9f5;
+    --key:       #f5f4f0;
+    --key-side:  #c9c5bc;
+    --ink:       #181817;
+    --ink-2:     #52504b;
+    --ink-3:     #848078;
+    --line:      rgba(24, 24, 23, 0.12);
+    --line-2:    rgba(24, 24, 23, 0.24);
+    --grille:    rgba(24, 24, 23, 0.18);
+
+    --orange:    #e04819;
+    --orange-dk: #9e2f0d;
+    --green:     #226b47;
+    --green-dk:  #14452d;
+    --amber:     #c47f0a;
+  }
+
+  body.dark {
+    /* Leica / TE Anodized Darkroom Charcoal */
+    --table:     #111113;
+    --chassis:   #1b1b1e;
+    --recess:    #131316;
+    --paper:     #222226;
+    --key:       #27272c;
+    --key-side:  #0d0d0f;
+    --ink:       #f2f1ec;
+    --ink-2:     #a3a199;
+    --ink-3:     #686660;
+    --line:      rgba(255, 255, 255, 0.09);
+    --line-2:    rgba(255, 255, 255, 0.18);
+    --grille:    rgba(255, 255, 255, 0.14);
+
+    --orange:    #ff5824;
+    --orange-dk: #a8330e;
+    --green:     #34c77b;
+    --green-dk:  #176b3e;
+    --amber:     #f0b43c;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { min-height: 100%; }
+  body {
+    font-family: var(--sans); font-size: 14px; line-height: 1.5;
+    background: var(--table); color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 220ms var(--ease), color 220ms var(--ease);
+    padding: clamp(14px, 2.5vw, 28px);
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: 0; }
+  .tnum { font-variant-numeric: tabular-nums; }
+
+  /* Single Precision Hardware Console Frame */
+  .console {
+    max-width: 1180px;
+    margin: 0 auto;
+    background: var(--chassis);
+    border-radius: 22px;
+    padding: clamp(20px, 3vw, 32px);
+    box-shadow:
+      0 28px 70px -20px rgba(0, 0, 0, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.65),
+      inset 0 -2px 0 rgba(0, 0, 0, 0.08),
+      0 0 0 1px var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  body.dark .console {
+    box-shadow:
+      0 32px 84px -18px rgba(0, 0, 0, 0.8),
+      inset 0 1px 0 rgba(255, 255, 255, 0.09),
+      0 0 0 1px var(--line);
+  }
+
+  /* Top Hardware Faceplate (Brand + Dieter Rams Perforated Grille + Mechanical Split-Flap Clock) */
+  .faceplate {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
+    gap: 24px;
+    padding-bottom: 22px;
+    border-bottom: 1px solid var(--line);
+  }
+  .model-tag {
+    display: flex; align-items: center; gap: 10px;
+    font-family: var(--mono); font-size: 10.5px; letter-spacing: .14em; color: var(--ink-3);
+    margin-bottom: 6px;
+  }
+  .led-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .faceplate h1 { font-size: clamp(22px, 2.4vw, 30px); font-weight: 700; letter-spacing: -0.035em; line-height: 1.15; }
+  .faceplate p { font-size: 12.5px; color: var(--ink-2); margin-top: 5px; }
+
+  /* Authentic Dieter Rams SK4 Dot Speaker Grille */
+  .speaker-grille {
+    width: 112px; height: 56px;
+    background-image: radial-gradient(var(--grille) 1.5px, transparent 1.5px);
+    background-size: 8px 8px;
+    opacity: 0.85;
+  }
+
+  /* Mechanical Split-Flap Unit */
+  .flap-unit {
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px 16px; border-radius: 14px; background: var(--recess);
+    box-shadow: inset 0 2px 5px rgba(0,0,0,0.08), 0 1px 0 rgba(255,255,255,0.4);
+  }
+  body.dark .flap-unit { box-shadow: inset 0 2px 6px rgba(0,0,0,0.6), 0 1px 0 rgba(255,255,255,0.05); }
+  .flap-pair { display: flex; align-items: center; gap: 6px; }
+  .flap {
+    position: relative; width: 54px; height: 64px; border-radius: 8px;
+    background: #141416; color: #f6f4ee; font-family: var(--mono); font-size: 32px; font-weight: 700;
+    display: grid; place-items: center; overflow: hidden;
+    box-shadow: 0 6px 14px -3px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.12);
+  }
+  .flap::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: rgba(0,0,0,0.78); }
+  .flap.tick { animation: flapDrop 240ms var(--ease); }
+  @keyframes flapDrop { 0% { transform: rotateX(0); } 48% { transform: rotateX(-40deg); } 100% { transform: rotateX(0); } }
+  .flap-ctrls { display: flex; flex-direction: column; gap: 6px; }
+
+  /* Tactile Mechanical Keycap */
+  .key {
+    height: 32px; padding: 0 13px; border-radius: 7px;
+    background: var(--key); color: var(--ink);
+    font-family: var(--mono); font-size: 11px; font-weight: 650; letter-spacing: .04em;
+    box-shadow: 0 3px 0 var(--key-side), 0 0 0 1px var(--line), inset 0 1px 0 rgba(255,255,255,0.5);
+    transition: transform 70ms ease, box-shadow 70ms ease;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  body.dark .key { box-shadow: 0 3px 0 var(--key-side), 0 0 0 1px var(--line), inset 0 1px 0 rgba(255,255,255,0.08); }
+  .key:active { transform: translateY(3px); box-shadow: 0 0 0 var(--key-side), 0 0 0 1px var(--line); }
+  .key.orange { background: var(--orange); color: #fff; box-shadow: 0 3px 0 var(--orange-dk), inset 0 1px 0 rgba(255,255,255,0.32); }
+  .key.orange:active { transform: translateY(3px); box-shadow: 0 0 0 var(--orange-dk); }
+  .key.green { background: var(--green); color: #fff; box-shadow: 0 3px 0 var(--green-dk), inset 0 1px 0 rgba(255,255,255,0.28); }
+  .key.green:active { transform: translateY(3px); box-shadow: 0 0 0 var(--green-dk); }
+
+  /* Engraved Command Query Strip */
+  .query-bay {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px 8px 16px; border-radius: 12px; background: var(--recess);
+    box-shadow: inset 0 2px 5px rgba(0,0,0,0.08), 0 0 0 1px var(--line);
+  }
+  .query-bay span { font-family: var(--mono); font-size: 11px; color: var(--orange); font-weight: 700; letter-spacing: .08em; }
+  .query-bay input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 14.5px; color: var(--ink); }
+  .query-bay input::placeholder { color: var(--ink-3); }
+
+  /* Main Instrument Deck: Proof Sheet + Spiral Vocab Pad */
+  .deck-grid { display: grid; grid-template-columns: 1.3fr 0.78fr; gap: 22px; align-items: stretch; }
+  .bay {
+    padding: 18px 20px; border-radius: 16px; background: var(--recess);
+    box-shadow: inset 0 1px 4px rgba(0,0,0,0.07), 0 0 0 1px var(--line);
+    display: flex; flex-direction: column; justify-content: space-between; gap: 16px;
+  }
+  .bay-head { display: flex; align-items: center; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); letter-spacing: .08em; }
+
+  /* Press-Proof Sheet with Physical Ink Stamp */
+  .proof {
+    position: relative; padding: 22px 24px; border-radius: 10px; background: var(--paper);
+    box-shadow: 0 10px 24px -10px rgba(0,0,0,0.16), 0 0 0 1px var(--line);
+  }
+  .proof-meta { font-family: var(--mono); font-size: 10px; color: var(--ink-3); letter-spacing: .1em; margin-bottom: 10px; display: flex; justify-content: space-between; }
+  .proof-text { font-family: var(--serif); font-size: 17px; line-height: 1.85; color: var(--ink); }
+  .del-pen { color: var(--orange); text-decoration: line-through; margin-right: 4px; }
+  .ok-pen { color: var(--green); font-weight: 700; border-bottom: 1.5px solid var(--green); }
+  .ink-stamp {
+    position: absolute; right: 20px; bottom: 16px;
+    border: 2.5px solid var(--green); color: var(--green); border-radius: 8px;
+    padding: 4px 11px; font-family: var(--mono); font-size: 12px; font-weight: 800; letter-spacing: .12em;
+    transform: rotate(-10deg) scale(2.4); opacity: 0; pointer-events: none;
+    transition: transform 240ms var(--spring), opacity 160ms;
+  }
+  .ink-stamp.on { transform: rotate(-10deg) scale(1); opacity: 0.92; }
+
+  /* Ring-Bound Index Pad */
+  .rings { display: flex; justify-content: center; gap: 16px; margin-bottom: -9px; position: relative; z-index: 2; }
+  .rings i { width: 9px; height: 20px; border-radius: 99px; border: 2.5px solid var(--ink-3); background: var(--recess); }
+  .pad-card {
+    padding: 22px 20px 18px; border-radius: 10px; background: var(--paper);
+    box-shadow: 0 4px 0 var(--key-side), 0 12px 24px -10px rgba(0,0,0,0.15), 0 0 0 1px var(--line);
+    cursor: pointer; transition: transform 220ms var(--ease), opacity 180ms;
+  }
+  .pad-card.flip { transform: rotateX(24deg) translateY(-8px); opacity: 0; }
+
+  /* Braun ET66 6-Module Keycap Matrix */
+  .et66-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+  .et-key {
+    padding: 16px 14px 14px; border-radius: 12px; background: var(--key); text-align: left;
+    box-shadow: 0 4px 0 var(--key-side), 0 0 0 1px var(--line), inset 0 1px 0 rgba(255,255,255,0.55);
+    display: flex; flex-direction: column; gap: 8px;
+    transition: transform 75ms ease, box-shadow 75ms ease;
+  }
+  body.dark .et-key { box-shadow: 0 4px 0 var(--key-side), 0 0 0 1px var(--line), inset 0 1px 0 rgba(255,255,255,0.08); }
+  .et-key:active { transform: translateY(4px); box-shadow: 0 0 0 var(--key-side), 0 0 0 1px var(--line); }
+  .et-top { display: flex; justify-content: space-between; align-items: center; font-family: var(--mono); font-size: 10px; color: var(--ink-3); }
+  .et-dot { width: 7px; height: 7px; border-radius: 50%; }
+  .et-key strong { font-size: 14px; font-weight: 700; letter-spacing: -0.02em; }
+  .et-key span { font-size: 11px; color: var(--ink-2); }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%) translateY(8px); z-index: 200;
+    padding: 8px 16px; border-radius: 8px; background: var(--ink); color: var(--paper);
+    font-family: var(--mono); font-size: 11.5px; font-weight: 600;
+    opacity: 0; pointer-events: none; transition: all 160ms var(--ease);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 980px) {
+    .faceplate, .deck-grid { grid-template-columns: 1fr; }
+    .speaker-grille { display: none; }
+    .et66-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="console">
+  <!-- HARDWARE FACEPLATE -->
+  <header class="faceplate">
+    <div>
+      <div class="model-tag"><i class="led-dot"></i><span>EVIDENCE STUDY HUB · MODEL ES-01 · WK 13</span></div>
+      <h1>循证学习工作台</h1>
+      <p>14:00 机器学习导论（教三 204）· 连续循证学习 12 天 · 组会综述截稿剩 2 天</p>
+    </div>
+
+    <div class="speaker-grille" aria-hidden="true"></div>
+
+    <div class="flap-unit">
+      <div class="flap-pair">
+        <div class="flap tnum" id="fM">25</div>
+        <span style="font-family:var(--mono);font-size:22px;font-weight:700;color:var(--orange)">:</span>
+        <div class="flap tnum" id="fS">00</div>
+      </div>
+      <div class="flap-ctrls">
+        <button class="key orange" id="fToggle" onclick="toggleClock()">START</button>
+        <div style="display:flex;gap:5px;">
+          <button class="key" onclick="addFive()">+5M</button>
+          <button class="key" onclick="toggleTheme()" id="themeKey" title="快捷键 T">DARK</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ENGRAVED COMMAND QUERY STRIP -->
+  <div class="query-bay">
+    <span>QUERY //</span>
+    <input id="qInput" type="text" placeholder="输入论断直连 arXiv / PubMed / 官方统计原表，或输入四级真题年份…" onkeydown="if(event.key==='Enter')toast('PRIMARY_QUERY → ' + (this.value || 'Attention WMT14'))">
+    <button class="key green" onclick="toast('PRIMARY_QUERY → 已连接 5 大一手来源通道')">EXECUTE ↵</button>
+  </div>
+
+  <!-- MAIN INSTRUMENT DECK -->
+  <section class="deck-grid">
+    <!-- Press-Proof Manuscript Audit Bay -->
+    <div class="bay">
+      <div class="bay-head">
+        <span>UNIT 01 // MANUSCRIPT AUDIT PROOF</span>
+        <span class="tnum" id="scoreRead" style="color:var(--orange);font-weight:700">FACTSCORE: 84</span>
+      </div>
+
+      <div class="proof">
+        <div class="proof-meta"><span>WMT14_REPORT.PDF · SECTION 6.1 · P.8</span><span>0 RETRACTIONS</span></div>
+        <p class="proof-text">
+          “Transformer (big) 在 WMT 2014 英德翻译基准中取得 <strong>28.4 BLEU</strong>，较前序最优集成模型提升超过
+          <span class="del-pen" id="delPen">5.0</span><span class="ok-pen">2.0 BLEU</span>。”
+        </p>
+        <div class="ink-stamp" id="inkStamp">VERIFIED · 96</div>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <span style="font-size:12px;color:var(--ink-2)" id="proofHint">按下右侧实体键，消去红笔偏差并在校样单上落章核验</span>
+        <div style="display:flex;gap:8px;">
+          <button class="key orange" id="stampBtn" onclick="pressStamp()">STAMP VERIFY</button>
+          <button class="key" onclick="toast('已打开完整双栏审稿台与 3 道答辩追问')">FULL AUDIT</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ring-Bound Index Card Bay -->
+    <div class="bay">
+      <div class="bay-head">
+        <span>UNIT 02 // SPIRAL LEXICON PAD</span>
+        <span class="tnum" id="dueRead">14 DUE</span>
+      </div>
+
+      <div>
+        <div class="rings" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="pad-card" id="padCard" onclick="toggleMeaning()">
+          <div style="font-family:var(--mono);font-size:10px;color:var(--orange);letter-spacing:.08em;margin-bottom:6px" id="pTag">CET-6 · ACADEMIC</div>
+          <div style="font-family:var(--serif);font-size:26px;font-weight:700;letter-spacing:-0.02em" id="pWord">corroborate</div>
+          <div style="font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin:2px 0 10px" id="pPh">/kəˈrɒbəreɪt/ · v.</div>
+          <div style="font-size:12.5px;color:var(--ink-2);line-height:1.55" id="pDef">点击纸面翻看中文释义与学术例句</div>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button class="key" onclick="nextPage(false)">AGAIN</button>
+        <button class="key green" onclick="nextPage(true)">KNOWN →</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- BRAUN ET66 6-MODULE MECHANICAL KEYCAP MATRIX -->
+  <section class="et66-grid" aria-label="六大核心工坊实体按键阵">
+    <button class="et-key" onclick="toast('MOD_01 → 一手检索（5 通道 + 7 列矩阵）')">
+      <div class="et-top"><span>01</span><i class="et-dot" style="background:var(--orange)"></i></div>
+      <strong>一手检索</strong><span>5 通道直连</span>
+    </button>
+    <button class="et-key" onclick="toast('MOD_02 → 依据核查（FActScore 审稿台）')">
+      <div class="et-top"><span>02</span><i class="et-dot" style="background:var(--green)"></i></div>
+      <strong>依据核查</strong><span>整篇抽句自检</span>
+    </button>
+    <button class="et-key" onclick="toast('MOD_03 → 辅助学习（Studio 导图与实验室）')">
+      <div class="et-top"><span>03</span><i class="et-dot" style="background:var(--amber)"></i></div>
+      <strong>辅助学习</strong><span>3 概念实验室</span>
+    </button>
+    <button class="et-key" onclick="toast('MOD_04 → 循证刷题（76 套四级真题）')">
+      <div class="et-top"><span>04</span><i class="et-dot" style="background:var(--ink-2)"></i></div>
+      <strong>循证刷题</strong><span>4,675 真题</span>
+    </button>
+    <button class="et-key" onclick="toast('MOD_05 → 英语词卡（13,582 离线词库）')">
+      <div class="et-top"><span>05</span><i class="et-dot" style="background:var(--ink-2)"></i></div>
+      <strong>英语词卡</strong><span>13,582 词</span>
+    </button>
+    <button class="et-key" onclick="toast('MOD_06 → 本周课表（单双周 + AI 识课）')">
+      <div class="et-top"><span>06</span><i class="et-dot" style="background:var(--ink-2)"></i></div>
+      <strong>本周课表</strong><span>1–20 周点阵</span>
+    </button>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+  // ---- Split-Flap Mechanical Clock ----
+  let sec = 25 * 60, timer = null;
+  function flipTo(id, v) {
+    const el = document.getElementById(id);
+    if (el.textContent !== v) { el.textContent = v; el.classList.remove('tick'); void el.offsetWidth; el.classList.add('tick'); }
+  }
+  function addFive() {
+    const m = Math.floor(sec / 60);
+    sec = (m >= 55 ? 5 : m + 5) * 60;
+    flipTo('fM', String(Math.floor(sec / 60)).padStart(2, '0'));
+    flipTo('fS', '00');
+  }
+  function toggleClock() {
+    const b = document.getElementById('fToggle');
+    if (timer) { clearInterval(timer); timer = null; b.textContent = 'RESUME'; toast('FOCUS_PAUSED'); }
+    else {
+      b.textContent = 'PAUSE'; toast('FOCUS_STARTED');
+      timer = setInterval(() => {
+        if (sec > 0) { sec--; flipTo('fM', String(Math.floor(sec / 60)).padStart(2, '0')); flipTo('fS', String(sec % 60).padStart(2, '0')); }
+      }, 1000);
+    }
+  }
+
+  // ---- Physical Verification Stamp ----
+  let stamped = false;
+  function pressStamp() {
+    stamped = !stamped;
+    document.getElementById('inkStamp').classList.toggle('on', stamped);
+    document.getElementById('delPen').style.display = stamped ? 'none' : '';
+    document.getElementById('scoreRead').textContent = stamped ? 'FACTSCORE: 96' : 'FACTSCORE: 84';
+    document.getElementById('scoreRead').style.color = stamped ? 'var(--green)' : 'var(--orange)';
+    document.getElementById('stampBtn').textContent = stamped ? 'UNDO STAMP' : 'STAMP VERIFY';
+    document.getElementById('proofHint').textContent = stamped ? '核验印章已落纸，数值与原论文 Table 2 完全一致。' : '按下右侧实体键，消去红笔偏差并在校样单上落章核验';
+    toast(stamped ? 'STAMPED // VERIFIED · 96' : 'STAMP_REVERTED');
+  }
+
+  // ---- Ring-Bound Index Card ----
+  const CARDS = [
+    { t:'CET-6 · ACADEMIC', w:'corroborate', p:'/kəˈrɒbəreɪt/ · v.', d:'证实，确证（以独立一手证据支持某论断）。' },
+    { t:'KAOYAN · RESEARCH', w:'empirical', p:'/ɪmˈpɪrɪkəl/ · adj.', d:'以实验与观测为依据的，实证的。' },
+    { t:'WRITING · CORE', w:'mitigate', p:'/ˈmɪtɪɡeɪt/ · v.', d:'缓解，减轻（误差、风险或模型幻觉）。' }
+  ];
+  let idx = 0, due = 14, showDef = false;
+  function toggleMeaning() {
+    showDef = !showDef;
+    document.getElementById('pDef').textContent = showDef ? CARDS[idx].d : '点击纸面翻看中文释义与学术例句';
+  }
+  function nextPage(known) {
+    const pad = document.getElementById('padCard');
+    pad.classList.add('flip');
+    setTimeout(() => {
+      idx = (idx + 1) % CARDS.length; showDef = false;
+      document.getElementById('pTag').textContent = CARDS[idx].t;
+      document.getElementById('pWord').textContent = CARDS[idx].w;
+      document.getElementById('pPh').textContent = CARDS[idx].p;
+      document.getElementById('pDef').textContent = '点击纸面翻看中文释义与学术例句';
+      if (known) { due = Math.max(0, due - 1); document.getElementById('dueRead').textContent = due + ' DUE'; toast('KNOWN // NEXT_CARD'); }
+      else toast('REQUEUE // NEXT_CARD');
+      pad.classList.remove('flip');
+    }, 180);
+  }
+
+  function toggleTheme() {
+    const dark = document.body.classList.toggle('dark');
+    document.getElementById('themeKey').textContent = dark ? 'LIGHT' : 'DARK';
+  }
+  document.addEventListener('keydown', e => {
+    if (!['INPUT','TEXTAREA'].includes(e.target.tagName) && e.key.toLowerCase() === 't') toggleTheme();
+  });
+
+  let tt = null;
+  function toast(msg) {
+    const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('show');
+    clearTimeout(tt); tt = setTimeout(() => el.classList.remove('show'), 2000);
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,1201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>循证学习工作台 · 大厂级高交互旗舰原型（Apple × Linear × Raycast）</title>
+<style>
+  /* ==========================================================================
+     BIG-TECH FLAGSHIP INTERACTIVE UI — Evidence Study Hub
+     Signature Craft:
+       1. Linear-grade 1px cursor-reactive metallic specular rim lighting
+       2. Apple-grade tactile physics (3D tilt + drag-to-swipe vocab card, rotary focus dial)
+       3. Perplexity-grade live streaming evidence preview + hoverable inline [1][2] popovers
+       4. macOS/Arc-grade magnetic hover Floating Module Dock
+       5. 100% OKLCH calibrated Obsidian Pro Dark & Apple Porcelain Light
+       6. Zero innerHTML, zero external CDNs, 100% adaptable to public/index.html shell
+     ========================================================================== */
+  :root {
+    --sans: "SF Pro Display", "SF Pro Text", "Inter", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+    --ease: cubic-bezier(0.23, 1, 0.32, 1);
+    --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+    /* Obsidian Pro Dark (Apple Pro × Linear Flagship) */
+    --bg:           #08090c;
+    --bg-glow:      radial-gradient(ellipse 70% 42% at 50% -8%, rgba(120, 165, 255, 0.11), rgba(45, 212, 191, 0.05) 48%, transparent 75%);
+    --surface:      rgba(20, 22, 28, 0.84);
+    --surface-solid:#13151b;
+    --surface-2:    rgba(30, 33, 42, 0.72);
+    --surface-3:    rgba(255, 255, 255, 0.055);
+    --rim:          rgba(255, 255, 255, 0.085);
+    --rim-strong:   rgba(255, 255, 255, 0.16);
+    --rim-spot:     rgba(255, 255, 255, 0.42);
+
+    --ink:          #f5f7fb;
+    --ink-2:        #a1a9ba;
+    --ink-3:        #646d80;
+
+    --accent:       #34d399;   /* Calibrated Emerald */
+    --accent-2:     #60a5fa;   /* Calibrated Sapphire */
+    --accent-ink:   #051610;
+    --accent-soft:  rgba(52, 211, 153, 0.13);
+    --warn:         #fbbf24;
+    --warn-soft:    rgba(251, 191, 36, 0.14);
+    --danger:       #fb7185;
+    --danger-soft:  rgba(251, 113, 133, 0.14);
+
+    --shadow-lg:    0 24px 64px -16px rgba(0, 0, 0, 0.68), 0 4px 16px rgba(0, 0, 0, 0.35);
+    --shadow-sm:    0 4px 16px -4px rgba(0, 0, 0, 0.4);
+  }
+
+  body.light {
+    /* Apple Porcelain Light (macOS Sequoia × Hardware White) */
+    --bg:           #f4f5f8;
+    --bg-glow:      radial-gradient(ellipse 75% 45% at 50% -10%, rgba(59, 130, 246, 0.09), rgba(16, 185, 129, 0.05) 50%, transparent 75%);
+    --surface:      rgba(255, 255, 255, 0.88);
+    --surface-solid:#ffffff;
+    --surface-2:    rgba(241, 243, 248, 0.9);
+    --surface-3:    rgba(15, 23, 42, 0.045);
+    --rim:          rgba(15, 23, 42, 0.08);
+    --rim-strong:   rgba(15, 23, 42, 0.15);
+    --rim-spot:     rgba(59, 130, 246, 0.55);
+
+    --ink:          #0f141e;
+    --ink-2:        #4b5568;
+    --ink-3:        #7b8498;
+
+    --accent:       #059669;
+    --accent-2:     #2563eb;
+    --accent-ink:   #ffffff;
+    --accent-soft:  rgba(5, 150, 105, 0.10);
+    --warn:         #d97706;
+    --warn-soft:    rgba(217, 119, 6, 0.11);
+    --danger:       #e11d48;
+    --danger-soft:  rgba(225, 29, 72, 0.10);
+
+    --shadow-lg:    0 24px 60px -18px rgba(15, 23, 42, 0.12), 0 4px 14px -4px rgba(15, 23, 42, 0.05);
+    --shadow-sm:    0 6px 20px -6px rgba(15, 23, 42, 0.08);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.55;
+    background: var(--bg);
+    color: var(--ink);
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 260ms var(--ease), color 260ms var(--ease);
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: var(--bg-glow);
+    pointer-events: none;
+    z-index: 0;
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: 0; }
+  .tnum { font-variant-numeric: tabular-nums; }
+  [hidden] { display: none !important; }
+
+  /* ==========================================================================
+     LINEAR-GRADE 1PX SPECULAR RIM CARD (Mouse-Tracking Metallic Edge)
+     ========================================================================== */
+  .spec-card {
+    position: relative;
+    border-radius: 20px;
+    background: var(--surface);
+    backdrop-filter: blur(24px) saturate(140%);
+    -webkit-backdrop-filter: blur(24px) saturate(140%);
+    box-shadow: 0 0 0 1px var(--rim), inset 0 1px 0 rgba(255,255,255,0.06), var(--shadow-lg);
+    overflow: hidden;
+  }
+  body.light .spec-card {
+    box-shadow: 0 0 0 1px var(--rim), inset 0 1px 0 rgba(255,255,255,0.9), var(--shadow-lg);
+  }
+  /* Crisp 1px mouse-following border light */
+  .spec-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: radial-gradient(320px circle at var(--mx, -400px) var(--my, -400px), var(--rim-spot), transparent 65%);
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+    z-index: 3;
+    transition: opacity 220ms var(--ease);
+  }
+
+  /* ==========================================================================
+     TOP STUDIO BAR
+     ========================================================================== */
+  .app {
+    position: relative;
+    z-index: 1;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 104px;
+  }
+  .topbar {
+    height: 58px;
+    max-width: 1180px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 0 clamp(16px, 3vw, 32px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+  }
+  .brand-gem {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: linear-gradient(145deg, #34d399, #2563eb);
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font-weight: 800;
+    font-size: 13px;
+    box-shadow: 0 6px 18px -4px rgba(52, 211, 153, 0.45), inset 0 1px 1px rgba(255,255,255,0.4);
+  }
+  .brand-text strong { display: block; font-size: 14px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.15; }
+  .brand-text span { display: block; font-family: var(--mono); font-size: 9.5px; color: var(--ink-3); letter-spacing: .12em; margin-top: 2px; }
+
+  .top-right { display: flex; align-items: center; gap: 8px; }
+  .pill-btn {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--rim), var(--shadow-sm);
+    backdrop-filter: blur(16px);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    font-weight: 550;
+    color: var(--ink-2);
+    transition: color 150ms var(--ease), transform 120ms var(--ease), box-shadow 150ms var(--ease);
+  }
+  .pill-btn:hover { color: var(--ink); box-shadow: 0 0 0 1px var(--rim-strong), var(--shadow-sm); }
+  .pill-btn:active { transform: scale(0.96); }
+  .pill-btn.active-live { color: var(--accent); box-shadow: 0 0 0 1px rgba(52,211,153,0.45), var(--shadow-sm); }
+  .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .pill-btn kbd { font-family: var(--mono); font-size: 10px; color: var(--ink-3); padding: 1px 5px; border-radius: 4px; background: var(--surface-3); }
+
+  /* ==========================================================================
+     MAIN STAGE CONTAINER
+     ========================================================================== */
+  .container {
+    max-width: 1120px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 14px clamp(16px, 3vw, 32px) 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  /* Hero Header + Omni Command Deck */
+  .hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 14px;
+    padding-top: 6px;
+  }
+  .hero-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 13px;
+    border-radius: 999px;
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--rim);
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+  .hero-status b { color: var(--ink); font-weight: 600; }
+  .hero h1 {
+    font-size: clamp(28px, 3.6vw, 44px);
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 1.14;
+    max-width: 720px;
+  }
+  .hero h1 span {
+    background: linear-gradient(95deg, var(--ink) 35%, var(--accent) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Elevated Tactile Command Bar (Drag-and-Drop Sensing) */
+  .omni {
+    width: min(760px, 100%);
+    padding: 6px;
+    border-radius: 18px; /* Concentric: 18 = 12 + 6 */
+    text-align: left;
+    transition: transform 180ms var(--ease), box-shadow 180ms var(--ease);
+  }
+  .omni.drag-over { transform: scale(1.015); box-shadow: 0 0 0 2px var(--accent), var(--shadow-lg); }
+  .omni-drop {
+    position: absolute; inset: 6px; z-index: 10; border-radius: 12px;
+    background: var(--surface-solid); border: 1.5px dashed var(--accent);
+    display: none; align-items: center; justify-content: center; gap: 8px;
+    font-size: 13.5px; font-weight: 600; color: var(--accent);
+  }
+  .omni.drag-over .omni-drop { display: flex; }
+  .omni-row { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; }
+  .omni-row input {
+    flex: 1; border: 0; outline: 0; background: transparent;
+    font-size: 15px; color: var(--ink); min-width: 0;
+  }
+  .omni-row input::placeholder { color: var(--ink-3); }
+  .omni-btn-ghost {
+    height: 36px; padding: 0 12px; border-radius: 10px; font-size: 12px; font-weight: 550;
+    color: var(--ink-2); background: var(--surface-3); white-space: nowrap;
+    transition: color 140ms var(--ease), background 140ms var(--ease), transform 110ms var(--ease);
+  }
+  .omni-btn-ghost:hover { color: var(--ink); background: var(--rim); }
+  .omni-btn-ghost:active { transform: scale(0.96); }
+  .omni-go {
+    height: 36px; padding: 0 16px; border-radius: 10px;
+    background: var(--ink); color: var(--bg); font-size: 12.5px; font-weight: 650;
+    white-space: nowrap; transition: opacity 140ms var(--ease), transform 110ms var(--ease);
+  }
+  .omni-go:hover { opacity: .88; }
+  .omni-go:active { transform: scale(0.95); }
+
+  /* ==========================================================================
+     CENTERPIECE: 4-TAB INTERACTIVE PLAYGROUND STAGE (Big-Tech Live Showcase)
+     ========================================================================== */
+  .stage-shell {
+    padding: 6px;
+    border-radius: 24px; /* Concentric: 24 = 18 + 6 */
+  }
+  .stage-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 14px 10px;
+    border-bottom: 1px solid var(--rim);
+    flex-wrap: wrap;
+  }
+
+  /* Emil Kowalski Sliding Spring Tab Bar */
+  .mode-tabs {
+    position: relative;
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 12px;
+    background: var(--surface-3);
+  }
+  .mode-pill {
+    position: absolute;
+    top: 3px; bottom: 3px; left: 3px;
+    border-radius: 9px;
+    background: var(--surface-solid);
+    box-shadow: 0 0 0 1px var(--rim-strong), 0 4px 12px rgba(0,0,0,0.18);
+    transition: transform 240ms var(--ease), width 240ms var(--ease);
+    pointer-events: none;
+  }
+  .mode-tabs button {
+    position: relative; z-index: 1;
+    height: 31px; padding: 0 14px; border-radius: 9px;
+    font-size: 12.5px; font-weight: 550; color: var(--ink-3);
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: color 160ms var(--ease);
+  }
+  .mode-tabs button.active { color: var(--ink); }
+  .tab-badge {
+    font-family: var(--mono); font-size: 10px; padding: 1px 6px; border-radius: 99px;
+    background: var(--accent-soft); color: var(--accent);
+  }
+
+  .stage-body {
+    padding: 20px;
+    min-height: 360px;
+  }
+  .pane { display: none; animation: paneIn 240ms var(--ease) both; }
+  .pane.active { display: grid; }
+  @keyframes paneIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* ----- PANE 1: LIVE STREAMING PRIMARY SEARCH (Perplexity × Consensus) ----- */
+  .pane-search { grid-template-columns: 1.35fr 0.85fr; gap: 20px; align-items: start; }
+  .src-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+  .src-chip {
+    padding: 11px 12px; border-radius: 12px; background: var(--surface-2);
+    box-shadow: 0 0 0 1px var(--rim); text-align: left;
+    transition: transform 150ms var(--ease), box-shadow 150ms var(--ease);
+  }
+  .src-chip:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px var(--accent); }
+  .src-chip small { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: var(--ink-3); margin-bottom: 4px; }
+  .src-chip strong { display: block; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .answer-box {
+    padding: 18px; border-radius: 14px; background: var(--surface-2); box-shadow: 0 0 0 1px var(--rim);
+    font-size: 14px; line-height: 1.85; color: var(--ink-2); min-height: 158px; position: relative;
+  }
+  .answer-box strong { color: var(--ink); font-weight: 600; }
+  .cite-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    height: 19px; padding: 0 6px; margin: 0 2px; border-radius: 5px;
+    font-family: var(--mono); font-size: 10.5px; font-weight: 650;
+    background: var(--accent-soft); color: var(--accent);
+    vertical-align: 1px; transition: transform 110ms var(--ease), background 140ms;
+  }
+  .cite-btn:hover { background: var(--accent); color: var(--accent-ink); transform: scale(1.08); }
+
+  /* Floating Citation Inspector Panel on right */
+  .cite-inspector {
+    padding: 18px; border-radius: 14px; background: var(--surface-2); box-shadow: 0 0 0 1px var(--rim);
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .cons-bar { height: 10px; border-radius: 99px; background: var(--surface-3); overflow: hidden; display: flex; gap: 2px; }
+  .cons-seg { height: 100%; border-radius: 99px; transition: width 550ms var(--ease); }
+  .quote-card {
+    padding: 13px; border-radius: 11px; background: var(--surface-solid);
+    border-left: 2.5px solid var(--accent); font-size: 12.5px; line-height: 1.65; color: var(--ink-2);
+  }
+  .quote-card small { display: block; font-family: var(--mono); font-size: 10px; color: var(--accent); margin-bottom: 5px; }
+
+  /* ----- PANE 2: INTERACTIVE PAPER AUDIT & DIFF (Grammarly × NotebookLM) ----- */
+  .pane-verify { grid-template-columns: 1.15fr 0.85fr; gap: 20px; align-items: stretch; }
+  .v-claim {
+    padding: 13px 14px; border-radius: 13px; background: var(--surface-2);
+    border: 1px solid var(--rim); cursor: pointer; margin-bottom: 10px;
+    transition: border-color 150ms var(--ease), transform 150ms var(--ease);
+  }
+  .v-claim:hover, .v-claim.active { border-color: var(--rim-strong); transform: translateX(3px); }
+  .v-head { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; margin-bottom: 5px; }
+  .v-pill { padding: 1px 7px; border-radius: 5px; font-weight: 600; }
+  .v-pill.ok { background: var(--accent-soft); color: var(--accent); }
+  .v-pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .diff-del { color: var(--danger); text-decoration: line-through; background: var(--danger-soft); padding: 0 5px; border-radius: 4px; margin-right: 4px; }
+  .diff-add { color: var(--accent); background: var(--accent-soft); padding: 0 5px; border-radius: 4px; font-weight: 600; }
+  .fix-btn {
+    margin-top: 9px; height: 28px; padding: 0 12px; border-radius: 8px;
+    background: var(--accent); color: var(--accent-ink); font-size: 11.5px; font-weight: 650;
+    transition: transform 110ms var(--ease), filter 140ms;
+  }
+  .fix-btn:active { transform: scale(0.95); }
+
+  .v-meter {
+    padding: 18px; border-radius: 14px; background: var(--surface-2); box-shadow: 0 0 0 1px var(--rim);
+    display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+  }
+  .ring-box { display: flex; align-items: center; gap: 14px; }
+  .ring-svg { position: relative; width: 64px; height: 64px; display: grid; place-items: center; flex-shrink: 0; }
+  .ring-svg svg { width: 64px; height: 64px; transform: rotate(-90deg); }
+  .ring-svg circle { transition: stroke-dashoffset 520ms var(--ease), stroke 300ms var(--ease); }
+  .ring-svg b { position: absolute; font-family: var(--mono); font-size: 18px; font-weight: 700; }
+
+  /* ----- PANE 3: APPLE CARD 3D TILT + DRAG-TO-SWIPE VOCAB DECK ----- */
+  .pane-vocab { grid-template-columns: 1fr 0.95fr; gap: 24px; align-items: center; }
+  .swipe-arena {
+    position: relative; height: 270px; perspective: 1100px;
+    display: grid; place-items: center; user-select: none; touch-action: none;
+  }
+  .stack-shadow-1, .stack-shadow-2 {
+    position: absolute; width: 100%; max-width: 400px; height: 224px; border-radius: 20px;
+    background: var(--surface-2); box-shadow: 0 0 0 1px var(--rim); pointer-events: none;
+  }
+  .stack-shadow-1 { transform: translateY(12px) scale(0.95); opacity: .65; }
+  .stack-shadow-2 { transform: translateY(23px) scale(0.90); opacity: .35; }
+
+  .swipe-card {
+    position: relative; width: 100%; max-width: 400px; height: 224px;
+    transform-style: preserve-3d; cursor: grab;
+    transition: transform 340ms var(--ease), opacity 220ms var(--ease);
+  }
+  .swipe-card.dragging { cursor: grabbing; transition: none; }
+  .swipe-card.flipped .card-inner { transform: rotateY(180deg); }
+  .card-inner {
+    position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
+    transition: transform 420ms var(--ease);
+  }
+  .vface {
+    position: absolute; inset: 0; border-radius: 20px; padding: 24px;
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    background: linear-gradient(155deg, var(--surface-solid), var(--surface-2));
+    box-shadow: 0 0 0 1px var(--rim-strong), inset 0 1px 0 rgba(255,255,255,0.12), var(--shadow-lg);
+    display: flex; flex-direction: column; justify-content: space-between; overflow: hidden;
+  }
+  /* Apple Card metallic glare sheen */
+  .vface::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(240px circle at var(--gx, 50%) var(--gy, 20%), rgba(255,255,255,0.14), transparent 65%);
+    opacity: 0; transition: opacity 200ms;
+  }
+  .swipe-card:hover .vface::after { opacity: 1; }
+  .vface-back { transform: rotateY(180deg); }
+  .swipe-stamp {
+    position: absolute; top: 18px; right: 18px; padding: 3px 10px; border-radius: 7px;
+    font-family: var(--mono); font-size: 11px; font-weight: 700; opacity: 0; pointer-events: none;
+  }
+  .swipe-stamp.ok { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
+  .swipe-stamp.no { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn); left: 18px; right: auto; }
+
+  .vocab-controls { display: flex; flex-direction: column; gap: 16px; }
+  .vocab-progress-bar { height: 6px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+  .vocab-progress-bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width 320ms var(--ease); }
+
+  /* ----- PANE 4: ROTARY FOCUS KNOB + INTERACTIVE AGENDA (Apple Watch / TE Feel) ----- */
+  .pane-focus { grid-template-columns: 0.95fr 1.05fr; gap: 24px; align-items: center; }
+  .knob-stage { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .rotary-wrap {
+    position: relative; width: 210px; height: 210px; display: grid; place-items: center;
+    cursor: grab; user-select: none; touch-action: none;
+  }
+  .rotary-wrap:active { cursor: grabbing; }
+  .rotary-wrap svg { width: 210px; height: 210px; transform: rotate(-90deg); overflow: visible; }
+  .rotary-center { position: absolute; text-align: center; pointer-events: none; }
+  .rotary-center strong { display: block; font-family: var(--mono); font-size: 38px; font-weight: 700; letter-spacing: -0.04em; line-height: 1; }
+  .rotary-center span { font-size: 11px; color: var(--ink-3); margin-top: 6px; display: block; }
+
+  .agenda-card {
+    padding: 14px 16px; border-radius: 14px; background: var(--surface-2); box-shadow: 0 0 0 1px var(--rim);
+    margin-bottom: 10px; cursor: pointer; transition: transform 150ms var(--ease), box-shadow 150ms var(--ease);
+  }
+  .agenda-card:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px var(--rim-strong); }
+  .agenda-extra { display: none; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--rim); font-size: 12px; color: var(--ink-2); }
+  .agenda-card.open .agenda-extra { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  /* ==========================================================================
+     MACOS / ARC MAGNETIC FLOATING MODULE DOCK (Bottom)
+     ========================================================================== */
+  .dock-wrap {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    z-index: 90;
+    padding: 7px;
+    border-radius: 22px;
+    background: var(--surface);
+    backdrop-filter: blur(26px) saturate(160%);
+    -webkit-backdrop-filter: blur(26px) saturate(160%);
+    box-shadow: 0 0 0 1px var(--rim-strong), inset 0 1px 0 rgba(255,255,255,0.12), var(--shadow-lg);
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    max-width: calc(100vw - 20px);
+    overflow-x: auto;
+  }
+  .dock-item {
+    position: relative;
+    height: 44px;
+    padding: 0 14px;
+    border-radius: 15px; /* Concentric: 22 - 7 = 15 */
+    background: var(--surface-3);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 550;
+    color: var(--ink-2);
+    white-space: nowrap;
+    transition: transform 220ms var(--spring), background-color 160ms var(--ease), color 160ms var(--ease), box-shadow 160ms var(--ease);
+  }
+  .dock-item:hover {
+    transform: translateY(-6px) scale(1.06);
+    background: var(--surface-solid);
+    color: var(--ink);
+    box-shadow: 0 0 0 1px var(--rim-strong), 0 10px 24px -6px rgba(0,0,0,0.35);
+  }
+  .dock-item:active { transform: translateY(-2px) scale(0.98); }
+  .dock-item.active {
+    background: var(--ink);
+    color: var(--bg);
+    font-weight: 650;
+  }
+  .dock-item svg { width: 15px; height: 15px; flex-shrink: 0; }
+  .dock-badge {
+    font-family: var(--mono); font-size: 10px; padding: 1px 6px; border-radius: 99px;
+    background: var(--accent-soft); color: var(--accent);
+  }
+  .dock-item.active .dock-badge { background: rgba(128,128,128,0.22); color: inherit; }
+
+  /* Command Palette */
+  .pal-bg {
+    position: fixed; inset: 0; z-index: 200; background: rgba(5, 7, 11, 0.56); backdrop-filter: blur(8px);
+    display: flex; align-items: flex-start; justify-content: center; padding-top: 14vh;
+    opacity: 0; pointer-events: none; transition: opacity 160ms var(--ease);
+  }
+  .pal-bg.open { opacity: 1; pointer-events: auto; }
+  .pal-box {
+    width: min(540px, calc(100vw - 28px)); padding: 6px; border-radius: 18px;
+    transform: translateY(-8px) scale(0.96); transition: transform 200ms var(--ease);
+  }
+  .pal-bg.open .pal-box { transform: translateY(0) scale(1); }
+  .pal-box input { width: 100%; padding: 13px 14px; border: 0; border-bottom: 1px solid var(--rim); outline: 0; background: transparent; font-size: 14.5px; }
+  .pal-row { width: 100%; padding: 10px 12px; border-radius: 12px; display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-2); text-align: left; }
+  .pal-row:hover { background: var(--surface-3); color: var(--ink); }
+
+  .toast {
+    position: fixed; top: 68px; left: 50%; transform: translateX(-50%) translateY(-8px); z-index: 300;
+    padding: 8px 16px; border-radius: 999px; background: var(--ink); color: var(--bg);
+    font-size: 12.5px; font-weight: 550; box-shadow: var(--shadow-lg);
+    opacity: 0; pointer-events: none; transition: opacity 160ms var(--ease), transform 200ms var(--ease);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 920px) {
+    .pane-search, .pane-verify, .pane-vocab, .pane-focus { grid-template-columns: 1fr; }
+    .src-strip { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- TOP STUDIO BAR -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-gem">E</div>
+      <div class="brand-text">
+        <strong>循证学习工作台</strong>
+        <span>EVIDENCE STUDY HUB · FLAGSHIP</span>
+      </div>
+    </div>
+
+    <div class="top-right">
+      <button class="pill-btn tnum" id="topTimerBtn" onclick="toggleFocus()">
+        <i class="live-dot"></i><span id="topTimerText">25:00</span>
+      </button>
+      <button class="pill-btn" onclick="openPalette()">快速指令 <kbd>⌘K</kbd></button>
+      <button class="pill-btn" id="themeBtn" onclick="toggleTheme()" title="快捷键 T">☀ 浅色</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- HERO + DRAG-DROP OMNI COMMAND BAR -->
+    <section class="hero">
+      <div class="hero-status tnum">
+        <i class="live-dot"></i>
+        <span>连续循证学习 <b>12 天</b> · 今日词卡 <b id="heroVocab">18/20</b> · 距 14:00 机器学习 <b>1h 36m</b></span>
+      </div>
+      <h1>每个结论，都有<span>一手证据</span>可查。</h1>
+
+      <div class="spec-card omni" id="omniZone">
+        <div class="omni-drop">⬆ 松手导入 PDF / DOCX / PPTX，立即抽取核心论断开始审稿</div>
+        <div class="omni-row">
+          <input id="omniInput" type="text" placeholder="输入论断即时溯源、拖入论文自检，或搜 76 套四级真题…" onkeydown="if(event.key==='Enter')runLiveStream()">
+          <button class="omni-btn-ghost" onclick="runLiveStream()">✨ 试跑流式溯源</button>
+          <button class="omni-go" onclick="runLiveStream()">执行 ↵</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- CENTERPIECE: 4-TAB INTERACTIVE WORKBENCH STAGE -->
+    <section class="spec-card stage-shell">
+      <div class="stage-top">
+        <div class="mode-tabs" id="modeTabs">
+          <div class="mode-pill" id="modePill"></div>
+          <button class="active" data-pane="search">一手溯源 <span class="tab-badge">流式引用</span></button>
+          <button data-pane="verify">论文审稿 <span class="tab-badge tnum" id="tabScore">84</span></button>
+          <button data-pane="vocab">3D 拖卡背词 <span class="tab-badge tnum" id="tabDue">14</span></button>
+          <button data-pane="focus">专注旋钮 & 课表</button>
+        </div>
+        <span style="font-family:var(--mono);font-size:11px;color:var(--ink-3);" id="stageTip">悬停 [1][2] 查看原文出处 · 点上方按钮可重播流式检索</span>
+      </div>
+
+      <div class="stage-body">
+        <!-- PANE 1: LIVE STREAMING PRIMARY SEARCH -->
+        <div class="pane pane-search active" id="pane-search">
+          <div>
+            <div class="src-strip">
+              <button class="src-chip" onmouseenter="showCite(1)" onclick="showCite(1)">
+                <small><span>[1] arXiv · 2017</span><span style="color:var(--accent)">原论文</span></small>
+                <strong>Attention Is All You Need</strong>
+              </button>
+              <button class="src-chip" onmouseenter="showCite(2)" onclick="showCite(2)">
+                <small><span>[2] NeurIPS · P.8</span><span style="color:var(--accent-2)">Table 2</span></small>
+                <strong>WMT 2014 EN-DE Benchmarks</strong>
+              </button>
+              <button class="src-chip" onmouseenter="showCite(3)" onclick="showCite(3)">
+                <small><span>[3] Scite · 校验</span><span style="color:var(--accent)">0 撤稿</span></small>
+                <strong>Citation Integrity Verified</strong>
+              </button>
+            </div>
+
+            <div class="answer-box" id="streamAnswer"></div>
+          </div>
+
+          <div class="cite-inspector">
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:7px;">
+                <span style="color:var(--ink-2)">Consensus 一手文献共识分布</span>
+                <strong class="tnum" style="color:var(--accent)" id="consPct">94% 支持</strong>
+              </div>
+              <div class="cons-bar">
+                <div class="cons-seg" id="consYes" style="width:94%;background:var(--accent)"></div>
+                <div class="cons-seg" style="width:6%;background:var(--warn)"></div>
+              </div>
+            </div>
+
+            <div class="quote-card" id="citeQuoteBox">
+              <small id="citeQuoteHead">[1] VASWANI ET AL. (2017) · SECTION 6.1 · P.8</small>
+              <div id="citeQuoteText">“On the WMT 2014 English-to-German translation task, the big transformer model (Transformer (big)) outperforms the best previously reported models including ensembles by more than 2.0 BLEU, establishing a new state-of-the-art BLEU score of 28.4.”</div>
+            </div>
+
+            <button class="omni-btn-ghost" style="align-self:flex-end" onclick="toast('已切换至完整一手检索视图（含 Elicit 7 列对比矩阵 CSV/MD 导出）')">打开完整 7 列对比矩阵 →</button>
+          </div>
+        </div>
+
+        <!-- PANE 2: INTERACTIVE PAPER AUDIT & DIFF -->
+        <div class="pane pane-verify" id="pane-verify">
+          <div>
+            <div class="v-claim active" onmouseenter="focusClaim(0)" onclick="focusClaim(0)">
+              <div class="v-head"><span>论断 #1 · 原文 P.8</span><span class="v-pill ok">原文支持</span></div>
+              <div style="font-size:13px;color:var(--ink-2)">Transformer (big) 在 WMT 2014 英德任务上达到 28.4 BLEU。</div>
+            </div>
+
+            <div class="v-claim" onmouseenter="focusClaim(1)" onclick="focusClaim(1)">
+              <div class="v-head"><span>论断 #2 · 词级红绿 Diff</span><span class="v-pill warn" id="vBadge">存在数值夸大</span></div>
+              <div style="font-size:13px;color:var(--ink-2)" id="vSentence">
+                较此前最优集成模型提升超过 <span class="diff-del">5.0</span><span class="diff-add">2.0 BLEU</span>。
+              </div>
+              <button class="fix-btn" id="vFixBtn" onclick="toggleFix(event)">✓ 一键采纳词级修订（FActScore +12）</button>
+            </div>
+
+            <div class="v-claim" onmouseenter="focusClaim(2)" onclick="focusClaim(2)">
+              <div class="v-head"><span>论断 #3 · 参考文献核验</span><span class="v-pill ok">DOI 真实</span></div>
+              <div style="font-size:13px;color:var(--ink-2)">NeurIPS 2017 原始出处核验通过，Retraction Watch 无撤稿记录。</div>
+            </div>
+          </div>
+
+          <div class="v-meter">
+            <div class="ring-box">
+              <div class="ring-svg">
+                <svg viewBox="0 0 64 64">
+                  <circle cx="32" cy="32" r="26" fill="none" stroke="var(--rim-strong)" stroke-width="5.5"/>
+                  <circle id="vArc" cx="32" cy="32" r="26" fill="none" stroke="var(--warn)" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="163.4" stroke-dashoffset="26.1"/>
+                </svg>
+                <b id="vScore" class="tnum">84</b>
+              </div>
+              <div>
+                <strong style="font-size:14px;display:block">FActScore 实时审稿评分</strong>
+                <span style="font-size:12px;color:var(--ink-3)" id="vScoreHint">点击左侧修订按钮，实时重算健康度</span>
+              </div>
+            </div>
+
+            <div class="quote-card" id="vExcerpt">
+              <small id="vExSrc">左栏 PDF 原文热力定位 · PAGE 8 · TABLE 2</small>
+              <div id="vExTxt">“...outperforms the best previously reported models including ensembles by more than 2.0 BLEU, establishing a new SOTA BLEU score of 28.4.”</div>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--ink-3)">
+              <span>已生成 3 道导师模拟答辩追问</span>
+              <button class="omni-btn-ghost" onclick="toast('进入依据核查完整双栏台')">完整审稿台 →</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANE 3: APPLE CARD 3D TILT + DRAG-TO-SWIPE VOCAB DECK -->
+        <div class="pane pane-vocab" id="pane-vocab">
+          <div class="swipe-arena" id="swipeArena">
+            <div class="stack-shadow-2"></div>
+            <div class="stack-shadow-1"></div>
+            <div class="swipe-card" id="swipeCard">
+              <div class="card-inner">
+                <div class="vface vface-front">
+                  <span class="swipe-stamp ok" id="stampOk">认识 ✓</span>
+                  <span class="swipe-stamp no" id="stampNo">再记 ↻</span>
+                  <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;color:var(--accent)">
+                    <span id="cTag">CET-6 · 学术高频</span>
+                    <span>DRAG / CLICK</span>
+                  </div>
+                  <div>
+                    <div style="font-size:32px;font-weight:700;letter-spacing:-0.03em" id="cWord">corroborate</div>
+                    <div style="font-family:var(--mono);font-size:12.5px;color:var(--ink-3);margin-top:4px" id="cPh">/kəˈrɒbəreɪt/ · v.</div>
+                  </div>
+                  <div style="font-size:11.5px;color:var(--ink-3)">点卡 3D 翻面 · 按住卡片向右拖 = 认识，向左拖 = 再记</div>
+                </div>
+                <div class="vface vface-back">
+                  <div style="font-family:var(--mono);font-size:10.5px;color:var(--accent-2)">释义 &amp; 一手学术例句</div>
+                  <div>
+                    <div style="font-size:16px;font-weight:650;margin-bottom:8px" id="cDef">v. 证实，确证（以独立证据支持某论断）</div>
+                    <div style="font-size:13px;color:var(--ink-2);line-height:1.65" id="cEx">“Primary sources corroborate the gain reported in Table 2.”</div>
+                  </div>
+                  <div style="font-size:11.5px;color:var(--ink-3)">再次点击翻回正面，或直接左右拖拽切下一张</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="vocab-controls">
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px;">
+                <strong>今日词卡冲刺进度</strong>
+                <span class="tnum" style="font-family:var(--mono);color:var(--accent)" id="vProgText">18 / 20</span>
+              </div>
+              <div class="vocab-progress-bar"><i id="vProgFill" style="width:90%"></i></div>
+            </div>
+            <p style="font-size:13px;color:var(--ink-2);line-height:1.7;">
+              四六级 + 考研 <strong>13,582 词</strong>纯本地离线词库。把鼠标移到左侧卡片上可感受 <strong>Apple Card 物理 3D 金属光泽倾角</strong>，直接<strong>按住左右拖拽</strong>即可完成间隔重复打分！
+            </p>
+            <div style="display:flex;gap:10px;">
+              <button class="omni-btn-ghost" style="flex:1;height:40px;" onclick="commitSwipe(-1)">← 再记一次</button>
+              <button class="omni-go" style="flex:1;height:40px;background:var(--accent);color:var(--accent-ink)" onclick="commitSwipe(1)">认识，下一张 →</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANE 4: ROTARY FOCUS DIAL + INTERACTIVE COURSE AGENDA -->
+        <div class="pane pane-focus" id="pane-focus">
+          <div class="knob-stage">
+            <div class="rotary-wrap" id="rotaryKnob" title="按住圆环顺/逆时针拖动调节专注时长">
+              <svg viewBox="0 0 210 210">
+                <circle cx="105" cy="105" r="88" fill="none" stroke="var(--rim-strong)" stroke-width="10" stroke-dasharray="3 7"/>
+                <circle id="knobArc" cx="105" cy="105" r="88" fill="none" stroke="var(--accent)" stroke-width="10" stroke-linecap="round" stroke-dasharray="552.9" stroke-dashoffset="322.5"/>
+                <circle id="knobHandle" cx="105" cy="17" r="9" fill="var(--ink)" stroke="var(--accent)" stroke-width="3"/>
+              </svg>
+              <div class="rotary-center">
+                <strong class="tnum" id="knobTime">25:00</strong>
+                <span>按住圆环拖动调时长 (5–60m)</span>
+              </div>
+            </div>
+            <button class="omni-go" id="knobStartBtn" onclick="toggleFocus()" style="min-width:148px;height:38px;">开始专注</button>
+          </div>
+
+          <div>
+            <div style="font-family:var(--mono);font-size:11px;color:var(--ink-3);margin-bottom:12px;display:flex;justify-content:space-between;">
+              <span>TODAY'S SCHEDULE · 第 13 教学周（点击展开课程空间）</span>
+              <span style="color:var(--accent)">2 节课程</span>
+            </div>
+            <div class="agenda-card open" onclick="this.classList.toggle('open')">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <div><strong style="font-size:14px;">14:00 机器学习导论</strong><div style="font-size:12px;color:var(--ink-3)">教三 204 · 单双周自动过滤</div></div>
+                <span class="v-pill ok">下节</span>
+              </div>
+              <div class="agenda-extra">
+                <button class="omni-btn-ghost" onclick="event.stopPropagation();toast('打开机器学习复习卡 (6 张)')">复习卡 6</button>
+                <button class="omni-btn-ghost" onclick="event.stopPropagation();toast('组会综述 DDL 剩 2 天')">DDL 剩 2 天</button>
+                <button class="omni-btn-ghost" onclick="event.stopPropagation();toast('进入机器学习课程空间')">课程空间 →</button>
+              </div>
+            </div>
+
+            <div class="agenda-card" onclick="this.classList.toggle('open')">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <div><strong style="font-size:14px;">16:00 学术英语与论文写作</strong><div style="font-size:12px;color:var(--ink-3)">研楼 B301 · 2 节连上</div></div>
+                <span class="v-pill" style="background:var(--surface-3);color:var(--ink-2)">16:00</span>
+              </div>
+              <div class="agenda-extra">
+                <button class="omni-btn-ghost" onclick="event.stopPropagation();toast('继续审阅 WMT14_Report.pdf')">继续审稿</button>
+                <button class="omni-btn-ghost" onclick="event.stopPropagation();toast('打开 76 套四级真题作文库')">真题作文 76 篇</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MACOS / ARC MAGNETIC FLOATING MODULE DOCK -->
+  <nav class="dock-wrap" aria-label="六大工作台磁吸坞">
+    <button class="dock-item active" onclick="dockNav(this, '今日总览')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/></svg>
+      <span>今日总览</span>
+    </button>
+    <button class="dock-item" onclick="dockNav(this, '一手检索', 'search')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <span>一手检索</span>
+    </button>
+    <button class="dock-item" onclick="dockNav(this, '依据核查', 'verify')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4.5 6v5c0 4.5 3 8.2 7.5 10 4.5-1.8 7.5-5.5 7.5-10V6Z"/><path d="m9 11.5 2.2 2.2L15.5 9"/></svg>
+      <span>依据核查</span><span class="dock-badge tnum" id="dockScore">84</span>
+    </button>
+    <button class="dock-item" onclick="dockNav(this, '辅助学习')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5c-3.5-.5-6.5 0-8.5 1.5Z"/><path d="M12 6.5v13"/></svg>
+      <span>辅助学习</span>
+    </button>
+    <button class="dock-item" onclick="dockNav(this, '循证刷题')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11.5 11.2 14 15.5 9.5"/><rect x="4" y="3.5" width="16" height="17" rx="2.5"/></svg>
+      <span>循证刷题</span><span class="dock-badge">4675</span>
+    </button>
+    <button class="dock-item" onclick="dockNav(this, '英语词卡', 'vocab')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
+      <span>英语词卡</span><span class="dock-badge tnum" id="dockDue">14</span>
+    </button>
+    <button class="dock-item" onclick="dockNav(this, '本周课表', 'focus')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5V5.5M16 2.5V5.5"/></svg>
+      <span>本周课表</span>
+    </button>
+  </nav>
+</div>
+
+<!-- COMMAND PALETTE -->
+<div class="pal-bg" id="palBg" onclick="if(event.target===this)closePalette()">
+  <div class="spec-card pal-box">
+    <input id="palInput" type="text" placeholder="输入命令或模块名快速跳转…" oninput="renderPal(this.value)">
+    <div id="palList" style="padding:6px 0 2px;"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+  // ---- 1. Linear-Grade 1px Specular Rim Light Tracking ----
+  document.addEventListener('pointermove', (e) => {
+    document.querySelectorAll('.spec-card').forEach(el => {
+      const r = el.getBoundingClientRect();
+      el.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+      el.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    });
+  });
+
+  // ---- 2. Spring Sliding Mode Tabs ----
+  const modeTabs = document.getElementById('modeTabs');
+  const modePill = document.getElementById('modePill');
+  const tabBtns = Array.from(modeTabs.querySelectorAll('button'));
+  const STAGE_TIPS = {
+    search: '悬停 [1][2][3] 查看原文出处 · 点上方「试跑流式溯源」重播真实输出',
+    verify: '悬停论断同步高亮 PDF 原段 · 点修订按钮看 FActScore 动态拉满',
+    vocab:  '悬停感受 3D 光泽 · 点击翻面 · 按住卡片向左/右拖拽完成刷卡',
+    focus:  '直接按住左侧圆形刻度盘拖动，像实体旋钮一样调节 5–60 分钟'
+  };
+
+  function selectPane(paneId) {
+    const btn = tabBtns.find(b => b.dataset.pane === paneId);
+    if (!btn) return;
+    tabBtns.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    modePill.style.width = btn.offsetWidth + 'px';
+    modePill.style.transform = `translateX(${btn.offsetLeft - 3}px)`;
+    document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + paneId));
+    document.getElementById('stageTip').textContent = STAGE_TIPS[paneId];
+  }
+  tabBtns.forEach(b => b.addEventListener('click', () => selectPane(b.dataset.pane)));
+  window.addEventListener('load', () => { selectPane('search'); runLiveStream(true); updateKnobVisual(25); });
+  window.addEventListener('resize', () => { const a = modeTabs.querySelector('button.active'); if (a) selectPane(a.dataset.pane); });
+
+  function dockNav(btn, label, pane) {
+    document.querySelectorAll('.dock-item').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    if (pane) selectPane(pane);
+    toast('已定位：' + label);
+  }
+
+  // ---- 3. Drag-and-Drop Sensing on Omni Bar ----
+  const omniZone = document.getElementById('omniZone');
+  ['dragenter', 'dragover'].forEach(ev => omniZone.addEventListener(ev, e => { e.preventDefault(); omniZone.classList.add('drag-over'); }));
+  ['dragleave', 'drop'].forEach(ev => omniZone.addEventListener(ev, e => {
+    e.preventDefault(); omniZone.classList.remove('drag-over');
+    if (ev === 'drop') {
+      const f = e.dataTransfer?.files?.[0];
+      selectPane('verify');
+      toast(`已接管「${f ? f.name : '论文.pdf'}」→ 自动进入依据核查台`);
+    }
+  }));
+
+  // ---- 4. Live Streaming Evidence Output + Interactive Citations ----
+  const CITES = {
+    1: { h: '[1] VASWANI ET AL. (2017) · SECTION 6.1 · P.8', t: '“On the WMT 2014 English-to-German translation task, the big transformer model outperforms the best previously reported models including ensembles by more than 2.0 BLEU, establishing a new SOTA BLEU score of 28.4.”' },
+    2: { h: '[2] NEURIPS 2017 · TABLE 2 BENCHMARK', t: '“Transformer (base): 27.3 BLEU (3.3×10^18 FLOPs) · Transformer (big): 28.4 BLEU (2.3×10^19 FLOPs) — trained on 8 P100 GPUs for 3.5 days.”' },
+    3: { h: '[3] SCITE & RETRACTION WATCH CHECK', t: '“Citation status: Active & Valid · 0 retraction alerts · Over 120,000 verified academic citations indexed across OpenAlex & Semantic Scholar.”' }
+  };
+  function showCite(n) {
+    document.getElementById('citeQuoteHead').textContent = CITES[n].h;
+    document.getElementById('citeQuoteText').textContent = CITES[n].t;
+  }
+
+  let streamTimer = null;
+  function runLiveStream(silent) {
+    selectPane('search');
+    const box = document.getElementById('streamAnswer');
+    clearInterval(streamTimer);
+    box.replaceChildren();
+    const tokens = [
+      { t: '一手原文判定：', b: true },
+      { t: '根据原始论文《Attention Is All You Need》第 8 页 Section 6.1，Transformer (big) 在 WMT 2014 英德翻译任务上取得 ' },
+      { t: '28.4 BLEU', b: true }, { c: 1 },
+      { t: '，较此前包括集成模型在内的最优结果提升超过 ' },
+      { t: '2.0 BLEU', b: true }, { c: 2 },
+      { t: '。该结论已在 OpenAlex 与撤稿库完成交叉核验，无撤稿风险 ' }, { c: 3 },
+      { t: '。' }
+    ];
+    let idx = 0;
+    if (!silent) toast('正在直连一手学术库流式溯源…');
+    streamTimer = setInterval(() => {
+      if (idx >= tokens.length) { clearInterval(streamTimer); return; }
+      const item = tokens[idx++];
+      if (item.c) {
+        const b = document.createElement('button');
+        b.className = 'cite-btn'; b.textContent = `[${item.c}]`;
+        b.onmouseenter = () => showCite(item.c);
+        b.onclick = () => showCite(item.c);
+        box.appendChild(b);
+      } else if (item.b) {
+        const s = document.createElement('strong'); s.textContent = item.t;
+        box.appendChild(s);
+      } else {
+        box.append(item.t);
+      }
+    }, silent ? 20 : 120);
+  }
+
+  // ---- 5. Interactive Paper Audit & Live FActScore Sweep ----
+  const V_EX = [
+    { s: '左栏 PDF 原文热力定位 · PAGE 8 · SECTION 6.1', t: '“On the WMT 2014 English-to-German translation task, the big transformer model establishes a new state-of-the-art BLEU score of 28.4.”' },
+    { s: 'DIFF 锚点 · PAGE 8 · TABLE 2', t: '“...outperforms the best previously reported models including ensembles by more than 2.0 BLEU (not 5.0 BLEU).”' },
+    { s: 'SCITE CITATION CHECK · NEURIPS 2017', t: '“DOI 10.48550/arXiv.1706.03762 verified. Retraction status: Clean (0 alerts).”' }
+  ];
+  let vFixed = false;
+  function focusClaim(i) {
+    document.querySelectorAll('.v-claim').forEach((el, idx) => el.classList.toggle('active', idx === i));
+    document.getElementById('vExSrc').textContent = V_EX[i].s;
+    document.getElementById('vExTxt').textContent = V_EX[i].t;
+  }
+  function toggleFix(e) {
+    e.stopPropagation();
+    vFixed = !vFixed;
+    const arc = document.getElementById('vArc');
+    const score = document.getElementById('vScore');
+    const sent = document.getElementById('vSentence');
+    const badge = document.getElementById('vBadge');
+    const btn = document.getElementById('vFixBtn');
+
+    if (vFixed) {
+      arc.style.strokeDashoffset = '6.5';
+      arc.style.stroke = 'var(--accent)';
+      tweenNum(score, 84, 96);
+      document.getElementById('tabScore').textContent = '96';
+      document.getElementById('dockScore').textContent = '96';
+      badge.textContent = '已对齐原文'; badge.className = 'v-pill ok';
+      sent.textContent = '较此前最优集成模型提升超过 2.0 BLEU（已与 Table 2 原文完全一致）。';
+      btn.textContent = '↺ 撤销修订（重新演示）';
+      document.getElementById('vScoreHint').textContent = '全部核心论断均已通过一手原文核验！';
+      toast('已采纳修订 · FActScore 实时跃升至 96 分');
+    } else {
+      arc.style.strokeDashoffset = '26.1';
+      arc.style.stroke = 'var(--warn)';
+      tweenNum(score, 96, 84);
+      document.getElementById('tabScore').textContent = '84';
+      document.getElementById('dockScore').textContent = '84';
+      badge.textContent = '存在数值夸大'; badge.className = 'v-pill warn';
+      sent.replaceChildren('较此前最优集成模型提升超过 ');
+      const d1 = document.createElement('span'); d1.className = 'diff-del'; d1.textContent = '5.0';
+      const d2 = document.createElement('span'); d2.className = 'diff-add'; d2.textContent = '2.0 BLEU';
+      sent.append(d1, d2, '。');
+      btn.textContent = '✓ 一键采纳词级修订（FActScore +12）';
+      document.getElementById('vScoreHint').textContent = '点击左侧修订按钮，实时重算健康度';
+    }
+  }
+  function tweenNum(el, a, b) {
+    const t0 = performance.now();
+    function f(now) {
+      const p = Math.min(1, (now - t0) / 420);
+      el.textContent = Math.round(a + (b - a) * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) requestAnimationFrame(f);
+    }
+    requestAnimationFrame(f);
+  }
+
+  // ---- 6. Apple Card 3D Tilt + Real Pointer Drag-to-Swipe Vocab Deck ----
+  const DECK = [
+    { w: 'corroborate', ph: '/kəˈrɒbəreɪt/ · v.', tag: 'CET-6 · 学术高频', def: 'v. 证实，确证（以独立证据支持某论断）', ex: '“Primary sources corroborate the gain reported in Table 2.”' },
+    { w: 'empirical', ph: '/ɪmˈpɪrɪkəl/ · adj.', tag: '考研 · 科研核心', def: 'adj. 以实验/观测为依据的，实证的', ex: '“Empirical benchmarks reveal clear scaling laws.”' },
+    { w: 'mitigate', ph: '/ˈmɪtɪɡeɪt/ · v.', tag: '考研 · 论文写作', def: 'v. 缓解，减轻（风险、误差或幻觉）', ex: '“Retrieval grounding significantly mitigates hallucinations.”' },
+    { w: 'ubiquitous', ph: '/juːˈbɪkwɪtəs/ · adj.', tag: 'CET-6 · 高频词', def: 'adj. 无处不在的，普遍存在的', ex: '“Transformer architectures have become ubiquitous in NLP.”' }
+  ];
+  let dIdx = 0, due = 14, learned = 18;
+  const swipeCard = document.getElementById('swipeCard');
+  const stampOk = document.getElementById('stampOk');
+  const stampNo = document.getElementById('stampNo');
+  let dragStartX = 0, dragX = 0, isDragging = false, moved = false;
+
+  swipeCard.addEventListener('pointermove', (e) => {
+    const r = swipeCard.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width;
+    const py = (e.clientY - r.top) / r.height;
+    swipeCard.style.setProperty('--gx', (px * 100) + '%');
+    swipeCard.style.setProperty('--gy', (py * 100) + '%');
+    if (isDragging) {
+      dragX = e.clientX - dragStartX;
+      if (Math.abs(dragX) > 6) moved = true;
+      swipeCard.style.transform = `translateX(${dragX}px) rotate(${dragX * 0.06}deg)`;
+      stampOk.style.opacity = String(Math.min(1, Math.max(0, dragX / 85)));
+      stampNo.style.opacity = String(Math.min(1, Math.max(0, -dragX / 85)));
+    } else {
+      const rx = (0.5 - py) * 10;
+      const ry = (px - 0.5) * 12;
+      swipeCard.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+    }
+  });
+  swipeCard.addEventListener('pointerleave', () => { if (!isDragging) swipeCard.style.transform = ''; });
+  swipeCard.addEventListener('pointerdown', (e) => {
+    isDragging = true; moved = false; dragStartX = e.clientX; dragX = 0;
+    swipeCard.classList.add('dragging');
+    swipeCard.setPointerCapture(e.pointerId);
+  });
+  swipeCard.addEventListener('pointerup', (e) => {
+    if (!isDragging) return;
+    isDragging = false;
+    swipeCard.classList.remove('dragging');
+    stampOk.style.opacity = '0'; stampNo.style.opacity = '0';
+    if (!moved) {
+      swipeCard.style.transform = '';
+      swipeCard.classList.toggle('flipped');
+    } else if (dragX > 78) {
+      commitSwipe(1);
+    } else if (dragX < -78) {
+      commitSwipe(-1);
+    } else {
+      swipeCard.style.transform = '';
+    }
+  });
+
+  function commitSwipe(dir) {
+    swipeCard.style.transform = `translateX(${dir * 260}px) rotate(${dir * 16}deg)`;
+    swipeCard.style.opacity = '0';
+    setTimeout(() => {
+      swipeCard.classList.remove('flipped');
+      swipeCard.style.transition = 'none';
+      swipeCard.style.transform = 'scale(0.92) translateY(14px)';
+      dIdx = (dIdx + 1) % DECK.length;
+      const c = DECK[dIdx];
+      document.getElementById('cTag').textContent = c.tag;
+      document.getElementById('cWord').textContent = c.w;
+      document.getElementById('cPh').textContent = c.ph;
+      document.getElementById('cDef').textContent = c.def;
+      document.getElementById('cEx').textContent = c.ex;
+      if (dir > 0) {
+        due = Math.max(0, due - 1); learned += 1;
+        document.getElementById('tabDue').textContent = String(due);
+        document.getElementById('dockDue').textContent = String(due);
+        document.getElementById('heroVocab').textContent = `${learned}/20`;
+        document.getElementById('vProgText').textContent = `${learned} / 20`;
+        document.getElementById('vProgFill').style.width = Math.min(100, learned * 5) + '%';
+        toast('右滑认识 ✓ · 间隔重复已推进');
+      } else {
+        toast('左滑再记 ↻ · 稍后再次出现');
+      }
+      requestAnimationFrame(() => {
+        swipeCard.style.transition = '';
+        swipeCard.style.transform = '';
+        swipeCard.style.opacity = '1';
+      });
+    }, 200);
+  }
+
+  // ---- 7. Physical Rotary Focus Knob (Drag around circle to dial 5–60 min!) ----
+  const rotary = document.getElementById('rotaryKnob');
+  const knobArc = document.getElementById('knobArc');
+  const knobHandle = document.getElementById('knobHandle');
+  let focusMins = 25, focusSec = 25 * 60, focusInt = null, dialing = false;
+
+  function updateKnobVisual(mins) {
+    const frac = mins / 60;
+    const circ = 552.9;
+    knobArc.style.strokeDashoffset = String(circ * (1 - frac));
+    const rad = frac * Math.PI * 2;
+    const cx = 105 + 88 * Math.cos(rad);
+    const cy = 105 + 88 * Math.sin(rad);
+    knobHandle.setAttribute('cx', String(cx));
+    knobHandle.setAttribute('cy', String(cy));
+    const txt = `${String(Math.floor(focusSec / 60)).padStart(2, '0')}:${String(focusSec % 60).padStart(2, '0')}`;
+    document.getElementById('knobTime').textContent = txt;
+    document.getElementById('topTimerText').textContent = txt;
+  }
+
+  function dialFromEvent(e) {
+    const r = rotary.getBoundingClientRect();
+    const dx = e.clientX - (r.left + r.width / 2);
+    const dy = e.clientY - (r.top + r.height / 2);
+    let ang = Math.atan2(dy, dx) + Math.PI / 2;
+    if (ang < 0) ang += Math.PI * 2;
+    const mins = Math.max(5, Math.min(60, Math.round((ang / (Math.PI * 2)) * 60)));
+    focusMins = mins;
+    focusSec = mins * 60;
+    updateKnobVisual(mins);
+  }
+  rotary.addEventListener('pointerdown', (e) => {
+    if (focusInt) toggleFocus();
+    dialing = true; rotary.setPointerCapture(e.pointerId); dialFromEvent(e);
+  });
+  rotary.addEventListener('pointermove', (e) => { if (dialing) dialFromEvent(e); });
+  rotary.addEventListener('pointerup', () => { if (dialing) { dialing = false; toast(`专注时长已旋钮设定为 ${focusMins} 分钟`); } });
+
+  function toggleFocus() {
+    const b1 = document.getElementById('knobStartBtn');
+    const top = document.getElementById('topTimerBtn');
+    if (focusInt) {
+      clearInterval(focusInt); focusInt = null;
+      b1.textContent = '继续专注'; top.classList.remove('active-live');
+      toast('番茄专注已暂停');
+    } else {
+      b1.textContent = '暂停专注'; top.classList.add('active-live');
+      toast(`开始 ${Math.ceil(focusSec / 60)} 分钟深度专注`);
+      focusInt = setInterval(() => {
+        if (focusSec > 0) { focusSec--; updateKnobVisual(focusSec / 60); }
+      }, 1000);
+    }
+  }
+
+  // ---- 8. Theme & Command Palette ----
+  function toggleTheme() {
+    const light = document.body.classList.toggle('light');
+    document.getElementById('themeBtn').textContent = light ? '☾ 深色' : '☀ 浅色';
+    toast(light ? '已切至：Apple Porcelain 浅色模式' : '已切至：Obsidian Pro 深色模式');
+  }
+
+  const CMDS = [
+    { label: '体验 · 一手溯源流式检索（Perplexity + 共识条）', k: '1', act: () => selectPane('search') },
+    { label: '体验 · 论文审稿实时 Diff 与 FActScore 跃升', k: '2', act: () => selectPane('verify') },
+    { label: '体验 · Apple Card 3D 拖卡背词', k: '3', act: () => selectPane('vocab') },
+    { label: '体验 · 物理旋钮番茄专注钟 & 课表', k: '4', act: () => selectPane('focus') },
+    { label: '外观 · 切换深色 / 浅色旗舰主题', k: 'T', act: toggleTheme }
+  ];
+  function renderPal(q) {
+    const list = document.getElementById('palList');
+    const rows = CMDS.filter(c => !q || c.label.toLowerCase().includes(q.toLowerCase()));
+    list.replaceChildren(...rows.map(c => {
+      const b = document.createElement('button');
+      b.className = 'pal-row';
+      const s = document.createElement('span'); s.textContent = c.label;
+      const k = document.createElement('kbd'); k.style.fontFamily = 'var(--mono)'; k.style.fontSize = '11px'; k.style.color = 'var(--ink-3)'; k.textContent = c.k;
+      b.append(s, k);
+      b.onclick = () => { closePalette(); c.act(); };
+      return b;
+    }));
+  }
+  function openPalette() { renderPal(''); document.getElementById('palBg').classList.add('open'); setTimeout(() => document.getElementById('palInput').focus(), 40); }
+  function closePalette() { document.getElementById('palBg').classList.remove('open'); }
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.getElementById('palBg').classList.contains('open') ? closePalette() : openPalette(); }
+    else if (e.key === 'Escape') closePalette();
+    else if (!['INPUT', 'TEXTAREA'].includes(e.target.tagName)) {
+      if (e.key.toLowerCase() === 't') toggleTheme();
+      else if (['1','2','3','4'].includes(e.key)) selectPane(['search','verify','vocab','focus'][Number(e.key)-1]);
+    }
+  });
+
+  let toastTimer = null;
+  function toast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+</script>
+</body>
+</html>

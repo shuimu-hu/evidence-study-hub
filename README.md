@@ -11,7 +11,7 @@
 [![MCP Server](https://img.shields.io/badge/MCP-JSON--RPC%202.0-4B5563)](./mcp-server.mjs)
 [![PWA Ready](https://img.shields.io/badge/PWA-Offline%20Ready-0F766E)](./public/manifest.webmanifest)
 
-[快速开始](#-1-分钟启动) · [核心功能](#-核心模块) · [界面预览](#-界面预览) · [架构文档](./docs/ARCHITECTURE.md) · [部署指南](./docs/DEPLOYMENT.md) · [更新日志](./CHANGELOG.md)
+[快速开始](#-1-分钟启动) · [核心功能](#-核心模块) · [界面预览](#-界面预览) · [UI 原型画廊](./docs/ui-prototypes/README.md) · [架构文档](./docs/ARCHITECTURE.md) · [部署指南](./docs/DEPLOYMENT.md) · [更新日志](./CHANGELOG.md)
 
 </div>
 
@@ -103,7 +103,8 @@ evidence-study-hub/
 ├── docs/
 │   ├── ARCHITECTURE.md         # 系统架构与安全隐私模型
 │   ├── DEPLOYMENT.md           # 本地开发与公网部署指南
-│   └── images/                 # README 高清实机预览图
+│   ├── images/                 # README 高清实机预览图
+│   └── ui-prototypes/          # 15 套交互式 UI 视觉探索原型与设计规范（支持 GitHub Pages）
 ├── CHANGELOG.md
 └── LICENSE
 ```

@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>循证学习工作台 · Raycast × Cursor Command OS</title>
+<style>
+  /* ==========================================================================
+     PRO-3: RAYCAST × CURSOR COMMAND OS
+     Strict Discipline:
+       - ZERO emojis. Crisp 1.6px monochrome vector icons.
+       - Authentic Raycast floating studio launcher chassis with razor 0.5px rim.
+       - Real-time fuzzy search + ↑↓ keyboard navigation + Tab filter pills.
+       - Right-hand Live Interactive Preview Pane (diff accept, playable CET-4,
+         3D vocab flip, primary source citations, working Pomodoro).
+     ========================================================================== */
+  :root {
+    --sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+    --mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+    /* Raycast Obsidian Studio Dark */
+    --backdrop:  radial-gradient(ellipse 72% 48% at 50% 8%, rgba(255, 99, 99, 0.11), rgba(99, 102, 241, 0.06) 44%, #09090c 78%), #09090c;
+    --win:       rgba(20, 20, 25, 0.90);
+    --win-solid: #141419;
+    --sub:       rgba(255, 255, 255, 0.045);
+    --sub-hi:    rgba(255, 255, 255, 0.085);
+    --line:      rgba(255, 255, 255, 0.085);
+    --line-2:    rgba(255, 255, 255, 0.15);
+
+    --ink:       #f5f5f8;
+    --ink-2:     #a2a2b0;
+    --ink-3:     #666675;
+
+    --ray:       #ff6363;
+    --ray-soft:  rgba(255, 99, 99, 0.14);
+    --ok:        #34d399;
+    --ok-soft:   rgba(52, 211, 153, 0.13);
+    --warn:      #f5b942;
+    --warn-soft: rgba(245, 185, 66, 0.14);
+  }
+
+  body.light {
+    --backdrop:  radial-gradient(ellipse 72% 48% at 50% 8%, rgba(225, 29, 72, 0.06), rgba(79, 70, 229, 0.04) 44%, #f2f2f6 78%), #f2f2f6;
+    --win:       rgba(255, 255, 255, 0.92);
+    --win-solid: #ffffff;
+    --sub:       rgba(15, 23, 42, 0.04);
+    --sub-hi:    rgba(15, 23, 42, 0.075);
+    --line:      rgba(15, 23, 42, 0.085);
+    --line-2:    rgba(15, 23, 42, 0.16);
+
+    --ink:       #121218;
+    --ink-2:     #4c4c5c;
+    --ink-3:     #828294;
+
+    --ray:       #dc264c;
+    --ray-soft:  rgba(220, 38, 76, 0.09);
+    --ok:        #059669;
+    --ok-soft:   rgba(5, 150, 105, 0.10);
+    --warn:      #c97b04;
+    --warn-soft: rgba(201, 123, 4, 0.10);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: var(--sans); font-size: 13.5px; line-height: 1.5;
+    background: var(--backdrop); color: var(--ink);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px;
+    -webkit-font-smoothing: antialiased;
+    transition: color 200ms var(--ease);
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: 0; }
+  .tnum { font-variant-numeric: tabular-nums; }
+
+  /* Subtle Top Studio Status Bar above Launcher */
+  .studio-meta {
+    width: min(1080px, 100%);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 6px 14px; font-size: 12px; color: var(--ink-3);
+  }
+  .studio-meta strong { color: var(--ink); font-weight: 600; margin-right: 8px; }
+  .meta-right { display: flex; align-items: center; gap: 10px; }
+  .meta-pill {
+    padding: 4px 10px; border-radius: 999px; background: var(--win);
+    box-shadow: 0 0 0 1px var(--line); font-size: 11.5px; color: var(--ink-2);
+    transition: color 140ms, box-shadow 140ms;
+  }
+  .meta-pill:hover { color: var(--ink); box-shadow: 0 0 0 1px var(--line-2); }
+
+  /* Authentic Raycast Floating Window */
+  .ray-win {
+    width: min(1080px, 100%);
+    height: min(640px, calc(100dvh - 88px));
+    border-radius: 18px;
+    background: var(--win);
+    backdrop-filter: blur(36px) saturate(160%);
+    -webkit-backdrop-filter: blur(36px) saturate(160%);
+    box-shadow:
+      0 0 0 0.5px var(--line-2),
+      inset 0 0.5px 0 rgba(255, 255, 255, 0.14),
+      0 36px 96px -20px rgba(0, 0, 0, 0.65);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  body.light .ray-win {
+    box-shadow:
+      0 0 0 0.5px var(--line-2),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      0 32px 84px -20px rgba(15, 23, 42, 0.16);
+  }
+
+  /* Command Input Header */
+  .ray-head {
+    height: 58px; padding: 0 18px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 12px; flex-shrink: 0;
+  }
+  .ray-head svg { width: 17px; height: 17px; color: var(--ray); flex-shrink: 0; }
+  .ray-head input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 15.5px; color: var(--ink); }
+  .ray-head input::placeholder { color: var(--ink-3); }
+  .filter-tabs { display: flex; gap: 4px; }
+  .f-tab {
+    height: 26px; padding: 0 9px; border-radius: 6px; font-size: 11.5px; color: var(--ink-3);
+    transition: all 120ms;
+  }
+  .f-tab:hover { color: var(--ink-2); background: var(--sub); }
+  .f-tab.active { background: var(--sub-hi); color: var(--ink); font-weight: 550; }
+
+  /* Split Command List + Live Interactive Preview */
+  .ray-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 0.92fr 1.18fr; }
+  .ray-list { border-right: 1px solid var(--line); padding: 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+  .ray-list::-webkit-scrollbar { width: 6px; }
+  .ray-list::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 6px; }
+  .list-cat { padding: 8px 10px 4px; font-family: var(--mono); font-size: 10px; color: var(--ink-3); letter-spacing: .08em; }
+  .ray-row {
+    width: 100%; padding: 9px 11px; border-radius: 9px;
+    display: flex; align-items: center; gap: 10px; text-align: left;
+    color: var(--ink-2); transition: background 100ms var(--ease), color 100ms;
+  }
+  .ray-row:hover { background: var(--sub); color: var(--ink); }
+  .ray-row.active { background: var(--sub-hi); color: var(--ink); font-weight: 550; box-shadow: inset 0 0 0 0.5px var(--line-2); }
+  .row-ico {
+    width: 26px; height: 26px; border-radius: 7px; background: var(--sub);
+    display: grid; place-items: center; flex-shrink: 0; color: var(--ink-2);
+  }
+  .ray-row.active .row-ico { background: var(--ray-soft); color: var(--ray); }
+  .row-ico svg { width: 14px; height: 14px; }
+  .row-main { flex: 1; min-width: 0; }
+  .row-title { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-sub { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-tag { font-family: var(--mono); font-size: 10px; color: var(--ink-3); flex-shrink: 0; }
+
+  /* Right Live Interactive Preview */
+  .ray-prev { padding: 28px 32px; overflow-y: auto; display: flex; flex-direction: column; justify-content: space-between; gap: 20px; }
+  .pv-kicker { font-family: var(--mono); font-size: 10.5px; color: var(--ray); letter-spacing: .1em; margin-bottom: 8px; }
+  .pv-title { font-size: 23px; font-weight: 650; letter-spacing: -0.03em; line-height: 1.25; margin-bottom: 10px; }
+  .pv-desc { font-size: 13.5px; color: var(--ink-2); line-height: 1.7; }
+  .pv-card { padding: 18px 20px; border-radius: 12px; background: var(--sub); border: 1px solid var(--line); }
+
+  .ray-btn {
+    height: 36px; padding: 0 16px; border-radius: 9px; background: var(--ink); color: var(--win-solid);
+    font-size: 12.5px; font-weight: 600; transition: opacity 130ms, transform 100ms;
+  }
+  .ray-btn:hover { opacity: 0.88; }
+  .ray-btn:active { transform: scale(0.96); }
+  .ray-btn.accent { background: var(--ray); color: #fff; }
+  .ray-btn.ghost { background: var(--sub-hi); color: var(--ink); }
+
+  .diff-del { color: var(--ray); text-decoration: line-through; background: var(--ray-soft); padding: 0 5px; border-radius: 4px; margin-right: 4px; }
+  .diff-add { color: var(--ok); background: var(--ok-soft); padding: 0 5px; border-radius: 4px; font-weight: 600; }
+
+  .opt {
+    width: 100%; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line);
+    background: var(--sub); display: flex; align-items: center; gap: 10px;
+    font-size: 13px; text-align: left; margin-bottom: 8px; transition: all 120ms;
+  }
+  .opt:hover { border-color: var(--line-2); background: var(--sub-hi); }
+  .opt.ok { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); font-weight: 600; }
+  .opt.err { border-color: var(--ray); background: var(--ray-soft); color: var(--ray); }
+  .opt kbd { font-family: var(--mono); font-size: 11px; width: 22px; height: 22px; border-radius: 5px; background: var(--win-solid); display: grid; place-items: center; }
+
+  /* Bottom Raycast Action Bar */
+  .ray-foot {
+    height: 42px; padding: 0 18px; border-top: 1px solid var(--line); background: var(--sub);
+    display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--ink-3);
+    flex-shrink: 0;
+  }
+  .foot-keys { display: flex; align-items: center; gap: 14px; }
+  .foot-keys kbd {
+    font-family: var(--mono); font-size: 10px; padding: 2px 6px; border-radius: 5px;
+    background: var(--sub-hi); border: 1px solid var(--line); color: var(--ink-2);
+  }
+
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(8px); z-index: 200;
+    padding: 8px 16px; border-radius: 9px; background: var(--ink); color: var(--win-solid);
+    font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none; transition: all 160ms var(--ease);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 860px) {
+    .ray-body { grid-template-columns: 1fr; }
+    .ray-list { max-height: 220px; border-right: 0; border-bottom: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+  <div class="studio-meta">
+    <div><strong>循证学习工作台</strong><span>Evidence Study Hub · 本地零泄露模式</span></div>
+    <div class="meta-right tnum">
+      <span id="metaPomo">专注 25:00</span>
+      <span>14:00 机器学习</span>
+      <button class="meta-pill" id="themeBtn" onclick="toggleTheme()">浅色模式 (T)</button>
+    </div>
+  </div>
+
+  <main class="ray-win">
+    <header class="ray-head">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="rayInput" type="text" placeholder="搜索模块、论文审稿、76 套四级真题、13,582 词卡或今日课程…" oninput="renderList(this.value)">
+      <div class="filter-tabs" id="catTabs">
+        <button class="f-tab active" onclick="setCat('all', this)">全部</button>
+        <button class="f-tab" onclick="setCat('research', this)">科研</button>
+        <button class="f-tab" onclick="setCat('study', this)">备考</button>
+      </div>
+    </header>
+
+    <div class="ray-body">
+      <div class="ray-list" id="rayList"></div>
+      <div class="ray-prev" id="rayPrev"></div>
+    </div>
+
+    <footer class="ray-foot">
+      <span id="footStatus">就绪 · 6 大核心模块与本地数据已索引</span>
+      <div class="foot-keys">
+        <span><kbd>↑</kbd> <kbd>↓</kbd> 选择</span>
+        <span><kbd>↵</kbd> 执行主动作</span>
+        <span><kbd>T</kbd> 切换深浅</span>
+      </div>
+    </footer>
+  </main>
+
+  <div class="toast" id="toast" role="status"></div>
+
+<script>
+  const ICONS = {
+    verify: '<path d="M12 3 4.5 6v5c0 4.5 3 8.2 7.5 10 4.5-1.8 7.5-5.5 7.5-10V6Z"/><path d="m9 11.5 2.2 2.2L15.5 9"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    quiz:   '<path d="M9 11.5 11.2 14 15.5 9.5"/><rect x="4" y="3.5" width="16" height="17" rx="2.5"/>',
+    vocab:  '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/>',
+    sched:  '<rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5V5.5M16 2.5V5.5"/>',
+    studio: '<path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5c-3.5-.5-6.5 0-8.5 1.5Z"/><path d="M12 6.5v13"/>'
+  };
+
+  const ITEMS = [
+    { id:'verify', cat:'research', icon:'verify', title:'WMT14_Report.pdf · 整篇论文自检', sub:'依据核查 · 1 处词级 Diff 待采纳', tag:'84 分' },
+    { id:'search', cat:'research', icon:'search', title:'一手检索 · arXiv / PubMed / 官方统计', sub:'Perplexity 来源卡 + 共识分布 + 7 列矩阵', tag:'5 通道' },
+    { id:'quiz',   cat:'study',    icon:'quiz',   title:'2025.06 四级真题（第 1 套 · 第 35 题）', sub:'循证刷题 · 右侧可直接点击作答', tag:'4,675 题' },
+    { id:'vocab',  cat:'study',    icon:'vocab',  title:'英语词卡 · corroborate（14 张到期）', sub:'四六级 + 考研 13,582 词离线库', tag:'14 到期' },
+    { id:'sched',  cat:'study',    icon:'sched',  title:'14:00 机器学习导论 · 教三 204', sub:'本周课表 · 关联 6 张复习卡与番茄钟', tag:'第 13 周' },
+    { id:'studio', cat:'research', icon:'studio', title:'辅助学习 · Studio 思维导图与概念实验室', sub:'苏格拉底式阶梯引导 · 3 大交互实验', tag:'Studio' }
+  ];
+
+  let activeCat = 'all', filtered = [...ITEMS], sel = 0;
+  let fixed = false, pickedOpt = null, vIdx = 0, vFlip = false, vDue = 14;
+  let pSec = 25 * 60, pInt = null;
+  const WORDS = [
+    ['corroborate', '/kəˈrɒbəreɪt/ · v.', '证实，确证（以独立一手证据支持某论断）'],
+    ['empirical', '/ɪmˈpɪrɪkəl/ · adj.', '以实验与观测为依据的，实证的'],
+    ['mitigate', '/ˈmɪtɪɡeɪt/ · v.', '缓解，减轻（误差、风险或模型幻觉）']
+  ];
+
+  function el(t, txt = '', cls = '') { const n = document.createElement(t); if (txt) n.textContent = txt; if (cls) n.className = cls; return n; }
+  function svgIcon(pathStr) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor'); svg.setAttribute('stroke-width', '1.7');
+    svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('stroke-linejoin', 'round');
+    svg.insertAdjacentHTML('afterbegin', pathStr); // static built-in icon paths only
+    return svg;
+  }
+
+  function setCat(c, btn) {
+    activeCat = c;
+    document.querySelectorAll('#catTabs .f-tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderList(document.getElementById('rayInput').value);
+  }
+
+  function renderList(q = '') {
+    filtered = ITEMS.filter(x => (activeCat === 'all' || x.cat === activeCat) && (!q || (x.title + x.sub).toLowerCase().includes(q.toLowerCase())));
+    sel = Math.min(sel, Math.max(0, filtered.length - 1));
+    const host = document.getElementById('rayList');
+    host.replaceChildren();
+    host.append(el('div', `COMMANDS (${filtered.length})`, 'list-cat'));
+    filtered.forEach((it, i) => {
+      const b = el('button', '', 'ray-row' + (i === sel ? ' active' : ''));
+      const ico = el('span', '', 'row-ico'); ico.append(svgIcon(ICONS[it.icon]));
+      const main = el('div', '', 'row-main');
+      main.append(el('div', it.title, 'row-title'), el('div', it.sub, 'row-sub'));
+      b.append(ico, main, el('span', it.tag, 'row-tag tnum'));
+      b.onmouseenter = () => { sel = i; syncActive(); };
+      b.onclick = () => { sel = i; syncActive(); toast('已定位：' + it.title); };
+      host.append(b);
+    });
+    renderPrev();
+  }
+  function syncActive() {
+    document.querySelectorAll('#rayList .ray-row').forEach((r, i) => r.classList.toggle('active', i === sel));
+    renderPrev();
+  }
+
+  function renderPrev() {
+    const host = document.getElementById('rayPrev');
+    const it = filtered[sel];
+    if (!it) { host.replaceChildren(el('p', '没有找到匹配项，试试输入“四级”或“WMT”。', 'pv-desc')); return; }
+    host.replaceChildren();
+    const top = el('div');
+
+    if (it.id === 'verify') {
+      top.append(el('div', 'PAPER AUDIT // WMT14_REPORT.PDF', 'pv-kicker'));
+      top.append(el('h2', `FActScore ${fixed ? '96' : '84'} / 100`, 'pv-title tnum'));
+      const card = el('div', '', 'pv-card');
+      const p = el('p', '', 'pv-desc'); p.style.color = 'var(--ink)';
+      if (fixed) p.textContent = '“Transformer (big) 在 WMT 2014 英德任务达到 28.4 BLEU，较此前最优集成模型提升超过 2.0 BLEU（已对齐原文 Table 2）。”';
+      else { p.append('“Transformer (big) 在 WMT 2014 英德任务达到 28.4 BLEU，较此前最优集成模型提升超过 '); p.append(el('span', '5.0', 'diff-del'), el('span', '2.0 BLEU', 'diff-add'), '。”'); }
+      card.append(p);
+      top.append(card);
+
+      const foot = el('div'); foot.style.cssText = 'display:flex;gap:10px;';
+      const b1 = el('button', fixed ? '撤销修订' : '采纳词级修订 (↵)', 'ray-btn accent');
+      b1.onclick = () => { fixed = !fixed; ITEMS[0].tag = fixed ? '96 分' : '84 分'; toast(fixed ? 'FActScore 已更新至 96' : '已撤销修订'); renderList(document.getElementById('rayInput').value); };
+      const b2 = el('button', '查看 3 道答辩追问', 'ray-btn ghost');
+      b2.onclick = () => toast('已载入 3 道模拟导师答辩追问');
+      foot.append(b1, b2);
+      host.append(top, foot);
+    }
+    else if (it.id === 'quiz') {
+      top.append(el('div', 'CET-4 ARCHIVE // 2025.06 SET 1 · Q35', 'pv-kicker'));
+      top.append(el('h2', '实机作答 · 词汇理解', 'pv-title'));
+      const stem = el('p', 'Primary empirical studies are essential to ______ claims made in secondary review articles.', 'pv-desc');
+      stem.style.marginBottom = '14px';
+      top.append(stem);
+      [['A','fabricate',false],['B','corroborate',true],['C','deteriorate',false],['D','alleviate',false]].forEach(([k, w, ok]) => {
+        const b = el('button', '', 'opt');
+        if (pickedOpt === k) b.classList.add(ok ? 'ok' : 'err');
+        else if (pickedOpt && ok) b.classList.add('ok');
+        b.append(el('kbd', k), el('span', w));
+        b.onclick = () => { pickedOpt = k; toast(ok ? '回答正确' : '正确答案：B (corroborate)'); renderPrev(); };
+        top.append(b);
+      });
+      const foot = el('div');
+      const reset = el('button', '重置本题', 'ray-btn ghost'); reset.onclick = () => { pickedOpt = null; renderPrev(); };
+      foot.append(reset);
+      host.append(top, foot);
+    }
+    else if (it.id === 'vocab') {
+      const [w, ph, def] = WORDS[vIdx];
+      top.append(el('div', `VOCAB SRS // ${vDue} DUE`, 'pv-kicker'));
+      const card = el('div', '', 'pv-card'); card.style.cursor = 'pointer';
+      card.onclick = () => { vFlip = !vFlip; renderPrev(); };
+      const wt = el('div', w); wt.style.cssText = 'font-size:30px;font-weight:700;letter-spacing:-0.03em;';
+      const pt = el('div', ph); pt.style.cssText = 'font-family:var(--mono);font-size:12px;color:var(--ink-3);margin:4px 0 12px;';
+      card.append(wt, pt, el('p', vFlip ? def : '点击此卡片翻看释义', 'pv-desc'));
+      top.append(card);
+      const foot = el('div'); foot.style.cssText = 'display:flex;gap:10px;';
+      const b1 = el('button', '再记一次', 'ray-btn ghost'); b1.onclick = () => { vIdx = (vIdx + 1) % WORDS.length; vFlip = false; renderPrev(); };
+      const b2 = el('button', '认识，下一张', 'ray-btn accent');
+      b2.onclick = () => { vIdx = (vIdx + 1) % WORDS.length; vFlip = false; vDue = Math.max(0, vDue - 1); ITEMS[3].tag = vDue + ' 到期'; toast('已标记认识'); renderList(document.getElementById('rayInput').value); };
+      foot.append(b1, b2);
+      host.append(top, foot);
+    }
+    else if (it.id === 'sched') {
+      top.append(el('div', 'WEEK 13 // COURSE SPACE', 'pv-kicker'));
+      top.append(el('h2', '14:00 机器学习导论 · 教三 204', 'pv-title'));
+      top.append(el('p', '关联 6 张复习卡 · 组会文献综述初稿剩 2 天截稿。', 'pv-desc'));
+      const card = el('div', '', 'pv-card'); card.style.marginTop = '16px';
+      const tm = el('div', fmt(pSec), 'tnum'); tm.id = 'rayPomo'; tm.style.cssText = 'font-family:var(--mono);font-size:38px;font-weight:700;';
+      card.append(tm, el('p', '本地番茄专注计时器 · 同步顶部状态栏', 'pv-desc'));
+      top.append(card);
+      const b = el('button', pInt ? '暂停专注' : '启动 25 分钟专注', 'ray-btn accent');
+      b.onclick = () => {
+        if (pInt) { clearInterval(pInt); pInt = null; toast('专注已暂停'); }
+        else {
+          toast('专注已开始');
+          pInt = setInterval(() => {
+            if (pSec > 0) {
+              pSec--;
+              document.getElementById('metaPomo').textContent = '专注 ' + fmt(pSec);
+              const t = document.getElementById('rayPomo'); if (t) t.textContent = fmt(pSec);
+            }
+          }, 1000);
+        }
+        renderPrev();
+      };
+      host.append(top, b);
+    }
+    else {
+      top.append(el('div', it.tag.toUpperCase() + ' // READY', 'pv-kicker'));
+      top.append(el('h2', it.title, 'pv-title'));
+      top.append(el('p', it.sub + '。全部检索与记录均保留在本机浏览器，零密钥泄露。', 'pv-desc'));
+      const b = el('button', '立即打开工作台 (↵)', 'ray-btn');
+      b.onclick = () => toast('打开：' + it.title);
+      host.append(top, b);
+    }
+  }
+
+  function fmt(s) { return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; }
+  function toggleTheme() {
+    const l = document.body.classList.toggle('light');
+    document.getElementById('themeBtn').textContent = l ? '深色模式 (T)' : '浅色模式 (T)';
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' && filtered.length) { e.preventDefault(); sel = (sel + 1) % filtered.length; syncActive(); }
+    else if (e.key === 'ArrowUp' && filtered.length) { e.preventDefault(); sel = (sel - 1 + filtered.length) % filtered.length; syncActive(); }
+    else if (e.key === 'Enter' && filtered.length) {
+      const btn = document.querySelector('#rayPrev .ray-btn');
+      if (btn) btn.click();
+    }
+    else if (!['INPUT','TEXTAREA'].includes(e.target.tagName) && e.key.toLowerCase() === 't') toggleTheme();
+  });
+
+  let tt = null;
+  function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2000); }
+
+  renderList('');
+  setTimeout(() => document.getElementById('rayInput').focus(), 50);
+</script>
+</body>
+</html>

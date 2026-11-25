@@ -1,0 +1,910 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>循证学习工作台 · 首页 Bento 隔离原型（Light / Dark）</title>
+<style>
+  /* ==========================================================================
+     Design System: Notion Home × Linear × Craft.do × Apple Bento
+     - Off-white warm paper canvas (#F6F6F3) + crisp #FFFFFF elevated surfaces
+     - Single signature academic emerald/forest accent (#1D6F42 / #9FE064 dark)
+     - Zero pastel rainbow card gradients; hairline 1px borders; tabular-nums
+     ========================================================================== */
+  :root {
+    --canvas: #F6F6F3;
+    --sidebar: #EFEFEB;
+    --surface: #FFFFFF;
+    --surface-subtle: #FAFAF8;
+    --surface-hover: #F3F3EF;
+    --border: rgba(15, 23, 20, 0.085);
+    --border-strong: rgba(15, 23, 20, 0.16);
+    --text: #121513;
+    --text-secondary: #4B534E;
+    --text-muted: #757E78;
+    --text-faint: #9AA39D;
+    --brand: #1A6B40;
+    --brand-hover: #145733;
+    --brand-ink: #FFFFFF;
+    --brand-soft: rgba(26, 107, 64, 0.08);
+    --brand-line: rgba(26, 107, 64, 0.24);
+    --warn: #B86E08;
+    --warn-soft: rgba(184, 110, 8, 0.09);
+    --danger: #C23B3B;
+    --danger-soft: rgba(194, 59, 59, 0.09);
+    --shadow-sm: 0 1px 2px rgba(15, 23, 20, 0.03), 0 4px 12px rgba(15, 23, 20, 0.025);
+    --shadow-md: 0 2px 6px rgba(15, 23, 20, 0.04), 0 14px 28px rgba(15, 23, 20, 0.06);
+    --radius-lg: 20px;
+    --radius-md: 14px;
+    --radius-sm: 10px;
+    --mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Consolas, monospace;
+    --sans: "Inter", "PingFang SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  body.dark {
+    --canvas: #0D0F0E;
+    --sidebar: #111412;
+    --surface: #151816;
+    --surface-subtle: #1A1E1B;
+    --surface-hover: #1F2421;
+    --border: rgba(236, 245, 239, 0.085);
+    --border-strong: rgba(236, 245, 239, 0.16);
+    --text: #EDF2EE;
+    --text-secondary: #A9B4AD;
+    --text-muted: #7C8780;
+    --text-faint: #59635D;
+    --brand: #9CE062;
+    --brand-hover: #B1EB7E;
+    --brand-ink: #0E160B;
+    --brand-soft: rgba(156, 224, 98, 0.11);
+    --brand-line: rgba(156, 224, 98, 0.28);
+    --warn: #F0B44C;
+    --warn-soft: rgba(240, 180, 76, 0.12);
+    --danger: #F07171;
+    --danger-soft: rgba(240, 113, 113, 0.12);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.42);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--sans);
+    background: var(--canvas);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    transition: background-color .22s ease, color .22s ease;
+  }
+
+  /* ---- Shell Layout (Sidebar + Main) ---- */
+  .app-shell {
+    display: grid;
+    grid-template-columns: 228px minmax(0, 1fr);
+    min-height: 100dvh;
+  }
+
+  .sidebar {
+    background: var(--sidebar);
+    border-right: 1px solid var(--border);
+    padding: 18px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px;
+  }
+  .brand-mark {
+    width: 30px; height: 30px; border-radius: 9px;
+    background: var(--brand); color: var(--brand-ink);
+    display: grid; place-items: center; font-weight: 800; font-size: 13px;
+    letter-spacing: -0.04em;
+  }
+  .brand-name { font-size: 13.5px; font-weight: 650; letter-spacing: -0.02em; }
+  .brand-sub { font-family: var(--mono); font-size: 9px; color: var(--text-faint); letter-spacing: 0.1em; }
+
+  .nav { display: flex; flex-direction: column; gap: 3px; }
+  .nav-group {
+    font-family: var(--mono); font-size: 10px; color: var(--text-faint);
+    letter-spacing: 0.08em; padding: 10px 10px 4px; text-transform: uppercase;
+  }
+  .nav-item {
+    display: flex; align-items: center; gap: 9px;
+    padding: 8px 10px; border-radius: 10px; border: 1px solid transparent;
+    background: transparent; color: var(--text-secondary);
+    font: inherit; font-size: 13px; font-weight: 500; text-align: left; cursor: pointer;
+    transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+  }
+  .nav-item:hover { background: var(--surface-hover); color: var(--text); }
+  .nav-item.active {
+    background: var(--surface); color: var(--text); font-weight: 600;
+    border-color: var(--border); box-shadow: var(--shadow-sm);
+  }
+  .nav-item.active svg { color: var(--brand); }
+  .nav-item svg { width: 16px; height: 16px; color: var(--text-muted); flex-shrink: 0; }
+  .nav-pill {
+    margin-left: auto; font-family: var(--mono); font-size: 10.5px;
+    color: var(--text-muted); background: var(--surface-subtle);
+    border: 1px solid var(--border); border-radius: 999px; padding: 1px 7px;
+  }
+
+  .sidebar-foot {
+    margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .proto-badge {
+    font-family: var(--mono); font-size: 10px; color: var(--brand);
+    background: var(--brand-soft); border: 1px solid var(--brand-line);
+    border-radius: 9px; padding: 7px 10px; line-height: 1.5;
+  }
+
+  /* ---- Main Column ---- */
+  .main { display: flex; flex-direction: column; min-width: 0; }
+
+  .topbar {
+    height: 54px; padding: 0 clamp(16px, 3vw, 36px);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in srgb, var(--canvas) 86%, transparent);
+    backdrop-filter: blur(12px);
+    position: sticky; top: 0; z-index: 20;
+  }
+  .crumb { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-muted); }
+  .crumb b { color: var(--text); font-weight: 600; }
+
+  .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill-btn {
+    display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px;
+    border-radius: 9px; border: 1px solid var(--border); background: var(--surface);
+    color: var(--text-secondary); font: inherit; font-size: 12px; font-weight: 550; cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    transition: border-color .15s ease, background-color .15s ease, color .15s ease;
+  }
+  .pill-btn:hover { border-color: var(--border-strong); color: var(--text); background: var(--surface-hover); }
+  .pill-btn.active { border-color: var(--brand-line); background: var(--brand-soft); color: var(--brand); }
+  .kbd {
+    font-family: var(--mono); font-size: 10px; color: var(--text-faint);
+    border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; background: var(--surface-subtle);
+  }
+
+  /* ---- Content Canvas ---- */
+  .home-wrap {
+    width: 100%;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 24px clamp(16px, 3vw, 36px) 44px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  /* ---- Hero Row: Editorial Greeting + Command Bar + Goal Ring ---- */
+  .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 18px;
+  }
+  .hero-meta {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .date-tag {
+    font-family: var(--mono); font-size: 11px; font-weight: 550;
+    color: var(--text-muted); letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  .live-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 550; color: var(--brand);
+    background: var(--brand-soft); border: 1px solid var(--brand-line);
+    border-radius: 999px; padding: 2px 9px; font-variant-numeric: tabular-nums;
+  }
+  .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--brand); }
+
+  .hero h1 {
+    font-size: clamp(24px, 2.3vw, 30px);
+    font-weight: 680; letter-spacing: -0.032em; line-height: 1.2;
+  }
+  .hero h1 span { color: var(--brand); }
+  .hero-sub {
+    margin-top: 6px; font-size: 13px; color: var(--text-muted);
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .hero-mini-bar {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-family: var(--mono); font-size: 11px; color: var(--text-secondary);
+  }
+  .hero-track {
+    width: 72px; height: 5px; border-radius: 999px;
+    background: var(--border); overflow: hidden;
+  }
+  .hero-fill { height: 100%; border-radius: 999px; background: var(--brand); transition: width .4s ease; }
+
+  .hero-cta-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .btn-primary {
+    display: inline-flex; align-items: center; gap: 8px;
+    height: 38px; padding: 0 16px; border-radius: 11px; border: 0;
+    background: var(--brand); color: var(--brand-ink);
+    font: inherit; font-size: 13px; font-weight: 620; cursor: pointer;
+    box-shadow: 0 2px 10px color-mix(in srgb, var(--brand) 28%, transparent);
+    transition: transform .15s ease, background-color .15s ease;
+  }
+  .btn-primary:hover { background: var(--brand-hover); transform: translateY(-1px); }
+  .btn-ghost {
+    display: inline-flex; align-items: center; gap: 7px;
+    height: 38px; padding: 0 14px; border-radius: 11px;
+    border: 1px solid var(--border); background: var(--surface);
+    color: var(--text-secondary); font: inherit; font-size: 12.5px; font-weight: 550; cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    transition: border-color .15s ease, color .15s ease, transform .15s ease;
+  }
+  .btn-ghost:hover { border-color: var(--border-strong); color: var(--text); transform: translateY(-1px); }
+
+  /* ---- Quick Command Search Bar (Raycast / Notion AI Style) ---- */
+  .cmd-bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 8px 10px 8px 14px;
+    box-shadow: var(--shadow-sm);
+    transition: border-color .18s ease, box-shadow .18s ease;
+  }
+  .cmd-bar:focus-within {
+    border-color: var(--brand-line);
+    box-shadow: 0 0 0 3px var(--brand-soft);
+  }
+  .cmd-bar svg { width: 16px; height: 16px; color: var(--text-muted); flex-shrink: 0; }
+  .cmd-input {
+    flex: 1; min-width: 200px; border: 0; outline: 0; background: transparent;
+    color: var(--text); font: inherit; font-size: 13.5px;
+  }
+  .cmd-input::placeholder { color: var(--text-faint); }
+  .cmd-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .cmd-chip {
+    padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface-subtle); color: var(--text-secondary);
+    font: inherit; font-size: 11.5px; font-weight: 550; cursor: pointer;
+    transition: border-color .15s ease, color .15s ease, background-color .15s ease;
+  }
+  .cmd-chip:hover { border-color: var(--brand-line); color: var(--brand); background: var(--brand-soft); }
+
+  /* ---- Asymmetric 12-Col Bento: Left 8 Cols (4 KPI Cards) + Right 4 Cols (Schedule & DDL) ---- */
+  .bento-main {
+    display: grid;
+    grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+    gap: 14px;
+    align-items: stretch;
+  }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 18px 20px 16px;
+    box-shadow: var(--shadow-sm);
+    transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease;
+  }
+  .card.clickable { cursor: pointer; }
+  .card.clickable:hover {
+    border-color: var(--border-strong);
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+  }
+
+  .kpi-card {
+    display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    min-height: 146px;
+  }
+  .card-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .card-kicker {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: 12px; font-weight: 600; color: var(--text-secondary);
+  }
+  .card-kicker svg { width: 15px; height: 15px; color: var(--text-muted); }
+  .card-code {
+    font-family: var(--mono); font-size: 10px; color: var(--text-faint);
+    letter-spacing: 0.06em;
+  }
+
+  .kpi-num-row { display: flex; align-items: baseline; gap: 6px; }
+  .kpi-num {
+    font-size: 30px; font-weight: 700; letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums; line-height: 1.05;
+  }
+  .kpi-unit { font-size: 12px; color: var(--text-muted); font-weight: 500; }
+  .kpi-delta {
+    margin-left: auto; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    padding: 2px 7px; border-radius: 6px;
+    background: var(--surface-subtle); border: 1px solid var(--border); color: var(--text-muted);
+  }
+  .kpi-delta.good { color: var(--brand); background: var(--brand-soft); border-color: var(--brand-line); }
+  .kpi-delta.warn { color: var(--warn); background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+
+  .kpi-desc { font-size: 12px; color: var(--text-muted); line-height: 1.5; }
+  .kpi-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding-top: 8px; border-top: 1px solid var(--border);
+    font-size: 12px; font-weight: 550; color: var(--text-secondary);
+  }
+  .kpi-card:hover .kpi-foot { color: var(--brand); }
+  .kpi-foot span.arrow { transition: transform .15s ease; }
+  .kpi-card:hover .kpi-foot span.arrow { transform: translateX(3px); }
+
+  /* Mini Sparkline inside KPI */
+  .spark { display: flex; align-items: flex-end; gap: 3px; height: 18px; }
+  .spark i {
+    display: block; width: 4px; border-radius: 2px;
+    background: var(--border-strong);
+  }
+  .spark i.on { background: var(--brand); }
+
+  /* ---- Right Column: Agenda + DDL Combined Vertical Bento ---- */
+  .agenda-card {
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .agenda-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .agenda-head h2 { font-size: 13.5px; font-weight: 650; letter-spacing: -0.01em; }
+  .mini-add {
+    height: 26px; padding: 0 9px; border-radius: 7px;
+    border: 1px solid var(--border); background: var(--surface-subtle);
+    color: var(--text-secondary); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  .mini-add:hover { border-color: var(--brand-line); color: var(--brand); background: var(--brand-soft); }
+
+  .agenda-subhead {
+    font-family: var(--mono); font-size: 10px; color: var(--text-faint);
+    letter-spacing: 0.08em; text-transform: uppercase;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .agenda-list { display: flex; flex-direction: column; gap: 7px; }
+  .agenda-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px; border-radius: 10px;
+    background: var(--surface-subtle); border: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .agenda-bar { width: 3px; height: 22px; border-radius: 99px; flex-shrink: 0; background: var(--brand); }
+  .agenda-bar.warn { background: var(--warn); }
+  .agenda-bar.danger { background: var(--danger); }
+  .agenda-info { min-width: 0; flex: 1; }
+  .agenda-title { font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .agenda-meta { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-top: 1px; }
+  .ddl-pill {
+    font-family: var(--mono); font-size: 10.5px; font-weight: 650;
+    padding: 2px 7px; border-radius: 6px; white-space: nowrap;
+  }
+  .ddl-pill.danger { color: var(--danger); background: var(--danger-soft); }
+  .ddl-pill.warn { color: var(--warn); background: var(--warn-soft); }
+  .ddl-pill.ok { color: var(--brand); background: var(--brand-soft); }
+
+  .agenda-empty {
+    padding: 14px 12px; border-radius: 10px; border: 1px dashed var(--border-strong);
+    color: var(--text-muted); font-size: 12px; line-height: 1.6; text-align: center;
+  }
+
+  /* ---- Section Header ---- */
+  .sec-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+    margin-top: 2px;
+  }
+  .sec-head h2 { font-size: 14px; font-weight: 650; letter-spacing: -0.015em; }
+  .sec-head span { font-family: var(--mono); font-size: 11px; color: var(--text-faint); }
+
+  /* ---- Row 2: Two-Tier Workspace Bento (2 Flagship Research Cards + 4 Study Cards) ---- */
+  .flagship-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .flag-card {
+    display: flex; flex-direction: column; gap: 10px;
+    position: relative; overflow: hidden;
+    padding: 18px 20px;
+  }
+  .flag-card::after {
+    content: ""; position: absolute; inset: 0 0 auto 0; height: 2px;
+    background: linear-gradient(90deg, var(--brand), transparent 72%);
+    opacity: 0.7;
+  }
+  .flag-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .flag-title-wrap { display: flex; align-items: center; gap: 10px; }
+  .flag-icon {
+    width: 34px; height: 34px; border-radius: 10px;
+    background: var(--brand-soft); border: 1px solid var(--brand-line); color: var(--brand);
+    display: grid; place-items: center; flex-shrink: 0;
+  }
+  .flag-icon svg { width: 17px; height: 17px; }
+  .flag-title { font-size: 15px; font-weight: 660; letter-spacing: -0.015em; }
+  .flag-tag {
+    font-family: var(--mono); font-size: 10px; color: var(--text-faint);
+    letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  .flag-desc { font-size: 12.5px; color: var(--text-secondary); line-height: 1.65; }
+  .flag-caps { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .cap {
+    font-size: 11px; font-weight: 550; color: var(--text-muted);
+    background: var(--surface-subtle); border: 1px solid var(--border);
+    padding: 3px 8px; border-radius: 7px;
+  }
+
+  .study-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .study-card {
+    display: flex; flex-direction: column; gap: 8px;
+    padding: 15px 16px;
+  }
+  .study-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .study-icon {
+    width: 28px; height: 28px; border-radius: 8px;
+    background: var(--surface-subtle); border: 1px solid var(--border); color: var(--text-secondary);
+    display: grid; place-items: center;
+  }
+  .study-card:hover .study-icon { color: var(--brand); border-color: var(--brand-line); background: var(--brand-soft); }
+  .study-icon svg { width: 15px; height: 15px; }
+  .study-title { font-size: 13.5px; font-weight: 640; letter-spacing: -0.01em; }
+  .study-desc { font-size: 11.5px; color: var(--text-muted); line-height: 1.55; }
+  .study-stat {
+    margin-top: auto; padding-top: 6px;
+    font-family: var(--mono); font-size: 10.5px; color: var(--text-faint);
+  }
+
+  /* ---- Responsive ---- */
+  @media (max-width: 1100px) {
+    .app-shell { grid-template-columns: 1fr; }
+    .sidebar { display: none; }
+    .bento-main { grid-template-columns: 1fr; }
+    .study-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 680px) {
+    .hero { grid-template-columns: 1fr; }
+    .kpi-grid, .flagship-grid, .study-grid { grid-template-columns: 1fr; }
+    .home-wrap { padding: 16px 14px 36px; }
+  }
+</style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">ES</div>
+        <div>
+          <div class="brand-name">循证学习工作台</div>
+          <div class="brand-sub">EVIDENCE STUDY HUB</div>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="主导航">
+        <button class="nav-item active" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+          今日总览
+        </button>
+
+        <div class="nav-group">Research</div>
+        <button class="nav-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          一手检索
+        </button>
+        <button class="nav-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4.5 6v5c0 4.5 3 8.2 7.5 10 4.5-1.8 7.5-5.5 7.5-10V6Z"/><path d="m9 11.5 2.2 2.2L15.5 9"/></svg>
+          依据核查
+        </button>
+
+        <div class="nav-group">Study</div>
+        <button class="nav-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5c-3.5-.5-6.5 0-8.5 1.5Z"/><path d="M12 6.5v13"/></svg>
+          辅助学习
+        </button>
+        <button class="nav-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11.5 11.2 14 15.5 9.5"/><rect x="4" y="3.5" width="16" height="17" rx="2.5"/></svg>
+          循证刷题
+          <span class="nav-pill">4.6k</span>
+        </button>
+        <button class="nav-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
+          英语词卡
+        </button>
+        <button class="nav-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5V5.5M16 2.5V5.5"/></svg>
+          本周课表
+        </button>
+        <button class="nav-item" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 9 4.5-9 4.5-9-4.5Z"/><path d="m3 12.5 9 4.5 9-4.5"/><path d="m3 17 9 4.5 9-4.5"/></svg>
+          复习中心
+          <span class="nav-pill" id="navCards">12</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="proto-badge">
+          ISOLATED PROTOTYPE<br>
+          Notion × Linear × Craft Bento
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main">
+      <header class="topbar">
+        <div class="crumb"><span>工作台</span><span>/</span><b>今日总览</b></div>
+        <div class="top-actions">
+          <button class="pill-btn active" id="toggleState" type="button">切换态：真实学习日</button>
+          <button class="pill-btn" id="toggleTheme" type="button">🌙 深色模式</button>
+          <button class="pill-btn" type="button">🍅 25:00</button>
+          <button class="pill-btn" type="button">搜索 <span class="kbd">Ctrl K</span></button>
+        </div>
+      </header>
+
+      <main class="home-wrap">
+        <!-- Hero -->
+        <section class="hero">
+          <div>
+            <div class="hero-meta">
+              <span class="date-tag">WED · 2026.11.25 · 第 13 教学周</span>
+              <span class="live-chip"><span class="live-dot"></span><span id="heroStreak">连续学习 7 天 · 今日专注 50 分钟</span></span>
+            </div>
+            <h1>中午好，<span>保持扎实节奏。</span></h1>
+            <div class="hero-sub">
+              <span id="heroProgressText">今日目标已完成 18 / 30 项</span>
+              <span class="hero-mini-bar">
+                <span class="hero-track"><span class="hero-fill" id="heroFill" style="width: 60%;"></span></span>
+                <span id="heroPct">60%</span>
+              </span>
+            </div>
+          </div>
+          <div class="hero-cta-group">
+            <button class="btn-ghost" type="button">⌘K 命令面板</button>
+            <button class="btn-primary" type="button">继续上次学习 · 一手检索 →</button>
+          </div>
+        </section>
+
+        <!-- Raycast / Notion Quick Command Bar -->
+        <div class="cmd-bar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input class="cmd-input" type="text" placeholder="输入论文问题直达一手检索，或搜索课程、错题与生词…">
+          <div class="cmd-chips">
+            <button class="cmd-chip" type="button">核查整篇论文</button>
+            <button class="cmd-chip" type="button">刷四级真题</button>
+            <button class="cmd-chip" type="button">攻克错题本</button>
+          </div>
+        </div>
+
+        <!-- Asymmetric 12-Col Bento -->
+        <section class="bento-main">
+          <!-- Left 8 Cols: 4 Crisp Monochrome-Base KPI Cards -->
+          <div class="kpi-grid">
+            <article class="card clickable kpi-card">
+              <div class="card-top">
+                <span class="card-kicker">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5V5.5M16 2.5V5.5"/></svg>
+                  今日课程
+                </span>
+                <span class="card-code">SCHEDULE</span>
+              </div>
+              <div>
+                <div class="kpi-num-row">
+                  <b class="kpi-num" id="kpiCourse">3</b>
+                  <span class="kpi-unit">节</span>
+                  <span class="kpi-delta good" id="kpiCourseBadge">下一节 14:00</span>
+                </div>
+                <p class="kpi-desc" id="kpiCourseDesc">高等数学（理教 204）· 机器学习导论 · 科研写作</p>
+              </div>
+              <div class="kpi-foot"><span>打开本周课表</span><span class="arrow">→</span></div>
+            </article>
+
+            <article class="card clickable kpi-card">
+              <div class="card-top">
+                <span class="card-kicker">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11.5 11.2 14 15.5 9.5"/><rect x="4" y="3.5" width="16" height="17" rx="2.5"/></svg>
+                  待消灭错题
+                </span>
+                <span class="card-code">MISTAKES</span>
+              </div>
+              <div>
+                <div class="kpi-num-row">
+                  <b class="kpi-num" id="kpiMistake">4</b>
+                  <span class="kpi-unit">道</span>
+                  <span class="kpi-delta warn" id="kpiMistakeBadge">连对 2 次出库</span>
+                </div>
+                <p class="kpi-desc" id="kpiMistakeDesc">累计刷题 42 道 · 最薄弱章节：实验设计与统计推断</p>
+              </div>
+              <div class="kpi-foot"><span>进入错题攻克</span><span class="arrow">→</span></div>
+            </article>
+
+            <article class="card clickable kpi-card">
+              <div class="card-top">
+                <span class="card-kicker">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
+                  英语词卡进度
+                </span>
+                <span class="card-code">SM-2</span>
+              </div>
+              <div>
+                <div class="kpi-num-row">
+                  <b class="kpi-num" id="kpiVocab">14/20</b>
+                  <span class="kpi-unit">今日</span>
+                  <div class="spark" aria-hidden="true">
+                    <i style="height:40%"></i><i style="height:65%" class="on"></i><i style="height:50%" class="on"></i>
+                    <i style="height:85%" class="on"></i><i style="height:70%" class="on"></i><i style="height:100%" class="on"></i><i style="height:75%" class="on"></i>
+                  </div>
+                </div>
+                <p class="kpi-desc" id="kpiVocabDesc">待复习 18 词 · 生词本 26 词 · 76 篇四级真题作文</p>
+              </div>
+              <div class="kpi-foot"><span>继续间隔复习</span><span class="arrow">→</span></div>
+            </article>
+
+            <article class="card clickable kpi-card">
+              <div class="card-top">
+                <span class="card-kicker">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 3 9 4.5-9 4.5-9-4.5Z"/><path d="m3 12.5 9 4.5 9-4.5"/><path d="m3 17 9 4.5 9-4.5"/></svg>
+                  统一复习卡
+                </span>
+                <span class="card-code">MEMORY</span>
+              </div>
+              <div>
+                <div class="kpi-num-row">
+                  <b class="kpi-num" id="kpiCards">12</b>
+                  <span class="kpi-unit">张</span>
+                  <span class="kpi-delta" id="kpiCardsBadge">跨 4 个模块</span>
+                </div>
+                <p class="kpi-desc" id="kpiCardsDesc">含一手引文、依据核查争点、导师拆解与错题卡片</p>
+              </div>
+              <div class="kpi-foot"><span>打开复习中心</span><span class="arrow">→</span></div>
+            </article>
+          </div>
+
+          <!-- Right 4 Cols: Combined Agenda & Deadlines -->
+          <aside class="card agenda-card">
+            <div class="agenda-head">
+              <h2>今日日程与倒计时</h2>
+              <button class="mini-add" type="button">+ 添加 DDL</button>
+            </div>
+
+            <div class="agenda-subhead"><span>TODAY SCHEDULE</span><span id="agCourseCount">3 节</span></div>
+            <div class="agenda-list" id="agCourses"></div>
+
+            <div class="agenda-subhead" style="margin-top:4px;"><span>DEADLINES</span><span id="agDdlCount">2 项待办</span></div>
+            <div class="agenda-list" id="agDdls"></div>
+          </aside>
+        </section>
+
+        <!-- Row 2: Two-Tier Workspace Bento -->
+        <div class="sec-head">
+          <h2>循证科研与学习工作台</h2>
+          <span>6 MODULES · UNIFIED LOCAL GRAPH</span>
+        </div>
+
+        <!-- Tier 1: Flagship Dual Research Engines -->
+        <section class="flagship-grid">
+          <article class="card clickable flag-card">
+            <div class="flag-head">
+              <div class="flag-title-wrap">
+                <div class="flag-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M8.5 11h5M11 8.5v5"/></svg>
+                </div>
+                <div>
+                  <div class="flag-tag">01 · PRIMARY RESEARCH</div>
+                  <div class="flag-title">一手检索</div>
+                </div>
+              </div>
+              <span class="arrow" style="color:var(--text-muted)">→</span>
+            </div>
+            <p class="flag-desc">直达论文原文、统计公报、PubMed 与技术文档，自动校验撤稿状态，输出 Consensus 证据分布与 Elicit 横向对比矩阵。</p>
+            <div class="flag-caps">
+              <span class="cap">Perplexity 来源速览</span>
+              <span class="cap">Consensus 共识条</span>
+              <span class="cap">Elicit 对比矩阵</span>
+              <span class="cap">BibTeX / CSV 导出</span>
+            </div>
+          </article>
+
+          <article class="card clickable flag-card">
+            <div class="flag-head">
+              <div class="flag-title-wrap">
+                <div class="flag-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3 4.5 6v5c0 4.5 3 8.2 7.5 10 4.5-1.8 7.5-5.5 7.5-10V6Z"/><path d="m9 11.5 2.2 2.2L15.5 9"/></svg>
+                </div>
+                <div>
+                  <div class="flag-tag">02 · EVIDENCE AUDIT</div>
+                  <div class="flag-title">依据核查</div>
+                </div>
+              </div>
+              <span class="arrow" style="color:var(--text-muted)">→</span>
+            </div>
+            <p class="flag-desc">拖入整篇论文或实验原文，AI 深度审稿提炼核心论断，给出 FActScore 健康分、词级红绿 Diff 改稿与参考文献真伪体检。</p>
+            <div class="flag-caps">
+              <span class="cap">单篇论文一键自检</span>
+              <span class="cap">词级红绿 Diff</span>
+              <span class="cap">参考文献防造假</span>
+              <span class="cap">答辩追问预演</span>
+            </div>
+          </article>
+        </section>
+
+        <!-- Tier 2: 4 Daily Study Modules -->
+        <section class="study-grid">
+          <article class="card clickable study-card">
+            <div class="study-head">
+              <div class="study-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5c-3.5-.5-6.5 0-8.5 1.5Z"/><path d="M12 6.5v13"/></svg></div>
+              <span class="card-code">03 · TUTOR</span>
+            </div>
+            <div class="study-title">辅助学习</div>
+            <p class="study-desc">直击点拨 + 费曼检验 + 交互式概念实验与 SVG 思维导图。</p>
+            <div class="study-stat">支持草稿纸多模态识图</div>
+          </article>
+
+          <article class="card clickable study-card">
+            <div class="study-head">
+              <div class="study-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11.5 11.2 14 15.5 9.5"/><rect x="4" y="3.5" width="16" height="17" rx="2.5"/></svg></div>
+              <span class="card-code">04 · EXAM</span>
+            </div>
+            <div class="study-title">循证刷题</div>
+            <p class="study-desc">数学竞赛、考研真题与 76 套四级历年真题，配希沃级无限草稿白板。</p>
+            <div class="study-stat">4,675 道带出处真题</div>
+          </article>
+
+          <article class="card clickable study-card">
+            <div class="study-head">
+              <div class="study-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg></div>
+              <span class="card-code">05 · VOCAB</span>
+            </div>
+            <div class="study-title">英语词卡</div>
+            <p class="study-desc">四六级 + 考研词库 SM-2 记忆曲线，真题作文挖空与 AI 红绿精批。</p>
+            <div class="study-stat">13,582 词 · 76 篇真题范文</div>
+          </article>
+
+          <article class="card clickable study-card">
+            <div class="study-head">
+              <div class="study-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5V5.5M16 2.5V5.5"/></svg></div>
+              <span class="card-code">06 · PLAN</span>
+            </div>
+            <div class="study-title">本周课表</div>
+            <p class="study-desc">单双周与 1–20 周点阵排课、截图 AI 识课表，点击课程直达专属空间。</p>
+            <div class="study-stat">支持 .ics 双向同步</div>
+          </article>
+        </section>
+      </main>
+    </div>
+  </div>
+
+<script>
+  const STATES = {
+    active: {
+      streak: '连续学习 7 天 · 今日专注 50 分钟',
+      progressText: '今日目标已完成 18 / 30 项',
+      pct: 60,
+      course: '3', courseBadge: '下一节 14:00', courseDesc: '高等数学（理教 204）· 机器学习导论 · 科研写作',
+      mistake: '4', mistakeBadge: '连对 2 次出库', mistakeDesc: '累计刷题 42 道 · 最薄弱章节：实验设计与统计推断',
+      vocab: '14/20', vocabDesc: '待复习 18 词 · 生词本 26 词 · 76 篇四级真题作文',
+      cards: '12', cardsBadge: '跨 4 个模块', cardsDesc: '含一手引文、依据核查争点、导师拆解与错题卡片',
+      courses: [
+        { title: '高等数学（上）', meta: '08:00–09:40 · 理教 204', bar: '' },
+        { title: '机器学习导论', meta: '14:00–15:40 · 计院 302', bar: '' },
+        { title: '科研方法与论文写作', meta: '19:00–20:40 · 阶梯 101', bar: '' },
+      ],
+      ddls: [
+        { title: '组会论文精读汇报 PPT', meta: '科研方法 · 11-27 18:00', pill: '剩 2 天', tone: 'danger' },
+        { title: '英语四级模考（2025.06）', meta: '英语 · 11-30 09:00', pill: '剩 5 天', tone: 'warn' },
+      ],
+    },
+    empty: {
+      streak: '今日尚未开始 · 专注 0 分钟',
+      progressText: '今日目标 0 / 30 项',
+      pct: 0,
+      course: '0', courseBadge: '今日空闲', courseDesc: '今天没有排课，可截图识课表或点击格子快速排课',
+      mistake: '0', mistakeBadge: '状态良好', mistakeDesc: '错题本空空如也，做题错选后会自动归档并安排重测',
+      vocab: '0/20', vocabDesc: '四六级 + 考研 13,582 词已就绪，每天 20 词轻松推进',
+      cards: '0', cardsBadge: '随时沉淀', cardsDesc: '检索证据、核查争点与错题解析均可一键沉淀为复习卡',
+      courses: [],
+      ddls: [],
+    },
+  };
+
+  let current = 'active';
+  const $ = id => document.getElementById(id);
+
+  function renderState() {
+    const d = STATES[current];
+    $('heroStreak').textContent = d.streak;
+    $('heroProgressText').textContent = d.progressText;
+    $('heroFill').style.width = d.pct + '%';
+    $('heroPct').textContent = d.pct + '%';
+    $('kpiCourse').textContent = d.course;
+    $('kpiCourseBadge').textContent = d.courseBadge;
+    $('kpiCourseDesc').textContent = d.courseDesc;
+    $('kpiMistake').textContent = d.mistake;
+    $('kpiMistakeBadge').textContent = d.mistakeBadge;
+    $('kpiMistakeDesc').textContent = d.mistakeDesc;
+    $('kpiVocab').textContent = d.vocab;
+    $('kpiVocabDesc').textContent = d.vocabDesc;
+    $('kpiCards').textContent = d.cards;
+    $('kpiCardsBadge').textContent = d.cardsBadge;
+    $('kpiCardsDesc').textContent = d.cardsDesc;
+    $('navCards').textContent = d.cards;
+    $('agCourseCount').textContent = d.courses.length + ' 节';
+    $('agDdlCount').textContent = d.ddls.length + ' 项待办';
+
+    const cWrap = $('agCourses');
+    cWrap.replaceChildren();
+    if (!d.courses.length) {
+      const emp = document.createElement('div');
+      emp.className = 'agenda-empty';
+      emp.textContent = '今日无排课 · 去课表页截图导入或点击格子添加';
+      cWrap.append(emp);
+    } else {
+      for (const c of d.courses) {
+        const row = document.createElement('div');
+        row.className = 'agenda-row';
+        const bar = document.createElement('span');
+        bar.className = 'agenda-bar';
+        const info = document.createElement('div');
+        info.className = 'agenda-info';
+        const t = document.createElement('div'); t.className = 'agenda-title'; t.textContent = c.title;
+        const m = document.createElement('div'); m.className = 'agenda-meta'; m.textContent = c.meta;
+        info.append(t, m);
+        row.append(bar, info);
+        cWrap.append(row);
+      }
+    }
+
+    const dWrap = $('agDdls');
+    dWrap.replaceChildren();
+    if (!d.ddls.length) {
+      const emp = document.createElement('div');
+      emp.className = 'agenda-empty';
+      emp.textContent = '暂无近期截止项 · 点右上角「+ 添加 DDL」记录考试与作业';
+      dWrap.append(emp);
+    } else {
+      for (const x of d.ddls) {
+        const row = document.createElement('div');
+        row.className = 'agenda-row';
+        const bar = document.createElement('span');
+        bar.className = 'agenda-bar ' + x.tone;
+        const info = document.createElement('div');
+        info.className = 'agenda-info';
+        const t = document.createElement('div'); t.className = 'agenda-title'; t.textContent = x.title;
+        const m = document.createElement('div'); m.className = 'agenda-meta'; m.textContent = x.meta;
+        info.append(t, m);
+        const pill = document.createElement('span');
+        pill.className = 'ddl-pill ' + x.tone;
+        pill.textContent = x.pill;
+        row.append(bar, info, pill);
+        dWrap.append(row);
+      }
+    }
+  }
+
+  $('toggleState').addEventListener('click', () => {
+    current = current === 'active' ? 'empty' : 'active';
+    $('toggleState').textContent = current === 'active' ? '切换态：真实学习日' : '切换态：全新空白态';
+    renderState();
+  });
+
+  $('toggleTheme').addEventListener('click', () => {
+    const dark = document.body.classList.toggle('dark');
+    $('toggleTheme').textContent = dark ? '☀️ 浅色模式' : '🌙 深色模式';
+  });
+
+  renderState();
+</script>
+</body>
+</html>

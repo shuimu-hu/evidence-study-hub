@@ -1,0 +1,1018 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>循证学习工作台 · 交互式旗舰工作台原型（深度适配项目架构）</title>
+<style>
+  /* ==========================================================================
+     INTERACTIVE FLAGSHIP WORKBENCH — Evidence Study Hub
+     Engineering Rules:
+       - pbakaus/impeccable: OKLCH tinted neutrals, Operate+Read mode, zero AI-slop
+       - emilkowalski/skills: --ease-out cubic-bezier(0.23,1,0.32,1), <=220ms, scale(0.97)
+       - jakubkrehel/interfaces.dev: Concentric radii, layered translucent shadows, tabular-nums
+     100% Adapted to public/index.html shell (8-view sidebar + topbar + dark/light)
+     ========================================================================== */
+  :root {
+    --serif: "Newsreader", "Iowan Old Style", Georgia, "Songti SC", "STSong", "Noto Serif SC", serif;
+    --sans: "PingFang SC", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+    /* OKLCH Warm Obsidian Dark (Default Flagship — matches repo's dark default) */
+    --bg:           oklch(0.148 0.008 245);
+    --rail:         oklch(0.126 0.007 245);
+    --surface:      oklch(0.184 0.009 245);
+    --surface-2:    oklch(0.218 0.010 245);
+    --tint:         oklch(0.260 0.011 245 / 0.55);
+
+    --ink:          oklch(0.945 0.006 85);
+    --ink-2:        oklch(0.755 0.009 245);
+    --ink-3:        oklch(0.565 0.010 245);
+
+    --line:         oklch(0.96 0.006 245 / 0.08);
+    --line-2:       oklch(0.96 0.006 245 / 0.145);
+
+    /* Calibrated Evidence Brand Accent (Signature Sage-Lime + Warm Coral-Amber for diffs) */
+    --brand:        oklch(0.84 0.145 128);
+    --brand-ink:    oklch(0.16 0.025 128);
+    --brand-soft:   oklch(0.84 0.145 128 / 0.12);
+    --brand-line:   oklch(0.84 0.145 128 / 0.34);
+
+    --verify:       oklch(0.76 0.13 162);
+    --verify-soft:  oklch(0.76 0.13 162 / 0.13);
+    --warn:         oklch(0.78 0.135 76);
+    --warn-soft:    oklch(0.78 0.135 76 / 0.13);
+    --danger:       oklch(0.71 0.165 24);
+    --danger-soft:  oklch(0.71 0.165 24 / 0.14);
+
+    --shadow-elevated:
+      0 0 0 1px oklch(0.98 0.006 245 / 0.085),
+      0 1px 0 inset oklch(0.98 0.006 245 / 0.055),
+      0 14px 36px -12px oklch(0 0 0 / 0.52);
+    --shadow-pill:
+      0 0 0 1px oklch(0.98 0.006 245 / 0.10),
+      0 1px 0 inset oklch(0.98 0.006 245 / 0.06);
+  }
+
+  body.light {
+    /* OKLCH Warm Ivory Atelier Light */
+    --bg:           oklch(0.974 0.005 85);
+    --rail:         oklch(0.950 0.007 85);
+    --surface:      oklch(0.997 0.002 85);
+    --surface-2:    oklch(0.946 0.007 85);
+    --tint:         oklch(0.925 0.009 85 / 0.65);
+
+    --ink:          oklch(0.18 0.012 75);
+    --ink-2:        oklch(0.42 0.012 75);
+    --ink-3:        oklch(0.57 0.010 75);
+
+    --line:         oklch(0.2 0.012 75 / 0.085);
+    --line-2:       oklch(0.2 0.012 75 / 0.15);
+
+    --brand:        oklch(0.47 0.125 142);
+    --brand-ink:    oklch(0.99 0.005 142);
+    --brand-soft:   oklch(0.47 0.125 142 / 0.10);
+    --brand-line:   oklch(0.47 0.125 142 / 0.30);
+
+    --verify:       oklch(0.47 0.12 162);
+    --verify-soft:  oklch(0.47 0.12 162 / 0.10);
+    --warn:         oklch(0.56 0.145 72);
+    --warn-soft:    oklch(0.56 0.145 72 / 0.11);
+    --danger:       oklch(0.54 0.175 25);
+    --danger-soft:  oklch(0.54 0.175 25 / 0.10);
+
+    --shadow-elevated:
+      0 0 0 1px oklch(0.2 0.012 75 / 0.065),
+      0 1px 2px oklch(0.2 0.012 75 / 0.04),
+      0 12px 30px -10px oklch(0.2 0.015 75 / 0.085);
+    --shadow-pill:
+      0 0 0 1px oklch(0.2 0.012 75 / 0.075),
+      0 1px 2px oklch(0.2 0.012 75 / 0.045);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.55;
+    background: var(--bg);
+    color: var(--ink);
+    display: flex;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 220ms var(--ease-out), color 220ms var(--ease-out);
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: 0; }
+  .tnum { font-variant-numeric: tabular-nums; }
+  [hidden] { display: none !important; }
+
+  /* ==========================================================================
+     1. PROJECT-COMPATIBLE SIDEBAR (#sidebar)
+     ========================================================================== */
+  .sidebar {
+    width: 244px; min-width: 244px; height: 100dvh;
+    background: var(--rail);
+    border-right: 1px solid var(--line);
+    padding: 16px 12px 14px;
+    display: flex; flex-direction: column; gap: 18px;
+    transition: margin-left 260ms var(--ease-out);
+    user-select: none;
+  }
+  body.sidebar-collapsed .sidebar { margin-left: -244px; }
+
+  .sidebar-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px; }
+  .workspace-mark { display: flex; align-items: center; gap: 10px; }
+  .mark-box {
+    width: 26px; height: 26px; border-radius: 8px;
+    background: var(--brand); color: var(--brand-ink);
+    display: grid; place-items: center;
+    font-family: var(--serif); font-weight: 700; font-style: italic; font-size: 14px;
+  }
+  .workspace-mark strong { display: block; font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; }
+  .workspace-mark small { display: block; font-family: var(--mono); font-size: 9px; color: var(--ink-3); letter-spacing: .12em; margin-top: 2px; }
+
+  .icon-btn {
+    width: 30px; height: 30px; border-radius: 8px;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--ink-3);
+    transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 110ms var(--ease-out);
+  }
+  .icon-btn:hover { background: var(--tint); color: var(--ink); }
+  .icon-btn:active { transform: scale(0.95); }
+  .icon-btn svg { width: 16px; height: 16px; }
+
+  .primary-nav { display: flex; flex-direction: column; gap: 2px; }
+  .nav-item {
+    height: 35px; padding: 0 10px; border-radius: 9px;
+    display: flex; align-items: center; gap: 9px;
+    color: var(--ink-2); font-size: 13px; font-weight: 450; text-align: left;
+    transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 110ms var(--ease-out);
+  }
+  .nav-item svg { width: 15px; height: 15px; color: var(--ink-3); flex-shrink: 0; transform: translateY(-0.5px); }
+  .nav-item:hover { background: var(--tint); color: var(--ink); }
+  .nav-item:active { transform: scale(0.98); }
+  .nav-item.active { background: var(--surface); color: var(--ink); font-weight: 550; box-shadow: var(--shadow-pill); }
+  .nav-item.active svg { color: var(--brand); }
+  .nav-count { margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); }
+
+  .recent-block { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+  .recent-head { padding: 0 10px; display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--ink-3); }
+  .recent-list { overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+  .recent-item {
+    height: 30px; padding: 0 10px; border-radius: 8px;
+    display: flex; align-items: center; text-align: left;
+    font-size: 12.5px; color: var(--ink-3);
+    transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+  }
+  .recent-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .recent-item:hover { background: var(--tint); color: var(--ink); }
+
+  .sidebar-footer {
+    padding: 10px 8px 0; border-top: 1px solid var(--line);
+    display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--ink-3);
+  }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--verify); flex-shrink: 0; }
+
+  /* ==========================================================================
+     2. PROJECT-COMPATIBLE MAIN & TOPBAR
+     ========================================================================== */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+  .topbar {
+    height: 52px; padding: 0 clamp(16px, 3vw, 36px);
+    border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    flex-shrink: 0;
+  }
+  .topbar-left { display: flex; align-items: center; gap: 10px; }
+  .topbar-title { font-size: 13.5px; font-weight: 600; }
+  .topbar-date { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+  .topbar-actions { display: flex; align-items: center; gap: 6px; }
+  .top-pill {
+    height: 30px; padding: 0 10px; border-radius: 8px;
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; font-weight: 500; color: var(--ink-2);
+    background: var(--surface); box-shadow: var(--shadow-pill);
+    transition: transform 110ms var(--ease-out), color 140ms var(--ease-out);
+  }
+  .top-pill:hover { color: var(--ink); }
+  .top-pill:active { transform: scale(0.97); }
+  .top-pill.running { color: var(--brand); box-shadow: 0 0 0 1px var(--brand-line); }
+  .top-pill kbd { font-family: var(--mono); font-size: 10px; color: var(--ink-3); }
+
+  /* ==========================================================================
+     3. INTERACTIVE HOME WORKBENCH (#view-home)
+     ========================================================================== */
+  .home-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 26px clamp(16px, 3.5vw, 44px) 64px; }
+  .home-scroll::-webkit-scrollbar { width: 8px; }
+  .home-scroll::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
+  .home-wrap { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+
+  /* --- Interactive Command Composer (Drag-Drop + Sliding Mode Pill) --- */
+  .cmd-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .cmd-title { font-family: var(--serif); font-size: clamp(24px, 2.7vw, 34px); font-weight: 600; letter-spacing: -0.025em; line-height: 1.2; }
+  .cmd-title em { font-style: italic; color: var(--brand); font-weight: 500; }
+  .cmd-stats-inline { display: flex; align-items: center; gap: 14px; font-size: 12px; color: var(--ink-3); }
+  .cmd-stats-inline b { color: var(--ink); font-family: var(--mono); font-weight: 600; }
+
+  .composer {
+    position: relative;
+    background: var(--surface);
+    border-radius: 18px; /* Concentric: 18 = 12 + 6 */
+    padding: 6px;
+    box-shadow: var(--shadow-elevated);
+    transition: box-shadow 180ms var(--ease-out), transform 180ms var(--ease-out);
+  }
+  .composer:focus-within { box-shadow: 0 0 0 1.5px var(--brand-line), var(--shadow-elevated); }
+  .composer.drag-over {
+    box-shadow: 0 0 0 2px var(--brand), 0 16px 40px -10px var(--brand-soft);
+    transform: scale(1.005);
+  }
+  .drop-overlay {
+    position: absolute; inset: 6px; border-radius: 12px; z-index: 10;
+    background: var(--surface); border: 1.5px dashed var(--brand);
+    display: none; align-items: center; justify-content: center; gap: 8px;
+    font-size: 13.5px; font-weight: 600; color: var(--brand);
+  }
+  .composer.drag-over .drop-overlay { display: flex; }
+
+  .composer textarea {
+    width: 100%; border: 0; outline: 0; resize: none; background: transparent;
+    padding: 12px 14px 6px; font-size: 14.5px; line-height: 1.55; min-height: 48px;
+  }
+  .composer textarea::placeholder { color: var(--ink-3); }
+  .composer-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 6px; flex-wrap: wrap; }
+
+  .seg {
+    position: relative; display: inline-flex; padding: 3px; border-radius: 12px; background: var(--rail);
+  }
+  .seg-thumb {
+    position: absolute; top: 3px; bottom: 3px; left: 3px; border-radius: 9px;
+    background: var(--surface-2); box-shadow: var(--shadow-pill);
+    transition: transform 200ms var(--ease-out), width 200ms var(--ease-out);
+    pointer-events: none;
+  }
+  .seg button {
+    position: relative; z-index: 1; height: 28px; padding: 0 11px; border-radius: 9px;
+    font-size: 12px; font-weight: 500; color: var(--ink-3); transition: color 150ms var(--ease-out);
+  }
+  .seg button.active { color: var(--ink); font-weight: 600; }
+
+  .comp-right { display: flex; align-items: center; gap: 6px; }
+  .comp-ghost {
+    height: 30px; padding: 0 10px; border-radius: 9px; font-size: 12px; color: var(--ink-2);
+    display: inline-flex; align-items: center; gap: 5px;
+    transition: background 140ms var(--ease-out), transform 110ms var(--ease-out);
+  }
+  .comp-ghost:hover { background: var(--tint); color: var(--ink); }
+  .comp-ghost:active { transform: scale(0.97); }
+  .comp-submit {
+    height: 30px; padding: 0 14px; border-radius: 9px;
+    background: var(--brand); color: var(--brand-ink); font-size: 12px; font-weight: 650;
+    transition: filter 140ms var(--ease-out), transform 110ms var(--ease-out);
+  }
+  .comp-submit:hover { filter: brightness(1.06); }
+  .comp-submit:active { transform: scale(0.96); }
+
+  /* --- INTERACTIVE WORKBENCH STAGE (3 Real Hands-On Widgets) --- */
+  .stage-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.38fr) minmax(300px, 0.92fr);
+    gap: 18px;
+    align-items: stretch;
+  }
+  .panel {
+    background: var(--surface);
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: var(--shadow-elevated);
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .panel-title { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .panel-hint { font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); }
+
+  /* Widget 1: Interactive Evidence Audit Lens (Hover-Sync + Live Diff Accept + FActScore Animation) */
+  .audit-split {
+    display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 14px; flex: 1;
+  }
+  .claim-list { display: flex; flex-direction: column; gap: 8px; }
+  .claim-item {
+    padding: 11px 12px; border-radius: 10px; background: var(--rail);
+    border: 1px solid transparent; text-align: left;
+    transition: border-color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+    cursor: pointer;
+  }
+  .claim-item:hover, .claim-item.active { border-color: var(--line-2); background: var(--surface-2); }
+  .claim-meta { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; font-family: var(--mono); font-size: 10.5px; }
+  .badge { padding: 1px 7px; border-radius: 5px; font-weight: 600; }
+  .badge.ok { background: var(--verify-soft); color: var(--verify); }
+  .badge.warn { background: var(--warn-soft); color: var(--warn); }
+  .claim-text { font-size: 12.5px; line-height: 1.6; color: var(--ink-2); }
+  .diff-del { color: var(--danger); text-decoration: line-through; background: var(--danger-soft); padding: 0 4px; border-radius: 4px; margin-right: 4px; }
+  .diff-add { color: var(--verify); background: var(--verify-soft); padding: 0 5px; border-radius: 4px; font-weight: 600; }
+  .accept-btn {
+    margin-top: 8px; height: 26px; padding: 0 10px; border-radius: 7px;
+    background: var(--brand); color: var(--brand-ink); font-size: 11.5px; font-weight: 650;
+    transition: transform 110ms var(--ease-out), filter 140ms;
+  }
+  .accept-btn:active { transform: scale(0.96); }
+
+  /* Right Evidence Source Mirror + Live Score Ring */
+  .source-pane {
+    padding: 14px; border-radius: 11px; background: var(--rail);
+    display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+  }
+  .score-row { display: flex; align-items: center; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .ring-mini { position: relative; width: 46px; height: 46px; flex-shrink: 0; display: grid; place-items: center; }
+  .ring-mini svg { width: 46px; height: 46px; transform: rotate(-90deg); }
+  .ring-mini circle { transition: stroke-dashoffset 450ms var(--ease-out); }
+  .ring-mini b { position: absolute; font-family: var(--mono); font-size: 13px; font-weight: 700; }
+  .excerpt-box {
+    font-size: 12px; line-height: 1.68; color: var(--ink-2);
+    padding: 10px 11px; border-radius: 8px; background: var(--surface);
+    border-left: 2.5px solid var(--verify);
+    transition: border-color 180ms var(--ease-out), background-color 180ms var(--ease-out);
+  }
+  .excerpt-box.warn { border-left-color: var(--warn); }
+  .excerpt-box small { display: block; font-family: var(--mono); font-size: 10px; color: var(--ink-3); margin-bottom: 4px; }
+
+  /* Widget 2: Real 3D Flippable & Gradable Vocab Deck */
+  .deck-stage { perspective: 900px; position: relative; height: 158px; }
+  .deck-ghost {
+    position: absolute; inset: 8px 10px -8px; border-radius: 12px;
+    background: var(--surface-2); opacity: .45; pointer-events: none;
+    box-shadow: var(--shadow-pill);
+  }
+  .card-3d {
+    position: relative; width: 100%; height: 100%;
+    transform-style: preserve-3d;
+    transition: transform 340ms var(--ease-out), opacity 200ms var(--ease-out);
+    cursor: pointer;
+  }
+  .card-3d.flipped { transform: rotateY(180deg); }
+  .card-3d.swipe-out { transform: translateX(48px) rotate(4deg); opacity: 0; }
+  .card-face {
+    position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    border-radius: 12px; padding: 18px; background: var(--rail);
+    box-shadow: 0 0 0 1px var(--line-2);
+    display: flex; flex-direction: column; justify-content: center; gap: 6px;
+  }
+  .card-back { transform: rotateY(180deg); background: var(--surface-2); }
+  .card-word { font-family: var(--serif); font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
+  .card-ph { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); }
+  .card-tip { margin-top: auto; font-size: 11px; color: var(--ink-3); }
+  .card-def { font-size: 14px; font-weight: 600; color: var(--ink); }
+  .card-ex { font-size: 12px; color: var(--ink-2); line-height: 1.55; margin-top: 2px; }
+
+  .deck-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .deck-btn {
+    height: 34px; border-radius: 9px; font-size: 12.5px; font-weight: 550;
+    transition: transform 110ms var(--ease-out), background 140ms var(--ease-out);
+  }
+  .deck-btn:active { transform: scale(0.97); }
+  .deck-btn.again { background: var(--rail); color: var(--ink-2); box-shadow: var(--shadow-pill); }
+  .deck-btn.again:hover { color: var(--ink); background: var(--surface-2); }
+  .deck-btn.know { background: var(--verify-soft); color: var(--verify); box-shadow: 0 0 0 1px oklch(0.7 0.12 162 / 0.28); }
+  .deck-btn.know:hover { background: var(--verify); color: var(--brand-ink); }
+
+  /* --- ROW 2: INTERACTIVE FOCUS DIAL + EXPANDABLE SCHEDULE + DRAGGABLE 6-MODULE DOCK --- */
+  .lower-grid {
+    display: grid; grid-template-columns: minmax(260px, 0.78fr) minmax(0, 1.52fr); gap: 18px;
+  }
+
+  /* Interactive Focus & Expandable Course Schedule */
+  .pomo-presets { display: inline-flex; gap: 4px; background: var(--rail); padding: 3px; border-radius: 9px; }
+  .pomo-presets button {
+    height: 24px; padding: 0 8px; border-radius: 6px; font-family: var(--mono); font-size: 11px; color: var(--ink-3);
+  }
+  .pomo-presets button.active { background: var(--surface-2); color: var(--ink); font-weight: 600; }
+
+  .pomo-dial-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--rail); }
+  .pomo-time { font-family: var(--mono); font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+  .pomo-go {
+    height: 32px; padding: 0 14px; border-radius: 9px; background: var(--brand); color: var(--brand-ink);
+    font-size: 12px; font-weight: 650; transition: transform 110ms var(--ease-out);
+  }
+  .pomo-go:active { transform: scale(0.96); }
+
+  .course-item {
+    border-radius: 10px; border: 1px solid var(--line); overflow: hidden;
+    transition: border-color 150ms var(--ease-out);
+  }
+  .course-item.open { border-color: var(--line-2); background: var(--rail); }
+  .course-btn {
+    width: 100%; padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left;
+  }
+  .course-btn:hover { background: var(--tint); }
+  .course-drawer {
+    padding: 0 12px 12px; font-size: 12px; color: var(--ink-2); display: none;
+    border-top: 1px dashed var(--line); padding-top: 10px;
+  }
+  .course-item.open .course-drawer { display: block; }
+  .drawer-chips { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .drawer-chip {
+    padding: 3px 9px; border-radius: 6px; background: var(--surface); box-shadow: var(--shadow-pill);
+    font-size: 11px; color: var(--ink);
+  }
+
+  /* Draggable Reorderable 6-Module Dock */
+  .mod-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; flex: 1; }
+  .mod-tile {
+    padding: 15px 14px; border-radius: 12px; background: var(--rail);
+    border: 1px solid var(--line); text-align: left;
+    display: flex; flex-direction: column; gap: 7px; cursor: grab;
+    transition: transform 160ms var(--ease-out), border-color 160ms var(--ease-out), background-color 160ms var(--ease-out), opacity 160ms;
+  }
+  .mod-tile:hover { border-color: var(--brand-line); background: var(--surface-2); transform: translateY(-2px); }
+  .mod-tile.dragging { opacity: 0.45; cursor: grabbing; }
+  .mod-tile.drag-target { border-color: var(--brand); border-style: dashed; }
+  .mod-top { display: flex; align-items: center; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: var(--ink-3); }
+  .mod-tile h3 { font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; }
+  .mod-tile p { font-size: 11.5px; color: var(--ink-3); line-height: 1.5; }
+  .mod-foot { margin-top: auto; font-family: var(--mono); font-size: 10.5px; color: var(--brand); }
+
+  /* Command Palette Modal */
+  .palette-bg {
+    position: fixed; inset: 0; z-index: 200; background: oklch(0.08 0.01 245 / 0.55);
+    backdrop-filter: blur(6px); display: flex; align-items: flex-start; justify-content: center;
+    padding-top: 14vh; opacity: 0; pointer-events: none; transition: opacity 160ms var(--ease-out);
+  }
+  .palette-bg.open { opacity: 1; pointer-events: auto; }
+  .palette-box {
+    width: min(540px, calc(100vw - 28px)); background: var(--surface); border-radius: 16px; padding: 6px;
+    box-shadow: var(--shadow-elevated); transform: translateY(-6px) scale(0.96);
+    transition: transform 180ms var(--ease-out);
+  }
+  .palette-bg.open .palette-box { transform: translateY(0) scale(1); }
+  .palette-box input { width: 100%; padding: 12px 14px; border: 0; border-bottom: 1px solid var(--line); outline: 0; background: transparent; font-size: 14px; }
+  .pal-item { width: 100%; padding: 9px 12px; border-radius: 10px; display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-2); text-align: left; }
+  .pal-item:hover { background: var(--tint); color: var(--ink); }
+
+  .toast {
+    position: fixed; right: 22px; bottom: 22px; z-index: 300;
+    padding: 9px 14px; border-radius: 10px; background: var(--ink); color: var(--bg);
+    font-size: 12.5px; font-weight: 500; box-shadow: var(--shadow-elevated);
+    opacity: 0; transform: translateY(8px); pointer-events: none;
+    transition: opacity 160ms var(--ease-out), transform 180ms var(--ease-out);
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  @media (max-width: 1040px) {
+    .stage-grid, .lower-grid, .audit-split { grid-template-columns: 1fr; }
+    .mod-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 760px) {
+    .sidebar { display: none; }
+    .mod-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+  <!-- PROJECT-COMPATIBLE SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-head">
+      <div class="workspace-mark">
+        <div class="mark-box">E</div>
+        <div><strong>循证学习工作台</strong><small>EVIDENCE STUDY HUB</small></div>
+      </div>
+      <button class="icon-btn" id="collapseBtn" title="收起侧边栏">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9.5 4v16"/></svg>
+      </button>
+    </div>
+
+    <nav class="primary-nav">
+      <button class="nav-item active" onclick="toast('当前视图：今日总览（交互工作台）')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/></svg><span>今日总览</span></button>
+      <button class="nav-item" onclick="toast('前往：一手检索（5 通道直连）')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>一手检索</span></button>
+      <button class="nav-item" onclick="toast('前往：依据核查（FActScore 旗舰版）')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 4.5 6v5c0 4.5 3 8.2 7.5 10 4.5-1.8 7.5-5.5 7.5-10V6Z"/><path d="m9 11.5 2.2 2.2L15.5 9"/></svg><span>依据核查</span><span class="nav-count tnum" id="navScore">84</span></button>
+      <button class="nav-item" onclick="toast('前往：辅助学习（Studio 导图）')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5c-3.5-.5-6.5 0-8.5 1.5Z"/><path d="M12 6.5v13"/></svg><span>辅助学习</span></button>
+      <button class="nav-item" onclick="toast('前往：循证刷题（76 套四级真题）')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 11.5 11.2 14 15.5 9.5"/><rect x="4" y="3.5" width="16" height="17" rx="2.5"/></svg><span>循证刷题</span><span class="nav-count tnum">6错题</span></button>
+      <button class="nav-item" onclick="toast('前往：英语词卡（13,582 词）')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg><span>英语词卡</span><span class="nav-count tnum" id="navDue">14</span></button>
+      <button class="nav-item" onclick="toast('前往：复习中心')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m12 3 9 4.5-9 4.5-9-4.5Z"/><path d="m3 12.5 9 4.5 9-4.5"/></svg><span>复习中心</span></button>
+      <button class="nav-item" onclick="toast('前往：本周课表（第 13 周）')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5V5.5M16 2.5V5.5"/></svg><span>本周课表</span></button>
+    </nav>
+
+    <div class="recent-block">
+      <div class="recent-head"><span>最近检索对话</span><span class="tnum">3</span></div>
+      <div class="recent-list">
+        <button class="recent-item" onclick="fillComposer('search', 'Attention Is All You Need 在 WMT14 英德任务上的 BLEU 值')"><span>Attention WMT14 BLEU 核查</span></button>
+        <button class="recent-item" onclick="fillComposer('search', '2025 国家统计局全国研发经费投入强度')"><span>国家统计局 R&amp;D 经费占比考证</span></button>
+        <button class="recent-item" onclick="fillComposer('verify', 'Transformer 较当时最优集成模型提升 5.0 BLEU')"><span>组会汇报句：Transformer 提升幅</span></button>
+      </div>
+    </div>
+
+    <div class="sidebar-footer">
+      <span class="status-dot"></span>
+      <span>本机隐私存储 · 密钥零泄露</span>
+    </div>
+  </aside>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn" id="expandBtn" title="展开/收起侧边栏">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9.5 4v16"/></svg>
+        </button>
+        <span class="topbar-title">今日总览</span>
+        <span class="topbar-date tnum">2026-11-25 · 星期三 · 第 13 周</span>
+      </div>
+      <div class="topbar-actions">
+        <button class="top-pill tnum" id="topFocusBtn" onclick="togglePomo()">🍅 <span id="topFocusTime">25:00</span></button>
+        <button class="top-pill" onclick="openPalette()">搜索… <kbd>Ctrl K</kbd></button>
+        <button class="top-pill" id="themeBtn" onclick="toggleTheme()" title="快捷键 T">☀ 切浅色</button>
+      </div>
+    </header>
+
+    <div class="home-scroll">
+      <div class="home-wrap">
+        <!-- 1. INTERACTIVE DRAG-DROP COMMAND COMPOSER -->
+        <section>
+          <div class="cmd-head" style="margin-bottom:14px;">
+            <h1 class="cmd-title">下午好，今天从<em>一手证据</em>动手。</h1>
+            <div class="cmd-stats-inline">
+              <span>连续 <b id="statStreak">12</b> 天</span>
+              <span>今日词卡 <b id="statVocab">18/20</b></span>
+              <span>今日刷题 <b>8/10</b></span>
+            </div>
+          </div>
+
+          <div class="composer" id="dropComposer">
+            <div class="drop-overlay">⬆ 松手即可导入 PDF / DOCX / PPTX 并启动整篇论文自检</div>
+            <textarea id="composerInput" rows="2" placeholder="输入论断查一手出处、粘贴汇报句自检，或直接把论文 PDF 拖进此框…"></textarea>
+            <div class="composer-foot">
+              <div class="seg" id="segTrack">
+                <div class="seg-thumb" id="segThumb"></div>
+                <button class="active" data-mode="search" data-ph="输入论断查一手出处（arXiv / PubMed / 官方统计），回车直达检索…">一手检索</button>
+                <button data-mode="verify" data-ph="粘贴论文段落或拖入 PDF/DOCX，逐句核对并打 FActScore…">依据核查</button>
+                <button data-mode="learn" data-ph="输入卡壳的公式或概念，打开 Studio 思维导图与阶梯引导…">辅助学习</button>
+                <button data-mode="practice" data-ph="输入年份或章节，直达 76 套四级真题与考研错题本…">循证刷题</button>
+              </div>
+              <div class="comp-right">
+                <button class="comp-ghost" onclick="simulateDrop()">📎 模拟拖入论文</button>
+                <button class="comp-submit" onclick="submitComposer()">立即执行 ↵</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. HANDS-ON INTERACTIVE WORKBENCH (Evidence Audit Lens + 3D Flippable Vocab Stack) -->
+        <section class="stage-grid">
+          <!-- Widget A: Live Interactive Evidence Audit Lens -->
+          <div class="panel">
+            <div class="panel-head">
+              <div class="panel-title">🛡️ 实时依据核查台 · <code>WMT14_Report.pdf</code></div>
+              <span class="panel-hint">悬停论断同步高亮原文 · 点按钮实时采纳修订</span>
+            </div>
+
+            <div class="audit-split">
+              <div class="claim-list" id="claimList">
+                <div class="claim-item active" data-idx="0" onmouseenter="selectClaim(0)" onclick="selectClaim(0)">
+                  <div class="claim-meta"><span>论断 #1 · P.8 Table 2</span><span class="badge ok">原文支持</span></div>
+                  <div class="claim-text">Transformer (big) 在 WMT 2014 英德翻译任务上取得 28.4 BLEU。</div>
+                </div>
+
+                <div class="claim-item" data-idx="1" onmouseenter="selectClaim(1)" onclick="selectClaim(1)">
+                  <div class="claim-meta"><span>论断 #2 · 数值偏差</span><span class="badge warn" id="c2Badge">待修订 Diff</span></div>
+                  <div class="claim-text" id="c2Text">
+                    较此前最优集成模型提升超过 <span class="diff-del">5.0</span><span class="diff-add">2.0 BLEU</span>。
+                  </div>
+                  <button class="accept-btn" id="acceptDiffBtn" onclick="acceptDiff(event)">✓ 一键采纳词级修订（FActScore +12）</button>
+                </div>
+
+                <div class="claim-item" data-idx="2" onmouseenter="selectClaim(2)" onclick="selectClaim(2)">
+                  <div class="claim-meta"><span>论断 #3 · Scite 防造假</span><span class="badge ok">引用真实</span></div>
+                  <div class="claim-text">Vaswani et al. (2017) NeurIPS 30 原文 DOI 与撤稿库核验通过。</div>
+                </div>
+              </div>
+
+              <div class="source-pane">
+                <div class="score-row">
+                  <div class="ring-mini">
+                    <svg viewBox="0 0 48 48">
+                      <circle cx="24" cy="24" r="19" fill="none" stroke="var(--line-2)" stroke-width="4.5"/>
+                      <circle id="scoreArc" cx="24" cy="24" r="19" fill="none" stroke="var(--warn)" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="119.4" stroke-dashoffset="19.1"/>
+                    </svg>
+                    <b id="scoreNum" class="tnum">84</b>
+                  </div>
+                  <div>
+                    <div style="font-size:12.5px;font-weight:600" id="scoreLabel">FActScore 实时健康分</div>
+                    <div style="font-size:11px;color:var(--ink-3)" id="scoreSub">采纳左侧修订后将实时重算</div>
+                  </div>
+                </div>
+
+                <div class="excerpt-box" id="excerptBox">
+                  <small id="excerptSrc">SOURCE EXCERPT · PAGE 8 · SECTION 6.1</small>
+                  <div id="excerptText">“On the WMT 2014 English-to-German translation task, the big transformer model outperforms the best previously reported models including ensembles by more than 2.0 BLEU, establishing a new SOTA BLEU score of 28.4.”</div>
+                </div>
+
+                <button class="comp-ghost" style="align-self:flex-end;font-size:11.5px;" onclick="toast('进入依据核查完整双栏审稿台（含 3 道答辩追问）')">打开完整审稿台 →</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Widget B: Real 3D Flippable & Gradable Vocab Stack -->
+          <div class="panel">
+            <div class="panel-head">
+              <div class="panel-title">🃏 即时词卡速背</div>
+              <span class="panel-hint tnum" id="deckCounter">到期 14 张 · 点卡 3D 翻面</span>
+            </div>
+
+            <div class="deck-stage">
+              <div class="deck-ghost"></div>
+              <div class="card-3d" id="vocabCard" onclick="flipCard()">
+                <div class="card-face card-front">
+                  <span style="font-family:var(--mono);font-size:10px;color:var(--brand)" id="vcTag">CET-6 · 学术高频</span>
+                  <div class="card-word" id="vcWord">corroborate</div>
+                  <div class="card-ph" id="vcPh">/kəˈrɒbəreɪt/ · v.</div>
+                  <div class="card-tip">点击卡片或按 Space 翻转查看释义 ↻</div>
+                </div>
+                <div class="card-face card-back">
+                  <span style="font-family:var(--mono);font-size:10px;color:var(--verify)">释义与循证例句</span>
+                  <div class="card-def" id="vcDef">v. 证实，确证（以独立证据支持论断）</div>
+                  <div class="card-ex" id="vcEx">“Primary sources corroborate the experimental gain reported in Section 4.”</div>
+                  <div class="card-tip">在下方选择掌握程度，自动切下一张 →</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="deck-actions">
+              <button class="deck-btn again" onclick="gradeCard(false)">↻ 再记一次</button>
+              <button class="deck-btn know" onclick="gradeCard(true)">✓ 认识，下一张</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. INTERACTIVE FOCUS + EXPANDABLE COURSES + DRAGGABLE 6-MODULE DOCK -->
+        <section class="lower-grid">
+          <!-- Focus Timer + Expandable Course Space Drawer -->
+          <div class="panel">
+            <div class="panel-head">
+              <div class="panel-title">🍅 番茄专注 & 今日课表</div>
+              <div class="pomo-presets" id="pomoPresets">
+                <button onclick="setPomo(15, this)">15m</button>
+                <button class="active" onclick="setPomo(25, this)">25m</button>
+                <button onclick="setPomo(45, this)">45m</button>
+              </div>
+            </div>
+
+            <div class="pomo-dial-row">
+              <div>
+                <div class="pomo-time tnum" id="pomoBig">25:00</div>
+                <div style="font-size:11px;color:var(--ink-3)">同步顶栏计时 · 本地记录专注时长</div>
+              </div>
+              <button class="pomo-go" id="pomoToggleBtn" onclick="togglePomo()">开始专注</button>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <div class="course-item open">
+                <button class="course-btn" onclick="toggleCourse(this)">
+                  <div><strong style="font-size:13px;">14:00 机器学习导论</strong><div style="font-size:11px;color:var(--ink-3)">教三 204 · 第 13 周（单周）</div></div>
+                  <span style="font-family:var(--mono);font-size:11px;color:var(--brand)">下节 ▾</span>
+                </button>
+                <div class="course-drawer">
+                  <span>已关联该课程的复习卡与 DDL，点下方胶囊直达：</span>
+                  <div class="drawer-chips">
+                    <button class="drawer-chip" onclick="toast('打开机器学习关联复习卡 (6张)')">复习卡 6</button>
+                    <button class="drawer-chip" onclick="toast('查看 DDL：组会综述初稿剩 2 天')">DDL 剩 2 天</button>
+                    <button class="drawer-chip" onclick="toast('进入机器学习课程空间')">课程空间 →</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="course-item">
+                <button class="course-btn" onclick="toggleCourse(this)">
+                  <div><strong style="font-size:13px;">16:00 学术英语与论文写作</strong><div style="font-size:11px;color:var(--ink-3)">研楼 B301 · 2 节</div></div>
+                  <span style="font-family:var(--mono);font-size:11px;color:var(--ink-3)">展开 ▾</span>
+                </button>
+                <div class="course-drawer">
+                  <span>上次论文自检草稿已自动绑定到此课程。</span>
+                  <div class="drawer-chips">
+                    <button class="drawer-chip" onclick="toast('继续审阅 WMT14_Report.pdf')">继续审稿</button>
+                    <button class="drawer-chip" onclick="toast('打开 76 套四级写作真题')">真题作文库</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Draggable / Reorderable 6-Module Dock -->
+          <div class="panel">
+            <div class="panel-head">
+              <div class="panel-title">⚡ 六大核心工作台（支持鼠标拖拽自定义排序）</div>
+              <span class="panel-hint">拖任意卡片换位置 · 自动记忆偏好</span>
+            </div>
+            <div class="mod-grid" id="modGrid">
+              <div class="mod-tile" draggable="true" data-id="search" onclick="toast('打开：一手检索旗舰版')">
+                <div class="mod-top"><span>01 · DRAG</span><span>5 通道</span></div>
+                <h3>一手检索 <span>→</span></h3>
+                <p>Perplexity 顶栏来源卡、行内引用、共识条与 Elicit 7 列矩阵。</p>
+                <div class="mod-foot">arXiv · PubMed · 统计局</div>
+              </div>
+              <div class="mod-tile" draggable="true" data-id="verify" onclick="toast('打开：依据核查审稿台')">
+                <div class="mod-top"><span>02 · DRAG</span><span>FActScore</span></div>
+                <h3>依据核查 <span>→</span></h3>
+                <p>整篇论文抽句自检、词级红绿 Diff、Scite 防造假与补证闭环。</p>
+                <div class="mod-foot">PDF / DOCX / PPTX</div>
+              </div>
+              <div class="mod-tile" draggable="true" data-id="learn" onclick="toast('打开：辅助学习 Studio')">
+                <div class="mod-top"><span>03 · DRAG</span><span>Studio</span></div>
+                <h3>辅助学习 <span>→</span></h3>
+                <p>思维导图与 3 大交互概念实验室，阶梯式苏格拉底深度伴学。</p>
+                <div class="mod-foot">拒绝直接甩答案</div>
+              </div>
+              <div class="mod-tile" draggable="true" data-id="practice" onclick="toast('打开：循证刷题真题库')">
+                <div class="mod-top"><span>04 · DRAG</span><span>4,675 题</span></div>
+                <h3>循证刷题 <span>→</span></h3>
+                <p>76 套 2015–2026 四级历年真题 + 希沃草稿白板与错题连对。</p>
+                <div class="mod-foot">薄弱：长篇阅读匹配</div>
+              </div>
+              <div class="mod-tile" draggable="true" data-id="vocab" onclick="toast('打开：英语词卡词库')">
+                <div class="mod-top"><span>05 · DRAG</span><span>13,582 词</span></div>
+                <h3>英语词卡 <span>→</span></h3>
+                <p>四六级与考研离线间隔重复词库，阅读页面划词即查入卡。</p>
+                <div class="mod-foot">今日已背 18 / 20</div>
+              </div>
+              <div class="mod-tile" draggable="true" data-id="schedule" onclick="toast('打开：本周课表点阵')">
+                <div class="mod-top"><span>06 · DRAG</span><span>1–20 周</span></div>
+                <h3>本周课表 <span>→</span></h3>
+                <p>单双周点阵 + AI 截图识课表，一键打开课程空间与截稿倒计时。</p>
+                <div class="mod-foot">今日 2 节 · 1 DDL</div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- COMMAND PALETTE (Ctrl+K) -->
+  <div class="palette-bg" id="paletteBg" onclick="if(event.target===this)closePalette()">
+    <div class="palette-box">
+      <input id="palInput" type="text" placeholder="键入筛选模块、真题或快捷操作…" oninput="filterPalette(this.value)">
+      <div id="palList" style="padding:6px 0 2px;"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+
+<script>
+  // ---- 1. Sliding Segmented Mode Bar ----
+  const segTrack = document.getElementById('segTrack');
+  const segThumb = document.getElementById('segThumb');
+  const segBtns = Array.from(segTrack.querySelectorAll('button'));
+  const composerInput = document.getElementById('composerInput');
+  let activeMode = 'search';
+
+  function positionThumb(btn) {
+    segThumb.style.width = btn.offsetWidth + 'px';
+    segThumb.style.transform = `translateX(${btn.offsetLeft - 3}px)`;
+  }
+  segBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      segBtns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeMode = btn.dataset.mode;
+      composerInput.placeholder = btn.dataset.ph;
+      positionThumb(btn);
+    });
+  });
+  window.addEventListener('load', () => positionThumb(segBtns[0]));
+  window.addEventListener('resize', () => positionThumb(segTrack.querySelector('button.active')));
+
+  function fillComposer(mode, text) {
+    const b = segBtns.find(x => x.dataset.mode === mode);
+    if (b) b.click();
+    composerInput.value = text;
+    composerInput.focus();
+  }
+  function submitComposer() {
+    const v = composerInput.value.trim();
+    const names = { search: '一手检索', verify: '依据核查', learn: '辅助学习', practice: '循证刷题' };
+    toast(v ? `已带参直达「${names[activeMode]}」并自动执行：${v.slice(0, 22)}…` : `已打开「${names[activeMode]}」`);
+  }
+  composerInput.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitComposer(); } });
+
+  // Drag & Drop File Sensing on Composer
+  const dropZone = document.getElementById('dropComposer');
+  ['dragenter', 'dragover'].forEach(ev => dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.add('drag-over'); }));
+  ['dragleave', 'drop'].forEach(ev => dropZone.addEventListener(ev, e => {
+    e.preventDefault(); dropZone.classList.remove('drag-over');
+    if (ev === 'drop') {
+      const f = e.dataTransfer?.files?.[0];
+      toast(`已接管文件「${f ? f.name : '论文草稿.pdf'}」→ 自动切入依据核查抽句自检`);
+    }
+  }));
+  function simulateDrop() {
+    dropZone.classList.add('drag-over');
+    setTimeout(() => { dropZone.classList.remove('drag-over'); toast('已载入《开题报告_v3.pdf》→ 抽取 9 条核心论断待核查'); }, 650);
+  }
+
+  // ---- 2. Interactive Evidence Audit Lens (Hover-Sync + Accept Diff + Animated Ring) ----
+  const EXCERPTS = [
+    { src: 'SOURCE EXCERPT · PAGE 8 · SECTION 6.1', warn: false, text: '“On the WMT 2014 English-to-German translation task, the big transformer model establishes a new state-of-the-art BLEU score of 28.4.”' },
+    { src: 'DIFF MATCH · PAGE 8 · TABLE 2', warn: true, text: '“...outperforms the best previously reported models including ensembles by more than 2.0 BLEU (not 5.0 BLEU).”' },
+    { src: 'SCITE CITATION CHECK · NEURIPS 2017', warn: false, text: '“DOI 10.48550/arXiv.1706.03762 verified. Citation integrity: Valid, 0 retraction flags in Retraction Watch database.”' }
+  ];
+  let diffAccepted = false;
+
+  function selectClaim(idx) {
+    document.querySelectorAll('.claim-item').forEach((el, i) => el.classList.toggle('active', i === idx));
+    const ex = EXCERPTS[idx];
+    const box = document.getElementById('excerptBox');
+    document.getElementById('excerptSrc').textContent = ex.src;
+    document.getElementById('excerptText').textContent = ex.text;
+    box.classList.toggle('warn', ex.warn && !diffAccepted);
+  }
+
+  function acceptDiff(e) {
+    e.stopPropagation();
+    diffAccepted = !diffAccepted;
+    const arc = document.getElementById('scoreArc');
+    const num = document.getElementById('scoreNum');
+    const navScore = document.getElementById('navScore');
+    const btn = document.getElementById('acceptDiffBtn');
+    const badge = document.getElementById('c2Badge');
+    const c2Text = document.getElementById('c2Text');
+
+    if (diffAccepted) {
+      arc.style.strokeDashoffset = '4.8'; // 96% of 119.4
+      arc.style.stroke = 'var(--verify)';
+      animateNum(num, 84, 96);
+      navScore.textContent = '96';
+      badge.textContent = '已采纳修订';
+      badge.className = 'badge ok';
+      c2Text.textContent = '较此前最优集成模型提升超过 2.0 BLEU（已与 Table 2 对齐）。';
+      btn.textContent = '↺ 撤销修订（演示回放）';
+      document.getElementById('scoreSub').textContent = '全部 3 条论断已与原文一致！';
+      document.getElementById('excerptBox').classList.remove('warn');
+      toast('已采纳词级修订，FActScore 实时升至 96 分');
+    } else {
+      arc.style.strokeDashoffset = '19.1';
+      arc.style.stroke = 'var(--warn)';
+      animateNum(num, 96, 84);
+      navScore.textContent = '84';
+      badge.textContent = '待修订 Diff';
+      badge.className = 'badge warn';
+      c2Text.replaceChildren();
+      c2Text.append('较此前最优集成模型提升超过 ');
+      const d1 = document.createElement('span'); d1.className = 'diff-del'; d1.textContent = '5.0';
+      const d2 = document.createElement('span'); d2.className = 'diff-add'; d2.textContent = '2.0 BLEU';
+      c2Text.append(d1, d2, '。');
+      btn.textContent = '✓ 一键采纳词级修订（FActScore +12）';
+      document.getElementById('scoreSub').textContent = '采纳左侧修订后将实时重算';
+    }
+  }
+  function animateNum(el, from, to) {
+    const start = performance.now();
+    const dur = 360;
+    function step(now) {
+      const p = Math.min(1, (now - start) / dur);
+      el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  // ---- 3. Real 3D Flippable & Gradable Vocab Deck ----
+  const DECK = [
+    { w: 'corroborate', ph: '/kəˈrɒbəreɪt/ · v.', tag: 'CET-6 · 学术高频', def: 'v. 证实，确证（以独立证据支持论断）', ex: '“Primary sources corroborate the experimental gain reported in Section 4.”' },
+    { w: 'empirical', ph: '/ɪmˈpɪrɪkəl/ · adj.', tag: '考研 · 科研核心', def: 'adj. 以实验/观测为依据的，实证的', ex: '“Empirical benchmarks reveal clear scaling laws across model sizes.”' },
+    { w: 'ubiquitous', ph: '/juːˈbɪkwɪtəs/ · adj.', tag: 'CET-6 · 高频词', def: 'adj. 无处不在的，普遍存在的', ex: '“Transformer architectures have become ubiquitous in modern NLP.”' },
+    { w: 'mitigate', ph: '/ˈmɪtɪɡeɪt/ · v.', tag: '考研 · 论文写作', def: 'v. 缓解，减轻（风险、误差或幻觉）', ex: '“Retrieval grounding significantly mitigates factual hallucinations.”' }
+  ];
+  let deckIdx = 0, dueLeft = 14, learnedToday = 18;
+  const vocabCard = document.getElementById('vocabCard');
+
+  function flipCard() { vocabCard.classList.toggle('flipped'); }
+  function gradeCard(known) {
+    vocabCard.classList.add('swipe-out');
+    setTimeout(() => {
+      vocabCard.classList.remove('flipped', 'swipe-out');
+      deckIdx = (deckIdx + 1) % DECK.length;
+      if (known) {
+        dueLeft = Math.max(0, dueLeft - 1);
+        learnedToday += 1;
+        document.getElementById('statVocab').textContent = `${learnedToday}/20`;
+        document.getElementById('navDue').textContent = String(dueLeft);
+        document.getElementById('deckCounter').textContent = `到期 ${dueLeft} 张 · 点卡 3D 翻面`;
+        toast('已标记认识 ✓ · 间隔重复排期已更新');
+      } else {
+        toast('已放回本轮队列 ↻ · 稍后再次出现');
+      }
+      const c = DECK[deckIdx];
+      document.getElementById('vcTag').textContent = c.tag;
+      document.getElementById('vcWord').textContent = c.w;
+      document.getElementById('vcPh').textContent = c.ph;
+      document.getElementById('vcDef').textContent = c.def;
+      document.getElementById('vcEx').textContent = c.ex;
+    }, 200);
+  }
+
+  // ---- 4. Live Interactive Pomodoro + Expandable Courses ----
+  let pomoSec = 25 * 60, pomoInt = null;
+  function fmtPomo(s) { return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; }
+  function renderPomo() {
+    const t = fmtPomo(pomoSec);
+    document.getElementById('pomoBig').textContent = t;
+    document.getElementById('topFocusTime').textContent = t;
+  }
+  function setPomo(mins, btn) {
+    if (pomoInt) togglePomo();
+    pomoSec = mins * 60;
+    renderPomo();
+    document.querySelectorAll('#pomoPresets button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+  function togglePomo() {
+    const btn = document.getElementById('pomoToggleBtn');
+    const topBtn = document.getElementById('topFocusBtn');
+    if (pomoInt) {
+      clearInterval(pomoInt); pomoInt = null;
+      btn.textContent = '继续专注';
+      topBtn.classList.remove('running');
+      toast('番茄钟已暂停');
+    } else {
+      btn.textContent = '暂停';
+      topBtn.classList.add('running');
+      toast('番茄专注已启动（同步顶栏）');
+      pomoInt = setInterval(() => { if (pomoSec > 0) { pomoSec--; renderPomo(); } }, 1000);
+    }
+  }
+  function toggleCourse(btn) { btn.parentElement.classList.toggle('open'); }
+
+  // ---- 5. Draggable Reorderable 6-Module Dock ----
+  const modGrid = document.getElementById('modGrid');
+  let dragEl = null;
+  modGrid.querySelectorAll('.mod-tile').forEach(tile => {
+    tile.addEventListener('dragstart', () => { dragEl = tile; tile.classList.add('dragging'); });
+    tile.addEventListener('dragend', () => { tile.classList.remove('dragging'); modGrid.querySelectorAll('.mod-tile').forEach(t => t.classList.remove('drag-target')); });
+    tile.addEventListener('dragover', e => { e.preventDefault(); if (tile !== dragEl) tile.classList.add('drag-target'); });
+    tile.addEventListener('dragleave', () => tile.classList.remove('drag-target'));
+    tile.addEventListener('drop', e => {
+      e.preventDefault(); tile.classList.remove('drag-target');
+      if (dragEl && dragEl !== tile) {
+        const tiles = Array.from(modGrid.children);
+        const from = tiles.indexOf(dragEl), to = tiles.indexOf(tile);
+        if (from < to) tile.after(dragEl); else tile.before(dragEl);
+        toast('已保存你的自定义工作台排序');
+      }
+    });
+  });
+
+  // ---- 6. Sidebar, Theme & Live Filterable Command Palette ----
+  document.getElementById('collapseBtn').onclick = () => document.body.classList.add('sidebar-collapsed');
+  document.getElementById('expandBtn').onclick = () => document.body.classList.toggle('sidebar-collapsed');
+
+  function toggleTheme() {
+    const light = document.body.classList.toggle('light');
+    document.getElementById('themeBtn').textContent = light ? '☾ 切深色' : '☀ 切浅色';
+    toast(light ? '已切至：OKLCH 暖象牙浅色' : '已切至：OKLCH 暖曜石深色');
+  }
+
+  const PAL_ITEMS = [
+    { label: '前往 · 一手检索（arXiv / PubMed / 官方统计）', key: 'G S' },
+    { label: '操作 · 整篇论文导入抽句自检（FActScore）', key: 'G V' },
+    { label: '前往 · 2025 年 6 月四级历年真题（76 套）', key: 'G P' },
+    { label: '操作 · 启动 25 分钟番茄钟专注计时', key: 'F' },
+    { label: '外观 · 切换深色 / 浅色高定主题', key: 'T', act: toggleTheme }
+  ];
+  function filterPalette(q) {
+    const list = document.getElementById('palList');
+    const items = PAL_ITEMS.filter(x => !q || x.label.toLowerCase().includes(q.toLowerCase()));
+    list.replaceChildren(...items.map(item => {
+      const b = document.createElement('button');
+      b.className = 'pal-item';
+      const s = document.createElement('span'); s.textContent = item.label;
+      const k = document.createElement('kbd'); k.style.fontFamily = 'var(--mono)'; k.style.fontSize = '10.5px'; k.style.color = 'var(--ink-3)'; k.textContent = item.key;
+      b.append(s, k);
+      b.onclick = () => { closePalette(); item.act ? item.act() : toast('已执行：' + item.label); };
+      return b;
+    }));
+  }
+  function openPalette() { filterPalette(''); document.getElementById('paletteBg').classList.add('open'); setTimeout(() => document.getElementById('palInput').focus(), 40); }
+  function closePalette() { document.getElementById('paletteBg').classList.remove('open'); }
+
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.getElementById('paletteBg').classList.contains('open') ? closePalette() : openPalette(); }
+    else if (e.key === 'Escape') closePalette();
+    else if (!['INPUT', 'TEXTAREA'].includes(e.target.tagName)) {
+      if (e.key.toLowerCase() === 't') toggleTheme();
+      else if (e.code === 'Space') { e.preventDefault(); flipCard(); }
+    }
+  });
+
+  let toastTimer = null;
+  function toast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+</script>
+</body>
+</html>

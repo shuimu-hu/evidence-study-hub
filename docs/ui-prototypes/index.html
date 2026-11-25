@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>循证学习工作台 · UI 原型总览导航（15 套）</title>
+<style>
+  :root {
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+    --mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+    --bg: #f5f5f7; --surf: #ffffff; --line: rgba(0,0,0,0.09); --ink: #1d1d1f; --ink2: #515154; --ink3: #86868b; --acc: #0071e3;
+  }
+  body.dark {
+    --bg: #0a0a0c; --surf: #151519; --line: rgba(255,255,255,0.10); --ink: #f5f5f7; --ink2: #a1a1a6; --ink3: #6e6e73; --acc: #2997ff;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--sans); background: var(--bg); color: var(--ink); line-height: 1.55; -webkit-font-smoothing: antialiased; padding: 36px clamp(18px, 4vw, 48px) 72px; }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-bottom: 22px; border-bottom: 1px solid var(--line); margin-bottom: 34px; }
+  h1 { font-size: clamp(24px, 3vw, 34px); font-weight: 700; letter-spacing: -0.03em; }
+  .sub { font-size: 13.5px; color: var(--ink2); margin-top: 6px; }
+  .btn { height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surf); color: var(--ink); font-size: 12.5px; font-weight: 550; cursor: pointer; }
+  section { margin-bottom: 36px; }
+  h2 { font-size: 14px; font-weight: 650; color: var(--ink2); margin-bottom: 14px; display: flex; align-items: center; gap: 10px; }
+  h2 span { font-family: var(--mono); font-size: 11px; color: var(--acc); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
+  a.card {
+    display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; border-radius: 16px;
+    background: var(--surf); border: 1px solid var(--line); text-decoration: none; color: inherit;
+    transition: transform 160ms cubic-bezier(.22,1,.36,1), border-color 160ms;
+  }
+  a.card:hover { transform: translateY(-2px); border-color: var(--acc); }
+  .top { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--ink3); }
+  .top b { color: var(--acc); }
+  a.card strong { font-size: 15px; font-weight: 650; letter-spacing: -0.015em; }
+  a.card p { font-size: 12.5px; color: var(--ink2); line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>循证学习工作台 · UI 旗舰原型总览</h1>
+      <p class="sub">共 15 套零依赖单文件交互原型，按 4 个梯队编号整理。点击任意卡片即可直接预览，多数页面支持 T 键切换深浅色。</p>
+    </div>
+    <button class="btn" onclick="document.body.classList.toggle('dark')">切换深浅色</button>
+  </header>
+
+  <section>
+    <h2><span>TIER 01</span> 零 Emoji 去 AI 味大厂高定单页（推荐重点对比）</h2>
+    <div class="grid">
+      <a class="card" href="01-pro-flagships/01-apple-dynamic-island-stage-manager.html"><div class="top"><b>01</b><span>01-pro-flagships</span></div><strong>Apple 灵动岛 × 3D 台前调度</strong><p>纯黑弹性灵动岛与声波条 + 左侧 5 张 3D 透视台前窗口切换 + 拖卡背词与实机真题。</p></a>
+      <a class="card" href="01-pro-flagships/02-braun-teenage-engineering-desk.html"><div class="top"><b>02</b><span>01-pro-flagships</span></div><strong>Dieter Rams 博朗 × TE 工业桌台</strong><p>哑光氧化铝机身 + SK4 点阵格栅 + 机械翻页钟 + 3px 按压键帽 + 实体核验印章。</p></a>
+      <a class="card" href="01-pro-flagships/03-raycast-cursor-command-os.html"><div class="top"><b>03</b><span>01-pro-flagships</span></div><strong>Raycast × Cursor 极速命令中枢</strong><p>实时模糊搜索 + 方向键免鼠标操作 + 右侧 0ms 实时可交互预览面板。</p></a>
+      <a class="card" href="01-pro-flagships/04-palantir-obsidian-constellation.html"><div class="top"><b>04</b><span>01-pro-flagships</span></div><strong>Palantir Clean × Obsidian 证据星图</strong><p>可拖拽任意星体节点 60fps 实时重算连线 + 悬停高亮证据链 + 右侧玻璃实操抽屉。</p></a>
+    </div>
+  </section>
+
+  <section>
+    <h2><span>TIER 02</span> 高交互完整工作台单页</h2>
+    <div class="grid">
+      <a class="card" href="02-bigtech-interactive/05-linear-apple-specular-flagship.html"><div class="top"><b>05</b><span>备选 A</span></div><strong>Linear × Apple 追光高交互旗舰</strong><p>1px 鼠标追光金属描边 + 流式引用 + Apple Card 3D 拖卡 + 物理旋转番茄旋钮 + 磁吸 Dock。</p></a>
+      <a class="card" href="02-bigtech-interactive/06-arc-visionos-spatial-atelier.html"><div class="top"><b>06</b><span>02-bigtech-interactive</span></div><strong>Arc 环绕外框 × VisionOS 空间舱</strong><p>Arc 10px 环绕外框 + 2×3 收藏瓷砖 + 灵动岛 + Before/After 论文对比滑帘。</p></a>
+      <a class="card" href="02-bigtech-interactive/07-linear-raycast-3col-workbench.html"><div class="top"><b>07</b><span>02-bigtech-interactive</span></div><strong>Linear × Raycast 三栏极客工作台</strong><p>84 天可悬停学习热力图 + 模糊队列 + 右栏 5 个可实机操作的微型应用。</p></a>
+      <a class="card" href="02-bigtech-interactive/08-anthropic-stripe-editorial-studio.html"><div class="top"><b>08</b><span>02-bigtech-interactive</span></div><strong>Anthropic × Stripe Press 暖金社论工坊</strong><p>OKLCH 暖象牙纸纹 + 机械翻页钟 + 活手稿校样单与 Tufte 边注联动 + 实体印章。</p></a>
+      <a class="card" href="02-bigtech-interactive/09-evidence-hub-interactive-workbench.html"><div class="top"><b>09</b><span>02-bigtech-interactive</span></div><strong>循证工作台原生外壳深度适配版</strong><p>100% 兼容项目现有 8 视图侧栏与顶栏 + 拖放文件感应 + 可拖拽排序六大工坊。</p></a>
+    </div>
+  </section>
+
+  <section>
+    <h2><span>TIER 03</span> 多风格同屏比选合集</h2>
+    <div class="grid">
+      <a class="card" href="03-multi-style-galleries/10-gallery-5-antislop-styles.html"><div class="top"><b>10</b><span>5 合 1</span></div><strong>五大反 AI 模板高定风格比选</strong><p>暖纸书斋 / 冰曜极简 / 瑞士包豪斯 / 松烟墨玉 / 苹果禅意，按 1–5 瞬切。</p></a>
+      <a class="card" href="03-multi-style-galleries/11-gallery-3-radical-interactions.html"><div class="top"><b>11</b><span>3 合 1</span></div><strong>三大激进交互架构比选</strong><p>Figma 无限贝塞尔画布 / VisionOS 波浪放大 Dock 与滑帘 / Stripe 可调分屏黑金台。</p></a>
+      <a class="card" href="03-multi-style-galleries/12-gallery-4-concepts-vol2.html"><div class="top"><b>12</b><span>4 合 1 初版</span></div><strong>第二批四大概念合集初版</strong><p>灵动岛 / 博朗桌台 / Raycast / 知识星图的早期四合一合并预览版。</p></a>
+      <a class="card" href="03-multi-style-galleries/13-gallery-4-directions-initial.html"><div class="top"><b>13</b><span>4 合 1 首轮</span></div><strong>首轮四大方向对比初版</strong><p>空间琉璃 / 学院社论 / 精密仪器 / AI 原生台的首轮方向探索。</p></a>
+    </div>
+  </section>
+
+  <section>
+    <h2><span>TIER 04</span> 早期极简探索存档</h2>
+    <div class="grid">
+      <a class="card" href="04-early-iterations/14-claude-warm-paper-atelier-v2.html"><div class="top"><b>14</b><span>04-early-iterations</span></div><strong>Claude 暖纸书斋 V2</strong><p>首版按开源大牛反 AI 模板规范重做的 OKLCH 暖象牙书斋单页。</p></a>
+      <a class="card" href="04-early-iterations/15-notion-linear-bento-v1.html"><div class="top"><b>15</b><span>04-early-iterations</span></div><strong>Notion × Linear Bento V1</strong><p>早期极简灰白 Bento 基线原型存档。</p></a>
+    </div>
+  </section>
+</div>
+</body>
+</html>

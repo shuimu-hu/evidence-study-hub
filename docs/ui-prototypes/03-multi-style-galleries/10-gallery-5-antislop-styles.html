@@ -1,0 +1,907 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>循证学习工作台 · 五大反 AI 模板高定风格实机比选</title>
+<style>
+  /* ==========================================================================
+     FOUNDATION — Anti-Slop Design Engineering Standards
+     (pbakaus/impeccable × emilkowalski/skills × jakubkrehel × taste-skill)
+     - 100% OKLCH calibrated palettes (zero raw #000/#fff gray, zero neon orbs)
+     - Concentric border radii (Outer = Inner + Padding)
+     - Layered semi-transparent elevation shadows
+     - Custom --ease-out cubic-bezier(0.23, 1, 0.32, 1), <=200ms, active scale(0.97)
+     - Zero card-in-card soup, zero fake div mockups
+     ========================================================================== */
+  :root {
+    --serif: "Newsreader", "Iowan Old Style", Georgia, "Songti SC", "STSong", "Noto Serif SC", serif;
+    --sans: "PingFang SC", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overflow-x: hidden;
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: 0; }
+  [hidden] { display: none !important; }
+  .tnum { font-variant-numeric: tabular-nums; }
+
+  /* Floating Style Switcher Pill (Unobtrusive Bottom Dock) */
+  .gallery-dock {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px;
+    border-radius: 16px;
+    background: oklch(0.16 0.006 250 / 0.88);
+    box-shadow:
+      0 0 0 1px oklch(1 0 0 / 0.12),
+      0 1px 0 inset oklch(1 0 0 / 0.08),
+      0 20px 48px -12px oklch(0 0 0 / 0.55);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    color: oklch(0.92 0.005 250);
+    max-width: calc(100vw - 20px);
+    overflow-x: auto;
+  }
+  .gd-btn {
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 11px; /* Concentric: 16 - 5 = 11 */
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: oklch(0.75 0.006 250);
+    white-space: nowrap;
+    transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 110ms var(--ease-out);
+  }
+  .gd-btn:hover { color: #fff; background: oklch(1 0 0 / 0.08); }
+  .gd-btn:active { transform: scale(0.97); }
+  .gd-btn.active { background: oklch(0.98 0.002 250); color: oklch(0.15 0.008 250); font-weight: 600; }
+  .gd-btn kbd {
+    font-family: var(--mono);
+    font-size: 10px;
+    opacity: .65;
+  }
+  .gd-sep { width: 1px; height: 18px; background: oklch(1 0 0 / 0.14); margin: 0 3px; flex-shrink: 0; }
+  .gd-theme {
+    height: 34px;
+    padding: 0 11px;
+    border-radius: 11px;
+    font-size: 12px;
+    font-weight: 500;
+    color: oklch(0.88 0.006 250);
+    background: oklch(1 0 0 / 0.08);
+    white-space: nowrap;
+    transition: background-color 150ms var(--ease-out), transform 110ms var(--ease-out);
+  }
+  .gd-theme:hover { background: oklch(1 0 0 / 0.15); }
+  .gd-theme:active { transform: scale(0.97); }
+
+  .toast {
+    position: fixed; right: 22px; top: 20px; z-index: 9998;
+    padding: 9px 14px; border-radius: 10px;
+    background: oklch(0.17 0.008 250); color: oklch(0.96 0.004 250);
+    box-shadow: 0 0 0 1px oklch(1 0 0 / 0.12), 0 16px 36px -10px oklch(0 0 0 / 0.45);
+    font-size: 12.5px; font-weight: 500;
+    opacity: 0; transform: translateY(-6px) scale(0.97); pointer-events: none;
+    transition: opacity 160ms var(--ease-out), transform 180ms var(--ease-out);
+  }
+  .toast.show { opacity: 1; transform: translateY(0) scale(1); }
+
+  .view { min-height: 100dvh; padding-bottom: 84px; }
+  .view.active { animation: stageIn 200ms var(--ease-out) both; }
+  @keyframes stageIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* ==========================================================================
+     STYLE 1: 暖纸书斋 · Claude × Kinfolk (Warm Alabaster & Terracotta Serif)
+     ========================================================================== */
+  .s1 {
+    --bg: oklch(0.975 0.006 82); --rail: oklch(0.952 0.008 82); --surf: oklch(0.996 0.002 82);
+    --tint: oklch(0.935 0.009 82 / 0.6); --ink: oklch(0.185 0.012 75); --ink2: oklch(0.42 0.012 75);
+    --ink3: oklch(0.57 0.010 75); --line: oklch(0.22 0.012 75 / 0.09); --line2: oklch(0.22 0.012 75 / 0.15);
+    --acc: oklch(0.545 0.155 34); --ok: oklch(0.49 0.115 156); --ok-s: oklch(0.49 0.115 156 / 0.1);
+    --sh: 0 0 0 1px oklch(0.2 0.012 75 / 0.065), 0 1px 2px oklch(0.2 0.012 75 / 0.04), 0 10px 28px -8px oklch(0.2 0.015 75 / 0.08);
+    background: var(--bg); color: var(--ink);
+  }
+  body.dark .s1 {
+    --bg: oklch(0.155 0.008 75); --rail: oklch(0.132 0.007 75); --surf: oklch(0.192 0.009 75);
+    --tint: oklch(0.255 0.010 75 / 0.55); --ink: oklch(0.935 0.007 82); --ink2: oklch(0.735 0.009 82);
+    --ink3: oklch(0.565 0.009 82); --line: oklch(0.95 0.006 82 / 0.08); --line2: oklch(0.95 0.006 82 / 0.14);
+    --acc: oklch(0.685 0.145 38); --ok: oklch(0.73 0.12 156); --ok-s: oklch(0.73 0.12 156 / 0.13);
+    --sh: 0 0 0 1px oklch(0.98 0.005 82 / 0.08), 0 1px 0 inset oklch(1 0 0 / 0.05), 0 14px 36px -10px oklch(0 0 0 / 0.45);
+  }
+  .s1-shell { display: grid; grid-template-columns: 230px minmax(0, 1fr); min-height: 100dvh; }
+  .s1-rail { background: var(--rail); border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column; gap: 18px; }
+  .s1-brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px; }
+  .s1-seal { width: 24px; height: 24px; border-radius: 7px; background: var(--ink); color: var(--bg); display: grid; place-items: center; font-family: var(--serif); font-style: italic; font-weight: 700; }
+  .s1-nav { display: flex; flex-direction: column; gap: 2px; }
+  .s1-nav button { height: 34px; padding: 0 10px; border-radius: 9px; display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--ink2); transition: all 140ms var(--ease-out); }
+  .s1-nav button:hover { background: var(--tint); color: var(--ink); }
+  .s1-nav button.active { background: var(--surf); color: var(--ink); font-weight: 550; box-shadow: 0 0 0 1px var(--line), 0 1px 2px oklch(0 0 0 / 0.04); }
+  .s1-main { max-width: 940px; width: 100%; margin: 0 auto; padding: 34px clamp(20px, 4vw, 48px) 60px; display: flex; flex-direction: column; gap: 36px; }
+  .s1-h1 { font-family: var(--serif); font-size: clamp(28px, 3vw, 38px); font-weight: 600; letter-spacing: -0.025em; line-height: 1.2; }
+  .s1-h1 em { color: var(--acc); font-style: italic; font-weight: 500; }
+  .s1-comp { background: var(--surf); border-radius: 18px; padding: 6px; box-shadow: var(--sh); }
+  .s1-comp input { width: 100%; padding: 14px 14px 10px; border: 0; outline: 0; background: transparent; font-size: 15px; }
+  .s1-comp-bar { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px; gap: 8px; flex-wrap: wrap; }
+  .s1-tabs { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--rail); gap: 2px; }
+  .s1-tabs button { height: 28px; padding: 0 11px; border-radius: 9px; font-size: 12px; color: var(--ink3); transition: all 150ms var(--ease-out); }
+  .s1-tabs button.active { background: var(--surf); color: var(--ink); font-weight: 550; box-shadow: 0 0 0 1px var(--line); }
+  .s1-go { height: 32px; padding: 0 14px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: 12.5px; font-weight: 550; transition: transform 110ms var(--ease-out), opacity 140ms; }
+  .s1-go:active { transform: scale(0.96); }
+  .s1-split { display: grid; grid-template-columns: 1.5fr 1fr; gap: 40px; }
+  .s1-sec { font-size: 12px; font-weight: 600; color: var(--ink2); padding-bottom: 10px; border-bottom: 1px solid var(--line2); display: flex; justify-content: space-between; }
+  .s1-row { padding: 14px 8px; margin: 0 -8px; border-bottom: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; gap: 4px; transition: background 140ms var(--ease-out); cursor: pointer; }
+  .s1-row:hover { background: var(--tint); }
+  .s1-idx { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line2); border-left: 1px solid var(--line); }
+  .s1-cell { padding: 18px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); text-align: left; display: flex; flex-direction: column; gap: 6px; transition: background 150ms var(--ease-out); }
+  .s1-cell:hover { background: var(--surf); }
+
+  /* ==========================================================================
+     STYLE 2: 冰曜极简 · Linear × Raycast (Obsidian Precision Master-Detail)
+     ========================================================================== */
+  .s2 {
+    --bg: oklch(0.138 0.008 258); --panel: oklch(0.168 0.009 258); --panel2: oklch(0.205 0.011 258);
+    --ink: oklch(0.945 0.006 258); --ink2: oklch(0.74 0.010 258); --ink3: oklch(0.54 0.012 258);
+    --line: oklch(1 0 0 / 0.075); --line2: oklch(1 0 0 / 0.13);
+    --acc: oklch(0.67 0.165 256); --acc-s: oklch(0.67 0.165 256 / 0.14);
+    --ok: oklch(0.75 0.13 158); --warn: oklch(0.79 0.14 78);
+    --spec: inset 0 1px 0 oklch(1 0 0 / 0.065);
+    background: var(--bg); color: var(--ink);
+  }
+  body.light .s2 {
+    --bg: oklch(0.972 0.005 258); --panel: oklch(0.997 0.002 258); --panel2: oklch(0.945 0.007 258);
+    --ink: oklch(0.17 0.015 258); --ink2: oklch(0.41 0.016 258); --ink3: oklch(0.58 0.014 258);
+    --line: oklch(0.2 0.02 258 / 0.08); --line2: oklch(0.2 0.02 258 / 0.14);
+    --acc: oklch(0.54 0.19 258); --acc-s: oklch(0.54 0.19 258 / 0.10);
+    --ok: oklch(0.50 0.13 158); --warn: oklch(0.58 0.15 72);
+    --spec: 0 1px 2px oklch(0.2 0.02 258 / 0.04);
+  }
+  .s2-wrap { max-width: 1280px; margin: 0 auto; padding: 18px clamp(16px, 3vw, 32px) 60px; display: flex; flex-direction: column; gap: 14px; }
+  /* Top Command Strip */
+  .s2-cmdbar {
+    height: 46px; padding: 0 14px; border-radius: 12px; background: var(--panel);
+    box-shadow: 0 0 0 1px var(--line), var(--spec);
+    display: flex; align-items: center; gap: 12px;
+  }
+  .s2-brand-dot { width: 8px; height: 8px; border-radius: 2px; background: var(--acc); flex-shrink: 0; }
+  .s2-cmdbar input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 13.5px; color: var(--ink); }
+  .s2-cmdbar input::placeholder { color: var(--ink3); }
+  .s2-kbd { font-family: var(--mono); font-size: 10.5px; padding: 2px 6px; border-radius: 5px; background: var(--panel2); color: var(--ink2); box-shadow: 0 0 0 1px var(--line); }
+
+  /* Compact Telemetry Strip */
+  .s2-metrics {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px;
+    background: var(--line); border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--line);
+  }
+  .s2-m { background: var(--panel); padding: 14px 18px; display: flex; align-items: baseline; justify-content: space-between; }
+  .s2-m span { font-size: 12px; color: var(--ink3); }
+  .s2-m strong { font-family: var(--mono); font-size: 18px; font-weight: 600; color: var(--ink); }
+
+  /* Master-Detail Linear Inbox Split */
+  .s2-master-detail {
+    display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 0.95fr);
+    background: var(--panel); border-radius: 14px; overflow: hidden;
+    box-shadow: 0 0 0 1px var(--line), var(--spec), 0 20px 50px -20px oklch(0 0 0 / 0.35);
+    min-height: 470px;
+  }
+  .s2-list { border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+  .s2-list-head {
+    padding: 12px 16px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12px; font-weight: 550; color: var(--ink2);
+  }
+  .s2-item {
+    display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+    padding: 13px 16px; border-bottom: 1px solid var(--line); text-align: left;
+    transition: background-color 120ms var(--ease-out);
+  }
+  .s2-item:hover { background: var(--panel2); }
+  .s2-item.selected { background: var(--acc-s); }
+  .s2-item-code { font-family: var(--mono); font-size: 11px; color: var(--ink3); }
+  .s2-item.selected .s2-item-code { color: var(--acc); font-weight: 600; }
+  .s2-item-title { font-size: 13.5px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .s2-item-sub { font-size: 11.5px; color: var(--ink3); margin-top: 2px; }
+  .s2-pill { font-family: var(--mono); font-size: 10.5px; padding: 2px 7px; border-radius: 5px; background: var(--panel2); color: var(--ink2); }
+
+  /* Right Interactive Inspector */
+  .s2-detail { padding: 24px 26px; display: flex; flex-direction: column; gap: 18px; }
+  .s2-det-kicker { font-family: var(--mono); font-size: 11px; color: var(--acc); letter-spacing: .06em; }
+  .s2-det-title { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.3; }
+  .s2-det-desc { font-size: 13.5px; color: var(--ink2); line-height: 1.7; }
+  .s2-det-kv { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .s2-kv-row { display: flex; justify-content: space-between; font-size: 12.5px; }
+  .s2-kv-row span { color: var(--ink3); }
+  .s2-kv-row b { font-family: var(--mono); font-weight: 500; color: var(--ink); }
+  .s2-det-cta {
+    margin-top: auto; height: 38px; padding: 0 16px; border-radius: 9px; width: fit-content;
+    background: var(--acc); color: #fff; font-size: 13px; font-weight: 550;
+    transition: transform 110ms var(--ease-out), filter 140ms;
+  }
+  .s2-det-cta:hover { filter: brightness(1.08); }
+  .s2-det-cta:active { transform: scale(0.97); }
+
+  /* ==========================================================================
+     STYLE 3: 瑞士包豪斯 · Dieter Rams × TE (Architectural Swiss Grid + Orange)
+     ========================================================================== */
+  .s3 {
+    --bg: oklch(0.968 0.003 90); --surf: oklch(0.994 0.001 90); --ink: oklch(0.15 0 0);
+    --ink2: oklch(0.38 0 0); --ink3: oklch(0.56 0 0); --rule: oklch(0.15 0 0 / 0.16); --rule-s: oklch(0.15 0 0);
+    --orange: oklch(0.59 0.215 33); --orange-ink: #fff;
+    background: var(--bg); color: var(--ink);
+  }
+  body.dark .s3 {
+    --bg: oklch(0.13 0 0); --surf: oklch(0.17 0 0); --ink: oklch(0.95 0 0);
+    --ink2: oklch(0.74 0 0); --ink3: oklch(0.54 0 0); --rule: oklch(1 0 0 / 0.14); --rule-s: oklch(0.95 0 0);
+    --orange: oklch(0.66 0.21 35); --orange-ink: #0f0f0f;
+  }
+  .s3-wrap { max-width: 1340px; margin: 0 auto; padding: 0 clamp(16px, 3vw, 40px) 64px; }
+  .s3-top {
+    height: 60px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 2px solid var(--rule-s);
+  }
+  .s3-logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; }
+  .s3-dot { width: 11px; height: 11px; border-radius: 50%; background: var(--orange); }
+  .s3-nav { display: flex; gap: 22px; font-family: var(--mono); font-size: 11.5px; }
+  .s3-nav button { color: var(--ink2); transition: color 120ms; }
+  .s3-nav button:hover, .s3-nav button.active { color: var(--orange); font-weight: 600; }
+
+  .s3-grid {
+    display: grid; grid-template-columns: 270px minmax(0, 1fr);
+    border-bottom: 1px solid var(--rule);
+  }
+  .s3-sculpture {
+    border-right: 1px solid var(--rule); padding: 28px 24px 28px 0;
+    display: flex; flex-direction: column; gap: 28px;
+  }
+  .s3-big-stat small { display: block; font-family: var(--mono); font-size: 10px; letter-spacing: .12em; color: var(--ink3); margin-bottom: 4px; }
+  .s3-big-stat strong { font-size: 62px; font-weight: 700; letter-spacing: -0.055em; line-height: 0.95; display: block; }
+  .s3-big-stat strong span { color: var(--orange); }
+  .s3-big-stat p { font-size: 12px; color: var(--ink2); margin-top: 6px; }
+
+  .s3-right { padding: 28px 0 28px 32px; display: flex; flex-direction: column; gap: 28px; }
+  .s3-headline { font-size: clamp(32px, 3.8vw, 52px); font-weight: 700; letter-spacing: -0.04em; line-height: 1.08; }
+  .s3-bar {
+    display: flex; border: 2px solid var(--rule-s); background: var(--surf);
+  }
+  .s3-bar input { flex: 1; padding: 14px 16px; border: 0; outline: 0; background: transparent; font-size: 15px; }
+  .s3-bar button {
+    padding: 0 24px; background: var(--orange); color: var(--orange-ink);
+    font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: .08em;
+    transition: filter 120ms;
+  }
+  .s3-bar button:hover { filter: brightness(0.94); }
+
+  .s3-agenda {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 0;
+    border-top: 1px solid var(--rule); border-left: 1px solid var(--rule);
+  }
+  .s3-ag-cell { padding: 16px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .s3-ag-cell small { font-family: var(--mono); font-size: 10px; color: var(--ink3); display: block; margin-bottom: 6px; }
+  .s3-ag-cell strong { font-size: 14px; font-weight: 650; display: block; }
+  .s3-ag-cell span { font-size: 12px; color: var(--ink2); }
+
+  .s3-mods { display: grid; grid-template-columns: repeat(6, 1fr); border-left: 1px solid var(--rule); }
+  .s3-mod {
+    padding: 20px 16px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
+    text-align: left; display: flex; flex-direction: column; gap: 10px;
+    transition: background 140ms var(--ease-out), color 140ms var(--ease-out);
+  }
+  .s3-mod:hover { background: var(--ink); color: var(--bg); }
+  .s3-mod:hover small, .s3-mod:hover p { color: var(--bg); opacity: .75; }
+  .s3-mod small { font-family: var(--mono); font-size: 11px; color: var(--orange); font-weight: 700; }
+  .s3-mod strong { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; }
+  .s3-mod p { font-size: 11.5px; color: var(--ink2); line-height: 1.5; }
+
+  /* ==========================================================================
+     STYLE 4: 松烟墨玉 · Readwise × Oxford Archive (Deep Pine-Jade & Antique Brass)
+     ========================================================================== */
+  .s4 {
+    --bg: oklch(0.165 0.019 166); --surf: oklch(0.205 0.021 166); --surf2: oklch(0.245 0.022 166);
+    --ink: oklch(0.935 0.012 92); --ink2: oklch(0.755 0.016 125); --ink3: oklch(0.585 0.016 155);
+    --line: oklch(0.93 0.015 92 / 0.10); --line2: oklch(0.93 0.015 92 / 0.18);
+    --brass: oklch(0.78 0.115 84); --brass-s: oklch(0.78 0.115 84 / 0.13);
+    background: var(--bg); color: var(--ink);
+  }
+  body.light .s4 {
+    --bg: oklch(0.968 0.010 155); --surf: oklch(0.994 0.004 155); --surf2: oklch(0.938 0.013 155);
+    --ink: oklch(0.20 0.032 166); --ink2: oklch(0.41 0.028 166); --ink3: oklch(0.56 0.022 166);
+    --line: oklch(0.22 0.035 166 / 0.10); --line2: oklch(0.22 0.035 166 / 0.18);
+    --brass: oklch(0.54 0.12 76); --brass-s: oklch(0.54 0.12 76 / 0.11);
+  }
+  .s4-wrap { max-width: 1180px; margin: 0 auto; padding: 24px clamp(18px, 4vw, 48px) 64px; }
+  .s4-head {
+    display: flex; align-items: center; justify-content: space-between; padding-bottom: 18px;
+    border-bottom: 1px solid var(--line2); margin-bottom: 36px; flex-wrap: wrap; gap: 14px;
+  }
+  .s4-brand { font-family: var(--serif); font-size: 20px; font-weight: 600; letter-spacing: 0.02em; display: flex; align-items: center; gap: 10px; }
+  .s4-brand i { width: 8px; height: 8px; transform: rotate(45deg); background: var(--brass); display: inline-block; }
+  .s4-nav { display: flex; gap: 20px; font-size: 13px; color: var(--ink2); }
+  .s4-nav button:hover, .s4-nav button.active { color: var(--brass); }
+
+  .s4-split { display: grid; grid-template-columns: 1.55fr 0.95fr; gap: 48px; align-items: start; margin-bottom: 42px; }
+  .s4-kicker { font-family: var(--mono); font-size: 11px; color: var(--brass); letter-spacing: .12em; margin-bottom: 14px; }
+  .s4-title { font-family: var(--serif); font-size: clamp(30px, 3.4vw, 44px); font-weight: 500; line-height: 1.2; letter-spacing: -0.02em; margin-bottom: 18px; }
+  .s4-search {
+    display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px;
+    background: var(--surf); border-radius: 12px;
+    box-shadow: 0 0 0 1px var(--line2), 0 12px 32px -12px oklch(0 0 0 / 0.25);
+    margin-bottom: 28px;
+  }
+  .s4-search input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 14.5px; }
+  .s4-search button {
+    height: 36px; padding: 0 16px; border-radius: 8px;
+    background: var(--brass); color: oklch(0.16 0.02 166); font-size: 12.5px; font-weight: 650;
+    transition: transform 110ms var(--ease-out);
+  }
+  .s4-search button:active { transform: scale(0.97); }
+  .s4-folio {
+    padding: 22px 24px; border-radius: 12px; background: var(--surf);
+    border-left: 3px solid var(--brass); box-shadow: 0 0 0 1px var(--line);
+  }
+  .s4-folio-top { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--brass); margin-bottom: 10px; }
+  .s4-folio blockquote { font-family: var(--serif); font-size: 17px; line-height: 1.75; color: var(--ink); }
+  .s4-folio footer { margin-top: 12px; font-size: 12.5px; color: var(--ink2); display: flex; justify-content: space-between; }
+
+  .s4-bookmark { display: flex; flex-direction: column; gap: 22px; }
+  .s4-bcard { padding: 20px; border-radius: 12px; background: var(--surf); box-shadow: 0 0 0 1px var(--line); }
+  .s4-bcard h3 { font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; color: var(--brass); margin-bottom: 14px; display: flex; justify-content: space-between; }
+  .s4-brow { display: flex; justify-content: space-between; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .s4-brow:last-child { border-bottom: 0; padding-bottom: 0; }
+
+  .s4-ribbon { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .s4-tile {
+    padding: 18px 20px; border-radius: 12px; background: var(--surf); box-shadow: 0 0 0 1px var(--line);
+    text-align: left; transition: transform 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+  }
+  .s4-tile:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px var(--brass); }
+  .s4-tile strong { display: flex; justify-content: space-between; font-family: var(--serif); font-size: 17px; margin-bottom: 5px; }
+  .s4-tile strong span { font-family: var(--mono); font-size: 11px; color: var(--brass); }
+  .s4-tile p { font-size: 12px; color: var(--ink2); line-height: 1.55; }
+
+  /* ==========================================================================
+     STYLE 5: 苹果禅意 · Things 3 × macOS × Dia (Airy Porcelain Floating Islands)
+     ========================================================================== */
+  .s5 {
+    --bg: oklch(0.966 0.007 248); --surf: oklch(0.998 0.001 248); --surf2: oklch(0.942 0.009 248);
+    --ink: oklch(0.18 0.015 250); --ink2: oklch(0.44 0.014 250); --ink3: oklch(0.60 0.012 250);
+    --line: oklch(0.2 0.02 250 / 0.07);
+    --blue: oklch(0.555 0.185 255); --blue-s: oklch(0.555 0.185 255 / 0.10);
+    --green: oklch(0.55 0.15 152); --coral: oklch(0.60 0.19 25);
+    --sh: 0 0 0 1px oklch(0.2 0.02 250 / 0.055), 0 2px 6px oklch(0.2 0.02 250 / 0.03), 0 14px 34px -10px oklch(0.2 0.03 250 / 0.08);
+    background: var(--bg); color: var(--ink);
+  }
+  body.dark .s5 {
+    --bg: oklch(0.155 0.011 252); --surf: oklch(0.205 0.012 252); --surf2: oklch(0.248 0.013 252);
+    --ink: oklch(0.95 0.006 250); --ink2: oklch(0.75 0.010 250); --ink3: oklch(0.57 0.012 250);
+    --line: oklch(1 0 0 / 0.08);
+    --blue: oklch(0.68 0.165 255); --blue-s: oklch(0.68 0.165 255 / 0.16);
+    --green: oklch(0.74 0.14 152); --coral: oklch(0.72 0.17 25);
+    --sh: 0 0 0 1px oklch(1 0 0 / 0.08), 0 1px 0 inset oklch(1 0 0 / 0.06), 0 18px 40px -12px oklch(0 0 0 / 0.45);
+  }
+  .s5-wrap { max-width: 1020px; margin: 0 auto; padding: 24px clamp(16px, 3vw, 32px) 68px; display: flex; flex-direction: column; gap: 26px; }
+  /* Floating Dia/Safari Top Pill Bar */
+  .s5-pillbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 6px 8px 6px 16px; border-radius: 999px; background: var(--surf); box-shadow: var(--sh);
+    flex-wrap: wrap;
+  }
+  .s5-brand { display: flex; align-items: center; gap: 9px; font-weight: 650; font-size: 13.5px; }
+  .s5-brand i { width: 10px; height: 10px; border-radius: 50%; background: var(--blue); display: inline-block; }
+  .s5-nav { display: flex; gap: 4px; flex-wrap: wrap; }
+  .s5-nav button { height: 32px; padding: 0 13px; border-radius: 999px; font-size: 12.5px; color: var(--ink2); transition: all 140ms var(--ease-out); }
+  .s5-nav button:hover { background: var(--surf2); color: var(--ink); }
+  .s5-nav button.active { background: var(--blue-s); color: var(--blue); font-weight: 600; }
+
+  .s5-hero { text-align: center; padding: 14px 0 4px; }
+  .s5-hero p { font-size: 13px; color: var(--ink3); margin-bottom: 8px; }
+  .s5-hero h1 { font-size: clamp(28px, 3.2vw, 38px); font-weight: 700; letter-spacing: -0.035em; line-height: 1.2; margin-bottom: 18px; }
+  .s5-search {
+    max-width: 640px; margin: 0 auto; padding: 6px 6px 6px 20px; border-radius: 999px;
+    background: var(--surf); box-shadow: var(--sh); display: flex; align-items: center; gap: 10px;
+  }
+  .s5-search input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 14.5px; }
+  .s5-search button {
+    height: 38px; padding: 0 18px; border-radius: 999px; background: var(--blue); color: #fff;
+    font-size: 13px; font-weight: 600; transition: transform 110ms var(--ease-out);
+  }
+  .s5-search button:active { transform: scale(0.96); }
+
+  /* 2x2 Airy Concentric Islands (NO nested sub-cards) */
+  .s5-islands { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+  .s5-island {
+    background: var(--surf); border-radius: 24px; padding: 24px 26px; box-shadow: var(--sh);
+    display: flex; flex-direction: column; gap: 14px; text-align: left;
+    transition: transform 180ms var(--ease-out);
+  }
+  .s5-island:hover { transform: translateY(-2px); }
+  .s5-isl-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; color: var(--ink3); }
+  .s5-isl-head b { color: var(--blue); font-family: var(--mono); }
+  .s5-island h3 { font-size: 18px; font-weight: 650; letter-spacing: -0.02em; }
+  .s5-line-item { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13.5px; }
+  .s5-line-item:last-child { border-bottom: 0; padding-bottom: 0; }
+  .s5-dot-ok { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 8px; }
+  .s5-dot-co { width: 8px; height: 8px; border-radius: 50%; background: var(--coral); display: inline-block; margin-right: 8px; }
+
+  .s5-quick { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+  .s5-qpill {
+    padding: 10px 18px; border-radius: 999px; background: var(--surf); box-shadow: var(--sh);
+    font-size: 13px; font-weight: 550; color: var(--ink);
+    transition: transform 140ms var(--ease-out), color 140ms;
+  }
+  .s5-qpill:hover { transform: translateY(-2px); color: var(--blue); }
+  .s5-qpill:active { transform: scale(0.97); }
+
+  @media (max-width: 960px) {
+    .s1-shell, .s1-split, .s2-master-detail, .s3-grid, .s4-split, .s5-islands { grid-template-columns: 1fr; }
+    .s1-rail { display: none; }
+    .s2-metrics { grid-template-columns: repeat(2, 1fr); }
+    .s3-sculpture { border-right: 0; border-bottom: 1px solid var(--rule); padding-right: 0; flex-direction: row; flex-wrap: wrap; }
+    .s3-right { padding-left: 0; }
+    .s3-mods { grid-template-columns: repeat(2, 1fr); }
+    .s1-idx, .s4-ribbon, .s3-agenda { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- =========================================================================
+     STYLE 1: 暖纸书斋 (Claude × Kinfolk)
+     ========================================================================= -->
+<section class="view s1 active" id="view-1">
+  <div class="s1-shell">
+    <aside class="s1-rail">
+      <div class="s1-brand">
+        <div class="s1-seal">E</div>
+        <div><strong style="font-size:13.5px;display:block">循证学习工作台</strong><span style="font-family:var(--mono);font-size:9.5px;color:var(--ink3)">STYLE 1 · 暖纸书斋</span></div>
+      </div>
+      <nav class="s1-nav">
+        <button class="active" onclick="ping('今日总览')"><span>今日总览</span></button>
+        <button onclick="ping('一手检索')"><span>一手检索</span></button>
+        <button onclick="ping('依据核查')"><span>依据核查</span><span class="tnum" style="font-family:var(--mono);font-size:11px;color:var(--ink3)">92</span></button>
+        <button onclick="ping('辅助学习')"><span>辅助学习</span></button>
+        <button onclick="ping('循证刷题')"><span>循证刷题</span><span class="tnum" style="font-family:var(--mono);font-size:11px;color:var(--ink3)">6错题</span></button>
+        <button onclick="ping('英语词卡')"><span>英语词卡</span><span class="tnum" style="font-family:var(--mono);font-size:11px;color:var(--ink3)">14</span></button>
+        <button onclick="ping('本周课表')"><span>本周课表</span></button>
+      </nav>
+    </aside>
+    <main class="s1-main">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:12px;">
+        <h1 class="s1-h1">下午好，从<em>一手证据</em>开始今天。</h1>
+        <span class="tnum" style="font-family:var(--mono);font-size:11.5px;color:var(--ink3)">连续 12 天 · 今日进度 82%</span>
+      </div>
+      <div class="s1-comp">
+        <input type="text" placeholder="输入待核实的论文论断、数据说法或 DOI，直连 arXiv · PubMed · 官方统计原表…">
+        <div class="s1-comp-bar">
+          <div class="s1-tabs">
+            <button class="active" onclick="s1Tab(this)">一手检索</button>
+            <button onclick="s1Tab(this)">论文自检</button>
+            <button onclick="s1Tab(this)">辅助学习</button>
+            <button onclick="s1Tab(this)">真题词库</button>
+          </div>
+          <button class="s1-go" onclick="ping('已提交至工作台')">开始 ↵</button>
+        </div>
+      </div>
+      <div class="s1-split">
+        <div>
+          <div class="s1-sec"><span>继续上次研究</span><span class="tnum">3 项</span></div>
+          <div class="s1-row" onclick="ping('继续论文审稿')">
+            <div style="display:flex;justify-content:space-between;"><strong>WMT14_Report.pdf · 整篇自检</strong><span class="tnum" style="font-family:var(--mono);font-size:11px;padding:1px 7px;border-radius:5px;background:var(--ok-s);color:var(--ok)">FActScore 92</span></div>
+            <span style="font-size:12.5px;color:var(--ink3)">12 条论断已溯源 · 1 处数值偏差待一键修订</span>
+          </div>
+          <div class="s1-row" onclick="ping('继续四级真题')">
+            <div style="display:flex;justify-content:space-between;"><strong>2025.06 四级历年真题（第 1 套）</strong><span class="tnum" style="font-family:var(--mono);font-size:11px;color:var(--ink3)">34 / 57</span></div>
+            <span style="font-size:12.5px;color:var(--ink3)">薄弱章节：长篇阅读匹配 · 6 道错题待连对</span>
+          </div>
+          <div class="s1-row" onclick="ping('开始速背词卡')">
+            <div style="display:flex;justify-content:space-between;"><strong>英语词卡 · 四六级 + 考研高频词</strong><span class="tnum" style="font-family:var(--mono);font-size:11px;color:var(--ink3)">14 到期</span></div>
+            <span style="font-size:12.5px;color:var(--ink3)">今日已完成 18 / 20 · 下一个词：corroborate</span>
+          </div>
+        </div>
+        <div>
+          <div class="s1-sec"><span>今日课表 & 截稿</span><span>第 13 周</span></div>
+          <div class="s1-row" onclick="ping('进入机器学习课程空间')">
+            <div style="display:flex;justify-content:space-between;"><strong style="color:var(--acc)">14:00 机器学习导论</strong><span style="font-size:11px;color:var(--acc)">下节</span></div>
+            <span style="font-size:12px;color:var(--ink3)">教三 204 · 关联复习卡 6 张</span>
+          </div>
+          <div class="s1-row" onclick="ping('进入学术写作课程空间')">
+            <div style="display:flex;justify-content:space-between;"><strong>16:00 学术英语与论文写作</strong><span style="font-size:11px;color:var(--ink3)">2 节</span></div>
+            <span style="font-size:12px;color:var(--ink3)">研楼 B301 · 论文自检待续</span>
+          </div>
+          <div class="s1-row" onclick="ping('查看近期截稿')">
+            <div style="display:flex;justify-content:space-between;"><span>组会文献综述初稿</span><span class="tnum" style="font-family:var(--mono);font-size:11px;color:var(--acc)">剩 2 天</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="s1-idx">
+        <button class="s1-cell" onclick="ping('01 一手检索')"><span style="font-family:var(--mono);font-size:10.5px;color:var(--ink3)">01 · 5 通道直连</span><strong>一手检索</strong><span style="font-size:12px;color:var(--ink3)">行内引用、共识条与 7 列矩阵</span></button>
+        <button class="s1-cell" onclick="ping('02 依据核查')"><span style="font-family:var(--mono);font-size:10.5px;color:var(--ink3)">02 · FActScore</span><strong>依据核查</strong><span style="font-size:12px;color:var(--ink3)">整篇抽句自检与词级红绿修订</span></button>
+        <button class="s1-cell" onclick="ping('03 辅助学习')"><span style="font-family:var(--mono);font-size:10.5px;color:var(--ink3)">03 · Studio 导图</span><strong>辅助学习</strong><span style="font-size:12px;color:var(--ink3)">交互概念实验室与阶梯追问</span></button>
+        <button class="s1-cell" onclick="ping('04 循证刷题')"><span style="font-family:var(--mono);font-size:10.5px;color:var(--ink3)">04 · 4,675 题</span><strong>循证刷题</strong><span style="font-size:12px;color:var(--ink3)">76 套四级真题与希沃草稿纸</span></button>
+        <button class="s1-cell" onclick="ping('05 英语词卡')"><span style="font-family:var(--mono);font-size:10.5px;color:var(--ink3)">05 · 13,582 词</span><strong>英语词卡</strong><span style="font-size:12px;color:var(--ink3)">四六级与考研离线间隔重复</span></button>
+        <button class="s1-cell" onclick="ping('06 本周课表')"><span style="font-family:var(--mono);font-size:10.5px;color:var(--ink3)">06 · AI 识课表</span><strong>本周课表</strong><span style="font-size:12px;color:var(--ink3)">单双周点阵直达课程空间</span></button>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- =========================================================================
+     STYLE 2: 冰曜极简 · Linear × Raycast (Interactive Master-Detail Inbox)
+     ========================================================================= -->
+<section class="view s2" id="view-2" hidden>
+  <div class="s2-wrap">
+    <header class="s2-cmdbar">
+      <span class="s2-brand-dot"></span>
+      <strong style="font-size:13px;white-space:nowrap;">循证工作台</strong>
+      <span style="color:var(--ink3)">/</span>
+      <input type="text" placeholder="键入论断直连一手来源，或输入 > 切换工作台、搜 4,675 道真题…" onkeydown="if(event.key==='Enter')ping('Linear 极速执行：'+this.value)">
+      <span class="s2-kbd">🍅 25:00</span>
+      <span class="s2-kbd">⌘K</span>
+    </header>
+
+    <div class="s2-metrics tnum">
+      <div class="s2-m"><span>最近审稿 FActScore</span><strong style="color:var(--ok)">92.4</strong></div>
+      <div class="s2-m"><span>今日专注与进度</span><strong>82%</strong></div>
+      <div class="s2-m"><span>到期复习卡 / 错题</span><strong style="color:var(--warn)">14 / 6</strong></div>
+      <div class="s2-m"><span>下节课程</span><strong style="color:var(--acc)">14:00</strong></div>
+    </div>
+
+    <div class="s2-master-detail">
+      <div class="s2-list">
+        <div class="s2-list-head">
+          <span>今日聚焦队列（点击任意项 → 右侧实时检视）</span>
+          <span style="font-family:var(--mono);font-size:11px;color:var(--ink3)">STYLE 2 · LINEAR INBOX</span>
+        </div>
+        <button class="s2-item selected" onclick="s2Select(this, 0)">
+          <span class="s2-item-code">VRF</span>
+          <div><div class="s2-item-title">WMT14_Report.pdf · 整篇论文自检</div><div class="s2-item-sub">依据核查 · 1 处数值偏差待修订 · 3 道答辩追问</div></div>
+          <span class="s2-pill" style="color:var(--ok)">92 分</span>
+        </button>
+        <button class="s2-item" onclick="s2Select(this, 1)">
+          <span class="s2-item-code">SRC</span>
+          <div><div class="s2-item-title">一手检索 · 直连 arXiv / PubMed / 官方统计</div><div class="s2-item-sub">Perplexity 来源卡 + 共识分布条 + 7 列对比矩阵</div></div>
+          <span class="s2-pill">5 通道</span>
+        </button>
+        <button class="s2-item" onclick="s2Select(this, 2)">
+          <span class="s2-item-code">CLS</span>
+          <div><div class="s2-item-title">14:00 机器学习导论 · 教三 204</div><div class="s2-item-sub">本周课表 · 第 13 教学周 · 关联 6 张复习卡</div></div>
+          <span class="s2-pill" style="color:var(--acc)">下节</span>
+        </button>
+        <button class="s2-item" onclick="s2Select(this, 3)">
+          <span class="s2-item-code">QIZ</span>
+          <div><div class="s2-item-title">2025.06 四级真题（第 1 套）· 34 / 57 题</div><div class="s2-item-sub">循证刷题 · 76 套历年卷 · 希沃草稿白板</div></div>
+          <span class="s2-pill" style="color:var(--warn)">6 错题</span>
+        </button>
+        <button class="s2-item" onclick="s2Select(this, 4)">
+          <span class="s2-item-code">VOC</span>
+          <div><div class="s2-item-title">英语词卡 · 四六级 + 考研 13,582 词</div><div class="s2-item-sub">今日 18/20 · 14 张间隔重复词卡已到期</div></div>
+          <span class="s2-pill">14 待背</span>
+        </button>
+        <button class="s2-item" onclick="s2Select(this, 5)">
+          <span class="s2-item-code">STU</span>
+          <div><div class="s2-item-title">辅助学习 · Studio 思维导图与概念实验室</div><div class="s2-item-sub">苏格拉底式阶梯引导 · 3 大交互实验沙盒</div></div>
+          <span class="s2-pill">Studio</span>
+        </button>
+      </div>
+
+      <aside class="s2-detail" id="s2Inspector">
+        <div class="s2-det-kicker" id="s2Kicker">INSPECTOR // VERIFY_FLAGSHIP</div>
+        <h2 class="s2-det-title" id="s2Title">WMT14_Report.pdf · 整篇论文自检</h2>
+        <p class="s2-det-desc" id="s2Desc">已自动提炼 12 条核心论断并与原文段落逐一对齐。左栏热力染色定位至 P.8 Table 2，右栏已生成 Grammarly 级红绿词级 Diff（+5.0 → +2.0 BLEU）与 3 道模拟导师答辩追问。</p>
+        <div class="s2-det-kv" id="s2Kv">
+          <div class="s2-kv-row"><span>FActScore 健康度</span><b style="color:var(--ok)">92 / 100</b></div>
+          <div class="s2-kv-row"><span>Scite 撤稿与文献防造假</span><b>0 处异常</b></div>
+          <div class="s2-kv-row"><span>待采纳词级修订</span><b>1 处</b></div>
+        </div>
+        <button class="s2-det-cta" id="s2Cta" onclick="ping('已进入：' + document.getElementById('s2Title').textContent)">立即进入工作台 →</button>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================================
+     STYLE 3: 瑞士包豪斯 · Dieter Rams × Teenage Engineering
+     ========================================================================= -->
+<section class="view s3" id="view-3" hidden>
+  <div class="s3-wrap">
+    <header class="s3-top">
+      <div class="s3-logo"><span class="s3-dot"></span>EVIDENCE STUDY HUB // 03</div>
+      <nav class="s3-nav">
+        <button class="active">00 INDEX</button>
+        <button onclick="ping('01 一手检索')">01 SEARCH</button>
+        <button onclick="ping('02 依据核查')">02 AUDIT</button>
+        <button onclick="ping('03 循证刷题')">03 DRILL</button>
+        <button onclick="ping('04 本周课表')">04 GRID</button>
+      </nav>
+    </header>
+
+    <div class="s3-grid">
+      <aside class="s3-sculpture tnum">
+        <div class="s3-big-stat">
+          <small>FACTSCORE / LATEST</small>
+          <strong>92<span>.</span></strong>
+          <p>WMT14 论文自检 · 0 处撤稿引用</p>
+        </div>
+        <div class="s3-big-stat">
+          <small>DAILY COMPLETION</small>
+          <strong>82<span>%</span></strong>
+          <p>连续 12 天 · 专注 75 分钟</p>
+        </div>
+        <div class="s3-big-stat">
+          <small>QUESTION ARCHIVE</small>
+          <strong>4675</strong>
+          <p>76 套四级真题 + 13,582 词汇</p>
+        </div>
+      </aside>
+
+      <div class="s3-right">
+        <div>
+          <div style="font-family:var(--mono);font-size:11px;color:var(--ink3);margin-bottom:10px;">STYLE 3 · SWISS BAUHAUS / DIETER RAMS · 2026-11-25</div>
+          <h1 class="s3-headline">证据先于结论。<br>少即是多。</h1>
+        </div>
+
+        <div class="s3-bar">
+          <input type="text" placeholder="输入论断查一手原文、DOI，或输入真题年份…" onkeydown="if(event.key==='Enter')ping('瑞士检索：'+this.value)">
+          <button onclick="ping('执行一手溯源')">VERIFY →</button>
+        </div>
+
+        <div class="s3-agenda">
+          <div class="s3-ag-cell"><small>NEXT LECTURE · 14:00</small><strong>机器学习导论</strong><span>教三 204 · 第 13 周</span></div>
+          <div class="s3-ag-cell"><small>URGENT DEADLINE</small><strong style="color:var(--orange)">组会综述 · 剩 2 天</strong><span>CET-4 模考 · 剩 4 天</span></div>
+          <div class="s3-ag-cell"><small>REVIEW QUEUE</small><strong>14 词卡 · 6 错题</strong><span>点击直达间隔重复</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="s3-mods">
+      <button class="s3-mod" onclick="ping('01 一手检索')"><small>01</small><strong>一手检索</strong><p>5 通道直连 · 共识条与 7 列矩阵</p></button>
+      <button class="s3-mod" onclick="ping('02 依据核查')"><small>02</small><strong>依据核查</strong><p>整篇抽句自检 · 词级红绿修订</p></button>
+      <button class="s3-mod" onclick="ping('03 辅助学习')"><small>03</small><strong>辅助学习</strong><p>思维导图 · 3 概念实验室</p></button>
+      <button class="s3-mod" onclick="ping('04 循证刷题')"><small>04</small><strong>循证刷题</strong><p>76 套四级卷 · 希沃白板草稿</p></button>
+      <button class="s3-mod" onclick="ping('05 英语词卡')"><small>05</small><strong>英语词卡</strong><p>13,582 词库 · 划词即查入卡</p></button>
+      <button class="s3-mod" onclick="ping('06 本周课表')"><small>06</small><strong>本周课表</strong><p>1–20 周点阵 · AI 截图识课</p></button>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================================
+     STYLE 4: 松烟墨玉 · Readwise × Oxford Archive (Deep Pine-Jade & Brass)
+     ========================================================================= -->
+<section class="view s4" id="view-4" hidden>
+  <div class="s4-wrap">
+    <header class="s4-head">
+      <div class="s4-brand"><i></i>循证学习工作台</div>
+      <nav class="s4-nav">
+        <button class="active">书案总览</button>
+        <button onclick="ping('一手检索')">一手检索</button>
+        <button onclick="ping('依据核查')">依据核查</button>
+        <button onclick="ping('辅助学习')">辅助学习</button>
+        <button onclick="ping('循证刷题')">历年真题</button>
+        <button onclick="ping('本周课表')">本周课表</button>
+      </nav>
+    </header>
+
+    <div class="s4-split">
+      <div>
+        <div class="s4-kicker">STYLE 4 · OXFORD PINE &amp; BRASS ARCHIVE · 连续研究第 12 日</div>
+        <h1 class="s4-title">让每一行论文与笔记，<br>都扎根于原始文献。</h1>
+        <div class="s4-search">
+          <input type="text" placeholder="检索论文原文、官方统计表，或拖入 PDF 启动 AI 审稿…" onkeydown="if(event.key==='Enter')ping('墨玉检索：'+this.value)">
+          <button onclick="ping('直连一手来源')">溯源考证</button>
+        </div>
+
+        <article class="s4-folio" onclick="ping('继续审稿：WMT14_Report.pdf')" style="cursor:pointer">
+          <div class="s4-folio-top"><span>上次手稿审阅 · WMT14_REPORT.PDF</span><span class="tnum">FACTSCORE 92 / 100</span></div>
+          <blockquote>“Transformer 在 WMT 2014 英德任务上达到 28.4 BLEU，较前序最优集成模型提升 2.0 BLEU——已对照原论文 Table 2 完成段落热力锚定。”</blockquote>
+          <footer><span>12 句已核验 · 0 处撤稿文献 · 3 道答辩追问就绪</span><strong style="color:var(--brass)">继续审阅 →</strong></footer>
+        </article>
+      </div>
+
+      <aside class="s4-bookmark">
+        <div class="s4-bcard">
+          <h3><span>今日课程书签</span><span>第 13 周</span></h3>
+          <div class="s4-brow"><strong>14:00 机器学习导论</strong><span style="color:var(--brass)">教三 204</span></div>
+          <div class="s4-brow"><span>16:00 学术英语与论文写作</span><span style="color:var(--ink3)">研楼 B301</span></div>
+        </div>
+        <div class="s4-bcard">
+          <h3><span>截稿与待办</span><span>DEADLINE</span></h3>
+          <div class="s4-brow"><span>组会文献综述初稿</span><span class="tnum" style="color:var(--brass)">剩 2 天</span></div>
+          <div class="s4-brow"><span>2026 四级全真模考</span><span class="tnum" style="color:var(--ink2)">剩 4 天</span></div>
+          <div class="s4-brow"><span>到期复习词卡 / 错题</span><span class="tnum" style="color:var(--ink2)">14 / 6</span></div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="s4-ribbon">
+      <button class="s4-tile" onclick="ping('一手检索')"><strong>一手检索<span>01</span></strong><p>学术论文、官方统计与生物医学五通道直连，一键导出 7 列矩阵。</p></button>
+      <button class="s4-tile" onclick="ping('依据核查')"><strong>依据核查<span>02</span></strong><p>整篇论文抽句自检、FActScore 评分与 Grammarly 词级修订。</p></button>
+      <button class="s4-tile" onclick="ping('辅助学习')"><strong>辅助学习<span>03</span></strong><p>Studio 思维导图与三大概念实验室，苏格拉底阶梯伴学。</p></button>
+      <button class="s4-tile" onclick="ping('循证刷题')"><strong>循证刷题<span>04</span></strong><p>76 套四级真题与考研题库共 4,675 题，配希沃草稿白板。</p></button>
+      <button class="s4-tile" onclick="ping('英语词卡')"><strong>英语词卡<span>05</span></strong><p>四六级与考研 13,582 词离线间隔重复，阅读划词即查。</p></button>
+      <button class="s4-tile" onclick="ping('本周课表')"><strong>本周课表<span>06</span></strong><p>单双周 1–20 周点阵与 AI 截图识课表，一键进课程空间。</p></button>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================================
+     STYLE 5: 苹果禅意 · Things 3 × macOS × Dia (Airy Porcelain Islands)
+     ========================================================================= -->
+<section class="view s5" id="view-5" hidden>
+  <div class="s5-wrap">
+    <header class="s5-pillbar">
+      <div class="s5-brand"><i></i>循证学习工作台</div>
+      <nav class="s5-nav">
+        <button class="active">今日</button>
+        <button onclick="ping('一手检索')">一手检索</button>
+        <button onclick="ping('依据核查')">依据核查</button>
+        <button onclick="ping('辅助学习')">辅助学习</button>
+        <button onclick="ping('循证刷题')">刷题</button>
+        <button onclick="ping('英语词卡')">词卡</button>
+        <button onclick="ping('本周课表')">课表</button>
+      </nav>
+      <button class="s5-nav" style="font-family:var(--mono);font-size:12px;color:var(--ink2);padding:0 12px;" onclick="ping('打开命令面板 Ctrl+K')">⌘K</button>
+    </header>
+
+    <div class="s5-hero">
+      <p>STYLE 5 · THINGS 3 × APPLE ZEN · 星期三 11月25日 · 连续学习 12 天</p>
+      <h1>下午好，今天想专注哪件事？</h1>
+      <div class="s5-search">
+        <input type="text" placeholder="查论文一手出处、核对汇报句，或搜 4,675 道真题…" onkeydown="if(event.key==='Enter')ping('苹果极简检索：'+this.value)">
+        <button onclick="ping('发起检索')">开始</button>
+      </div>
+    </div>
+
+    <div class="s5-islands">
+      <article class="s5-island" onclick="ping('继续论文审稿')" style="cursor:pointer">
+        <div class="s5-isl-head"><span>继续上次审稿</span><b>FActScore 92</b></div>
+        <h3>WMT14_Report.pdf</h3>
+        <div style="font-size:13.5px;color:var(--ink2);line-height:1.65;">已完成 12 条核心论断溯源与原文热力定位，剩余 1 处数值偏差等待一键采纳修订，3 道答辩追问已就绪。</div>
+      </article>
+
+      <article class="s5-island">
+        <div class="s5-isl-head"><span>今日日程与截稿</span><b>第 13 周</b></div>
+        <div>
+          <div class="s5-line-item"><span><i class="s5-dot-ok"></i>14:00 机器学习导论 · 教三 204</span><span class="tnum" style="color:var(--blue);font-size:12px;font-weight:600">下节</span></div>
+          <div class="s5-line-item"><span><i class="s5-dot-ok" style="opacity:.4"></i>16:00 学术英语与论文写作</span><span style="color:var(--ink3);font-size:12px">研楼 B301</span></div>
+          <div class="s5-line-item"><span><i class="s5-dot-co"></i>组会文献综述初稿提交</span><span class="tnum" style="color:var(--coral);font-size:12px;font-weight:600">剩 2 天</span></div>
+        </div>
+      </article>
+
+      <article class="s5-island" onclick="ping('进入四级真题与错题本')" style="cursor:pointer">
+        <div class="s5-isl-head"><span>循证刷题进度</span><b>4,675 题库</b></div>
+        <h3>2025.06 四级真题（第 1 套）</h3>
+        <div style="font-size:13.5px;color:var(--ink2)">已完成 34 / 57 题 · 6 道错题待连对两次移出错题本 · 支持希沃白板演算</div>
+      </article>
+
+      <article class="s5-island" onclick="ping('开始间隔重复背词')" style="cursor:pointer">
+        <div class="s5-isl-head"><span>英语词卡 · 今日 18 / 20</span><b>14 张到期</b></div>
+        <h3>corroborate <span style="font-family:var(--mono);font-size:12px;font-weight:400;color:var(--ink3)">/kəˈrɒbəreɪt/</span></h3>
+        <div style="font-size:13.5px;color:var(--ink2)">v. 证实，确证（以独立一手证据支持某论断）· 13,582 词离线库</div>
+      </article>
+    </div>
+
+    <div class="s5-quick">
+      <button class="s5-qpill" onclick="ping('一手检索')">一手检索</button>
+      <button class="s5-qpill" onclick="ping('依据核查')">依据核查</button>
+      <button class="s5-qpill" onclick="ping('辅助学习')">辅助学习</button>
+      <button class="s5-qpill" onclick="ping('循证刷题')">循证刷题</button>
+      <button class="s5-qpill" onclick="ping('英语词卡')">英语词卡</button>
+      <button class="s5-qpill" onclick="ping('本周课表')">本周课表</button>
+    </div>
+  </div>
+</section>
+
+<!-- BOTTOM FLOATING 5-STYLE SWITCHER DOCK -->
+<nav class="gallery-dock" aria-label="五大高定风格切换">
+  <button class="gd-btn active" data-v="1"><kbd>1</kbd>暖纸书斋</button>
+  <button class="gd-btn" data-v="2"><kbd>2</kbd>冰曜极简</button>
+  <button class="gd-btn" data-v="3"><kbd>3</kbd>瑞士包豪斯</button>
+  <button class="gd-btn" data-v="4"><kbd>4</kbd>松烟墨玉</button>
+  <button class="gd-btn" data-v="5"><kbd>5</kbd>苹果禅意</button>
+  <span class="gd-sep"></span>
+  <button class="gd-theme" id="themeToggle" title="快捷键 T">深浅切换 (T)</button>
+</nav>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+  // Recommended signature default mode per style
+  const DEFAULT_THEME = { '1': 'light', '2': 'dark', '3': 'light', '4': 'dark', '5': 'light' };
+  let userOverrodeTheme = false;
+
+  function applyTheme(mode) {
+    document.body.classList.toggle('dark', mode === 'dark');
+    document.body.classList.toggle('light', mode !== 'dark');
+    document.getElementById('themeToggle').textContent = mode === 'dark' ? '☀ 切浅色 (T)' : '☾ 切深色 (T)';
+  }
+
+  function switchView(id) {
+    if (!DEFAULT_THEME[id]) return;
+    document.querySelectorAll('.view').forEach(v => {
+      const on = v.id === 'view-' + id;
+      v.hidden = !on;
+      v.classList.toggle('active', on);
+    });
+    document.querySelectorAll('.gd-btn').forEach(b => b.classList.toggle('active', b.dataset.v === id));
+    if (!userOverrodeTheme) applyTheme(DEFAULT_THEME[id]);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  document.querySelectorAll('.gd-btn').forEach(btn => {
+    btn.addEventListener('click', () => { userOverrodeTheme = false; switchView(btn.dataset.v); });
+  });
+  document.getElementById('themeToggle').addEventListener('click', () => {
+    userOverrodeTheme = true;
+    applyTheme(document.body.classList.contains('dark') ? 'light' : 'dark');
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+    if (['1','2','3','4','5'].includes(e.key)) { userOverrodeTheme = false; switchView(e.key); }
+    else if (e.key.toLowerCase() === 't') document.getElementById('themeToggle').click();
+  });
+
+  // Style 1 mode pill toggle
+  function s1Tab(btn) {
+    btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+
+  // Style 2 live Master-Detail Inspector data
+  const S2_DATA = [
+    { k: 'INSPECTOR // VERIFY_FLAGSHIP', t: 'WMT14_Report.pdf · 整篇论文自检', d: '已自动提炼 12 条核心论断并与原文段落逐一对齐。左栏热力染色定位至 P.8 Table 2，右栏已生成 Grammarly 级红绿词级 Diff（+5.0 → +2.0 BLEU）与 3 道模拟导师答辩追问。', kv: [['FActScore 健康度', '92 / 100'], ['Scite 防造假核验', '0 处撤稿异常'], ['待采纳词级修订', '1 处']] },
+    { k: 'INSPECTOR // PRIMARY_SEARCH', t: '一手检索 · 学术与官方数据直连', d: '同时检索 arXiv、OpenAlex、PubMed、国家统计局与官方技术文档。自动输出 Perplexity 顶栏来源卡、行内引用胶囊 [1][2]、Consensus 共识分布条，以及 Elicit 7 列对比矩阵 CSV/MD 导出。', kv: [['支持检索通道', '5 大一手通道'], ['年份与范围筛选', '近 1/3/5 年精确过滤'], ['撤稿预警引擎', '实时启用']] },
+    { k: 'INSPECTOR // COURSE_SPACE', t: '14:00 机器学习导论 · 教三 204', d: '今天下午第一节课（第 13 教学周 · 单周）。课程空间已自动汇总该课程相关的 6 张复习卡、3 次辅助学习推导记录与 1 份组会文献综述截稿倒计时。', kv: [['上课时间与地点', '14:00 · 教三 204'], ['关联复习卡', '6 张待温习'], ['周课表能力', '单双周 + AI 截图识课']] },
+    { k: 'INSPECTOR // EVIDENCE_QUIZ', t: '2025.06 四级真题（第 1 套）', d: '全站内置 76 套 2015–2026 四级历年真题与考研竞赛题库（共 4,675 题），按需懒加载零卡顿。配备希沃级草稿白板（50% 缩放全纸网格），错题必须连对两次才会移出错题本。', kv: [['当前进度', '34 / 57 题'], ['最薄弱章节', '长篇阅读段落匹配'], ['待消灭错题', '6 道']] },
+    { k: 'INSPECTOR // VOCAB_SRS', t: '英语词卡 · 四六级 + 考研词库', d: '13,582 词纯本地离线存储，间隔重复算法自动安排每日到期复习。在任何阅读与真题界面划词即可即时释义并一键加入生词卡。', kv: [['今日打卡', '18 / 20 词'], ['当前到期复习', '14 张'], ['下一个待背词', 'corroborate']] },
+    { k: 'INSPECTOR // AI_STUDIO', t: '辅助学习 · Studio 思维导图与实验室', d: '遇到卡壳概念时，由 AI 导师分步追问引导你自己走通推导过程，绝不直接甩答案。内置交互式思维导图与 3 个概念可视化实验室。', kv: [['教学模式', '苏格拉底阶梯引导'], ['内置可视化', '思维导图 + 3 实验室'], ['隐私策略', '本地存储 · 零泄露']] },
+  ];
+  function s2Select(btn, idx) {
+    document.querySelectorAll('.s2-item').forEach(el => el.classList.remove('selected'));
+    btn.classList.add('selected');
+    const item = S2_DATA[idx];
+    document.getElementById('s2Kicker').textContent = item.k;
+    document.getElementById('s2Title').textContent = item.t;
+    document.getElementById('s2Desc').textContent = item.d;
+    const kv = document.getElementById('s2Kv');
+    kv.replaceChildren(...item.kv.map(([label, val]) => {
+      const row = document.createElement('div');
+      row.className = 's2-kv-row';
+      const s = document.createElement('span'); s.textContent = label;
+      const b = document.createElement('b'); b.textContent = val;
+      row.append(s, b);
+      return row;
+    }));
+  }
+
+  let toastTimer = null;
+  function ping(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2000);
+  }
+
+  applyTheme('light');
+</script>
+</body>
+</html>

@@ -1,0 +1,931 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>循证学习工作台 · 三大全新大厂级高交互旗舰原型比选</title>
+<style>
+  /* ==========================================================================
+     THREE DISTINCT BIG-TECH HIGH-INTERACTION ARCHITECTURES
+       [1] Figma × Heptabase 无限研究画布 (Draggable Nodes + 60fps Live Bezier Wires + Zoom)
+       [2] Apple macOS × VisionOS 液态琉璃桌面 (True Gaussian Magnifying Dock + Draggable Glass Windows + Before/After Diff Curtain)
+       [3] Stripe × Arc 黑金双屏指挥台 (Live Studio Clock + Resizable Split Handle + Interactive 7-Day Telemetry + 3D Cards)
+     Zero innerHTML, Zero external CDN, 60fps Pointer Physics, Dark/Light Dual Mode
+     ========================================================================== */
+  :root {
+    --sans: "SF Pro Display", "SF Pro Text", "Inter", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --serif: "Newsreader", "Iowan Old Style", Georgia, "Songti SC", "Noto Serif SC", serif;
+    --mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+    --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: 0; }
+  [hidden] { display: none !important; }
+  .tnum { font-variant-numeric: tabular-nums; }
+
+  /* Top-right floating switcher pill so bottom stays free for macOS Dock / Canvas controls */
+  .triad-bar {
+    position: fixed;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px;
+    border-radius: 999px;
+    background: rgba(14, 16, 22, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 14px 40px -10px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(22px) saturate(160%);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    color: #eef2f8;
+  }
+  .tb-btn {
+    height: 30px; padding: 0 13px; border-radius: 999px;
+    font-size: 12px; font-weight: 550; color: rgba(238,242,248,0.7);
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+    transition: all 150ms var(--ease);
+  }
+  .tb-btn:hover { color: #fff; background: rgba(255,255,255,0.08); }
+  .tb-btn.active { background: #fff; color: #0b0d12; font-weight: 650; }
+  .tb-btn kbd { font-family: var(--mono); font-size: 10px; opacity: .65; }
+  .tb-sep { width: 1px; height: 16px; background: rgba(255,255,255,0.16); margin: 0 2px; }
+  .tb-mode { height: 30px; padding: 0 11px; border-radius: 999px; font-size: 11.5px; color: #eef2f8; background: rgba(255,255,255,0.1); }
+  .tb-mode:hover { background: rgba(255,255,255,0.18); }
+
+  .toast {
+    position: fixed; right: 20px; top: 64px; z-index: 9998;
+    padding: 8px 14px; border-radius: 10px;
+    background: rgba(15, 18, 25, 0.92); color: #f6f8fc;
+    border: 1px solid rgba(255,255,255,0.14); font-size: 12px; font-weight: 550;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.4);
+    opacity: 0; transform: translateY(-6px); pointer-events: none;
+    transition: all 180ms var(--ease);
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  .world { position: relative; width: 100vw; height: 100dvh; overflow: hidden; }
+
+  /* ==========================================================================
+     WORLD 1: FIGMA × HEPTABASE 无限交互研究画布
+     (Real Draggable Nodes + 60fps Live Bezier Wires + Canvas Pan & Zoom)
+     ========================================================================== */
+  .w1 {
+    --bg: #0c0e13; --dot: rgba(255,255,255,0.085); --card: rgba(21, 24, 32, 0.92);
+    --card2: #1b1f2a; --rim: rgba(255,255,255,0.10); --rim-hi: rgba(99, 179, 237, 0.55);
+    --ink: #f3f6fc; --ink2: #9ea8bc; --ink3: #646e82;
+    --acc: #38bdf8; --ok: #34d399; --warn: #fbbf24; --wire: rgba(148, 163, 184, 0.34);
+    background-color: var(--bg); color: var(--ink);
+  }
+  body.light .w1 {
+    --bg: #f3f5f9; --dot: rgba(15,23,42,0.11); --card: rgba(255, 255, 255, 0.94);
+    --card2: #eef1f7; --rim: rgba(15,23,42,0.09); --rim-hi: rgba(37, 99, 235, 0.45);
+    --ink: #0f172a; --ink2: #475569; --ink3: #7b869a;
+    --acc: #2563eb; --ok: #059669; --warn: #d97706; --wire: rgba(100, 116, 139, 0.35);
+  }
+
+  .w1-viewport {
+    position: absolute; inset: 0; overflow: hidden; cursor: grab;
+    background-image: radial-gradient(var(--dot) 1.25px, transparent 1.25px);
+    background-size: 24px 24px;
+  }
+  .w1-viewport.panning { cursor: grabbing; }
+  .w1-stage {
+    position: absolute; left: 50%; top: 50%;
+    width: 1400px; height: 900px;
+    margin-left: -700px; margin-top: -450px;
+    transform-origin: center center;
+    transition: transform 60ms linear;
+  }
+  .w1-wires {
+    position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible;
+  }
+  .w1-wire-bg { fill: none; stroke: var(--wire); stroke-width: 2; }
+  .w1-wire-flow {
+    fill: none; stroke: var(--acc); stroke-width: 2; stroke-dasharray: 6 10;
+    animation: wireFlow 1.6s linear infinite; opacity: .75;
+  }
+  .w1-wire-flow.ok { stroke: var(--ok); }
+  @keyframes wireFlow { to { stroke-dashoffset: -32; } }
+
+  .node {
+    position: absolute; border-radius: 18px; background: var(--card);
+    border: 1px solid var(--rim);
+    box-shadow: 0 20px 50px -14px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08);
+    backdrop-filter: blur(20px);
+    padding: 16px 18px;
+    transition: box-shadow 160ms var(--ease), border-color 160ms var(--ease);
+  }
+  body.light .node { box-shadow: 0 18px 42px -14px rgba(15,23,42,0.12), inset 0 1px 0 rgba(255,255,255,0.9); }
+  .node:hover { border-color: var(--rim-hi); }
+  .node.dragging { z-index: 60 !important; box-shadow: 0 30px 70px -12px rgba(0,0,0,0.6), 0 0 0 1.5px var(--acc); }
+  .node-handle {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--rim);
+    cursor: grab; font-size: 12px; font-weight: 600;
+  }
+  .node-handle:active { cursor: grabbing; }
+  .node-tag { font-family: var(--mono); font-size: 10px; padding: 2px 7px; border-radius: 99px; background: var(--card2); color: var(--ink2); }
+  .node-port {
+    position: absolute; width: 10px; height: 10px; border-radius: 50%;
+    background: var(--acc); border: 2px solid var(--bg);
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25); pointer-events: none;
+  }
+
+  .w1-core {
+    width: 390px;
+    background: linear-gradient(155deg, rgba(56,189,248,0.12), var(--card) 58%);
+    border-color: rgba(56,189,248,0.32);
+  }
+  .w1-input-row {
+    display: flex; gap: 6px; padding: 5px; border-radius: 12px;
+    background: var(--card2); border: 1px solid var(--rim); margin-top: 10px;
+  }
+  .w1-input-row input { flex: 1; border: 0; outline: 0; background: transparent; padding: 5px 8px; font-size: 13px; color: var(--ink); }
+  .w1-btn {
+    height: 30px; padding: 0 12px; border-radius: 8px; font-size: 12px; font-weight: 600;
+    background: var(--acc); color: #fff; transition: transform 110ms var(--ease);
+  }
+  .w1-btn:active { transform: scale(0.95); }
+  .w1-btn.ok { background: var(--ok); color: #051610; }
+  .w1-btn.ghost { background: var(--card2); color: var(--ink); border: 1px solid var(--rim); }
+
+  /* Figma-style bottom-left hint + bottom-right Zoom Controls */
+  .w1-hud-left {
+    position: fixed; left: 20px; bottom: 20px; z-index: 80;
+    padding: 8px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--rim);
+    font-size: 12px; color: var(--ink2); backdrop-filter: blur(18px);
+  }
+  .w1-hud-right {
+    position: fixed; right: 20px; bottom: 20px; z-index: 80;
+    display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 12px;
+    background: var(--card); border: 1px solid var(--rim); backdrop-filter: blur(18px);
+  }
+  .w1-hud-right button {
+    height: 30px; padding: 0 10px; border-radius: 8px; font-family: var(--mono); font-size: 11.5px; color: var(--ink);
+  }
+  .w1-hud-right button:hover { background: var(--card2); }
+
+
+  /* ==========================================================================
+     WORLD 2: APPLE MACOS × VISIONOS 液态琉璃桌面 OS
+     (Draggable Glass Windows + Before/After Diff Curtain + True Gaussian Dock)
+     ========================================================================== */
+  .w2 {
+    --wall: radial-gradient(circle at 18% 22%, #1d3557 0%, transparent 45%),
+            radial-gradient(circle at 82% 28%, #134e4a 0%, transparent 48%),
+            radial-gradient(circle at 52% 88%, #312e81 0%, transparent 52%),
+            #090c14;
+    --glass: rgba(20, 24, 34, 0.56);
+    --glass-hi: rgba(255, 255, 255, 0.16);
+    --glass-in: rgba(255, 255, 255, 0.08);
+    --ink: #f6f8fc; --ink2: rgba(246, 248, 252, 0.72); --ink3: rgba(246, 248, 252, 0.45);
+    --acc: #38bdf8; --ok: #34d399; --danger: #fb7185;
+    background: var(--wall); color: var(--ink);
+  }
+  body.light .w2 {
+    --wall: radial-gradient(circle at 18% 20%, rgba(147, 197, 253, 0.52) 0%, transparent 48%),
+            radial-gradient(circle at 82% 25%, rgba(153, 246, 228, 0.46) 0%, transparent 50%),
+            radial-gradient(circle at 52% 90%, rgba(221, 214, 254, 0.45) 0%, transparent 52%),
+            #eef2f8;
+    --glass: rgba(255, 255, 255, 0.64);
+    --glass-hi: rgba(255, 255, 255, 0.92);
+    --glass-in: rgba(15, 23, 42, 0.06);
+    --ink: #0f172a; --ink2: rgba(15, 23, 42, 0.7); --ink3: rgba(15, 23, 42, 0.45);
+    --acc: #0284c7; --ok: #059669; --danger: #e11d48;
+  }
+
+  .w2-desktop {
+    position: absolute; inset: 0; padding: 66px 24px 104px;
+    display: grid; grid-template-columns: 1.25fr 0.95fr; gap: 18px;
+    max-width: 1320px; margin: 0 auto; align-items: start;
+  }
+  .os-win {
+    position: relative;
+    border-radius: 22px;
+    background: var(--glass);
+    backdrop-filter: blur(38px) saturate(185%);
+    -webkit-backdrop-filter: blur(38px) saturate(185%);
+    box-shadow:
+      0 0 0 1px var(--glass-hi),
+      inset 0 1px 0 rgba(255,255,255,0.28),
+      0 28px 70px -18px rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+    transition: transform 200ms var(--ease), box-shadow 200ms var(--ease);
+  }
+  body.light .os-win {
+    box-shadow: 0 0 0 1px rgba(15,23,42,0.08), inset 0 1px 0 rgba(255,255,255,0.95), 0 24px 60px -18px rgba(15,23,42,0.14);
+  }
+  .os-titlebar {
+    height: 40px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--glass-in); cursor: grab;
+  }
+  .os-titlebar:active { cursor: grabbing; }
+  .os-lights { display: flex; gap: 7px; }
+  .os-lights i { width: 11px; height: 11px; border-radius: 50%; display: block; }
+  .os-lights i:nth-child(1) { background: #ff5f57; }
+  .os-lights i:nth-child(2) { background: #febc2e; }
+  .os-lights i:nth-child(3) { background: #28c840; }
+  .os-win-title { font-size: 12.5px; font-weight: 600; color: var(--ink2); }
+  .os-body { padding: 20px; }
+
+  /* Interactive Before/After Glass Curtain Slider */
+  .curtain-stage {
+    position: relative; height: 220px; border-radius: 14px; overflow: hidden;
+    border: 1px solid var(--glass-hi); user-select: none; cursor: ew-resize;
+    margin: 12px 0;
+  }
+  .curtain-layer {
+    position: absolute; inset: 0; padding: 20px 22px; display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .curtain-after {
+    background: linear-gradient(135deg, rgba(16,185,129,0.22), rgba(14,165,233,0.14));
+  }
+  .curtain-before {
+    background: linear-gradient(135deg, rgba(244,63,94,0.24), rgba(245,158,11,0.14));
+    clip-path: inset(0 50% 0 0);
+  }
+  .curtain-handle {
+    position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: #fff;
+    box-shadow: 0 0 16px rgba(255,255,255,0.8); pointer-events: none; z-index: 5;
+  }
+  .curtain-knob {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 34px; height: 34px; border-radius: 50%; background: #fff; color: #0f172a;
+    display: grid; place-items: center; font-weight: 800; font-size: 13px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+  }
+
+  /* True macOS Gaussian Magnifying Dock */
+  .mac-dock {
+    position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 90;
+    display: flex; align-items: flex-end; gap: 10px;
+    padding: 10px 16px; border-radius: 26px;
+    background: var(--glass);
+    backdrop-filter: blur(36px) saturate(180%);
+    -webkit-backdrop-filter: blur(36px) saturate(180%);
+    box-shadow: 0 0 0 1px var(--glass-hi), inset 0 1px 0 rgba(255,255,255,0.28), 0 24px 60px rgba(0,0,0,0.45);
+  }
+  .mac-icon {
+    position: relative; width: 48px; height: 48px; border-radius: 14px;
+    display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 18px;
+    transform-origin: bottom center;
+    transition: transform 90ms linear, margin 90ms linear;
+    box-shadow: 0 8px 18px -4px rgba(0,0,0,0.35), inset 0 1px 1px rgba(255,255,255,0.4);
+  }
+  .mac-tip {
+    position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%);
+    padding: 3px 9px; border-radius: 7px; background: rgba(15,18,26,0.9); color: #fff;
+    font-size: 11px; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 120ms;
+  }
+  .mac-icon:hover .mac-tip { opacity: 1; }
+
+
+  /* ==========================================================================
+     WORLD 3: STRIPE × ARC × FRAMER 黑金双屏指挥台
+     (Live Studio Clock + Resizable Split Divider + Interactive 7-Day Bar Telemetry)
+     ========================================================================== */
+  .w3 {
+    --bg: #070709; --left: #0d0d11; --surf: #131319; --surf2: #1b1b24;
+    --line: rgba(255,255,255,0.09); --line2: rgba(255,255,255,0.18);
+    --ink: #fafaf9; --ink2: #a8a6b0; --ink3: #666470;
+    --gold: #eab308; --gold-s: rgba(234, 179, 8, 0.14);
+    --violet: #a78bfa; --emerald: #34d399;
+    background: var(--bg); color: var(--ink);
+  }
+  body.light .w3 {
+    --bg: #f8f7f4; --left: #f1efe9; --surf: #ffffff; --surf2: #f4f2ec;
+    --line: rgba(20,18,15,0.09); --line2: rgba(20,18,15,0.18);
+    --ink: #141311; --ink2: #524e48; --ink3: #857f76;
+    --gold: #b45309; --gold-s: rgba(180, 83, 9, 0.11);
+    --violet: #6d28d9; --emerald: #059669;
+  }
+
+  .w3-split {
+    display: flex; width: 100vw; height: 100dvh; padding-top: 56px;
+  }
+  .w3-left {
+    width: 38%; min-width: 290px; max-width: 56%;
+    background: var(--left); padding: 26px 28px;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 20px;
+    overflow-y: auto;
+  }
+  .w3-resizer {
+    width: 7px; cursor: col-resize; position: relative; flex-shrink: 0;
+    background: var(--bg); display: grid; place-items: center;
+    transition: background 150ms;
+  }
+  .w3-resizer::after {
+    content: ""; width: 2px; height: 42px; border-radius: 99px; background: var(--line2);
+    transition: background 150ms, height 150ms;
+  }
+  .w3-resizer:hover::after, .w3-resizer.active::after { background: var(--gold); height: 72px; }
+
+  .w3-right {
+    flex: 1; min-width: 0; padding: 26px 32px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 20px;
+  }
+  .w3-clock {
+    font-family: var(--mono); font-size: clamp(42px, 4.5vw, 62px); font-weight: 700;
+    letter-spacing: -0.05em; line-height: 1;
+  }
+  .w3-clock span { color: var(--gold); }
+  .w3-nav-list { display: flex; flex-direction: column; gap: 4px; }
+  .w3-nav-btn {
+    padding: 11px 13px; border-radius: 12px; display: flex; align-items: center; justify-content: space-between;
+    color: var(--ink2); font-size: 13.5px; font-weight: 550; text-align: left;
+    transition: all 140ms var(--ease);
+  }
+  .w3-nav-btn:hover { background: var(--surf); color: var(--ink); transform: translateX(3px); }
+  .w3-nav-btn.active { background: var(--surf); color: var(--ink); box-shadow: 0 0 0 1px var(--line2); }
+  .w3-nav-btn b { font-family: var(--mono); font-size: 11px; color: var(--gold); }
+
+  .w3-card {
+    background: var(--surf); border: 1px solid var(--line); border-radius: 18px; padding: 20px 22px;
+  }
+  /* Interactive 7-Day Study Bar Chart */
+  .w3-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; align-items: end; height: 130px; padding-top: 14px; }
+  .w3-bar-col { display: flex; flex-direction: column; align-items: center; gap: 7px; height: 100%; justify-content: flex-end; cursor: pointer; }
+  .w3-bar-fill {
+    width: 100%; border-radius: 8px 8px 4px 4px; background: var(--surf2); border: 1px solid var(--line);
+    transition: all 220ms var(--ease); position: relative;
+  }
+  .w3-bar-col:hover .w3-bar-fill, .w3-bar-col.active .w3-bar-fill {
+    background: linear-gradient(180deg, var(--gold), rgba(234,179,8,0.35));
+    border-color: var(--gold); transform: scaleY(1.04); transform-origin: bottom;
+  }
+  .w3-bar-col span { font-family: var(--mono); font-size: 10.5px; color: var(--ink3); }
+
+  /* Horizontal Carousel Cards */
+  .w3-carousel { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 6px; }
+  .w3-tile {
+    min-width: 240px; flex: 1; padding: 18px; border-radius: 16px;
+    background: var(--surf); border: 1px solid var(--line);
+    transition: transform 180ms var(--ease), border-color 180ms;
+    cursor: pointer;
+  }
+  .w3-tile:hover { transform: translateY(-3px); border-color: var(--gold); }
+  .w3-tile small { font-family: var(--mono); font-size: 10px; color: var(--gold); display: block; margin-bottom: 6px; }
+  .w3-tile strong { font-size: 15px; display: block; margin-bottom: 6px; }
+  .w3-tile p { font-size: 12px; color: var(--ink2); line-height: 1.55; }
+
+  @media (max-width: 900px) {
+    .w2-desktop { grid-template-columns: 1fr; overflow-y: auto; }
+    .w3-split { flex-direction: column; overflow-y: auto; }
+    .w3-left { width: 100% !important; max-width: none; }
+    .w3-resizer { display: none; }
+  }
+</style>
+</head>
+<body class="dark">
+
+<!-- TOP SWITCHER -->
+<nav class="triad-bar" aria-label="三大全新旗舰原型切换">
+  <button class="tb-btn active" data-w="1"><kbd>1</kbd>无限研究画布 · Figma</button>
+  <button class="tb-btn" data-w="2"><kbd>2</kbd>液态琉璃桌面 · VisionOS</button>
+  <button class="tb-btn" data-w="3"><kbd>3</kbd>黑金双屏指挥 · Stripe</button>
+  <span class="tb-sep"></span>
+  <button class="tb-mode" id="themeBtn" onclick="toggleTheme()">☀ 浅色 (T)</button>
+</nav>
+
+<div class="toast" id="toast" role="status"></div>
+
+<!-- =========================================================================
+     WORLD 1: FIGMA × HEPTABASE 无限交互研究画布
+     ========================================================================= -->
+<section class="world w1" id="world-1">
+  <div class="w1-viewport" id="w1Viewport">
+    <div class="w1-stage" id="w1Stage">
+      <svg class="w1-wires" id="w1Wires"></svg>
+
+      <!-- Center Core Hub Node -->
+      <div class="node w1-core" id="n-core" data-x="505" data-y="325" style="left:505px;top:325px;z-index:20;">
+        <div class="node-handle">
+          <span>✦ 循证学习工作台 · 中枢节点</span>
+          <span class="node-tag">按住标题拖我</span>
+        </div>
+        <div style="font-size:19px;font-weight:700;letter-spacing:-0.025em;line-height:1.3;">拖动四周任意研究卡片，<br>体验 60fps 动态证据连线。</div>
+        <div class="w1-input-row">
+          <input type="text" placeholder="输入论断直连一手来源…" onkeydown="if(event.key==='Enter')toast('已触发全画布溯源：'+this.value)">
+          <button class="w1-btn" onclick="toast('已连接一手文献节点开始检索')">溯源</button>
+        </div>
+      </div>
+
+      <!-- Node 1: Paper Audit -->
+      <div class="node" id="n-verify" data-x="110" data-y="135" style="left:110px;top:135px;width:315px;z-index:12;">
+        <div class="node-handle">
+          <span>🛡️ 依据核查 · WMT14.pdf</span>
+          <span class="node-tag tnum" id="w1Score" style="color:var(--warn)">FActScore 84</span>
+        </div>
+        <div style="font-size:12.5px;color:var(--ink2);line-height:1.65;margin-bottom:10px;" id="w1DiffText">
+          检测到数值夸大：<span style="color:#fb7185;text-decoration:line-through">+5.0</span> → <strong style="color:var(--ok)">+2.0 BLEU [P.8]</strong>
+        </div>
+        <button class="w1-btn ok" id="w1FixBtn" onclick="w1Fix()">✓ 一键采纳修订（连线变绿）</button>
+      </div>
+
+      <!-- Node 2: Primary Search -->
+      <div class="node" id="n-search" data-x="965" data-y="145" style="left:965px;top:145px;width:305px;z-index:12;">
+        <div class="node-handle">
+          <span>🔍 一手检索 · 共识分布</span>
+          <span class="node-tag">5 通道直连</span>
+        </div>
+        <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
+          <span class="node-tag">[1] arXiv</span>
+          <span class="node-tag">[2] PubMed</span>
+          <span class="node-tag">[3] 统计局</span>
+        </div>
+        <div style="height:8px;border-radius:99px;background:var(--card2);overflow:hidden;margin-bottom:8px;">
+          <div style="width:88%;height:100%;background:var(--ok);border-radius:99px;"></div>
+        </div>
+        <div style="font-size:12px;color:var(--ink2);display:flex;justify-content:space-between;"><span>Consensus 支持率</span><strong style="color:var(--ok)">88% · 0 撤稿</strong></div>
+      </div>
+
+      <!-- Node 3: Vocab Card -->
+      <div class="node" id="n-vocab" data-x="135" data-y="545" style="left:135px;top:545px;width:300px;z-index:12;">
+        <div class="node-handle">
+          <span>🃏 英语词卡 · 13,582 词</span>
+          <span class="node-tag tnum" id="w1Due">14 到期</span>
+        </div>
+        <div style="font-size:21px;font-weight:700;letter-spacing:-0.02em" id="w1Word">corroborate</div>
+        <div style="font-size:12px;color:var(--ink2);margin:4px 0 11px" id="w1Def">v. 证实，确证（以独立一手证据支持论断）</div>
+        <button class="w1-btn ghost" onclick="w1NextWord()">✓ 认识，切下一张 →</button>
+      </div>
+
+      <!-- Node 4: Schedule + Quiz -->
+      <div class="node" id="n-sched" data-x="960" data-y="535" style="left:960px;top:535px;width:310px;z-index:12;">
+        <div class="node-handle">
+          <span>📅 今日课表 & 四级真题</span>
+          <span class="node-tag">第 13 周</span>
+        </div>
+        <div style="font-size:13px;font-weight:600;margin-bottom:4px;">14:00 机器学习导论 · 教三 204</div>
+        <div style="font-size:12px;color:var(--ink2);margin-bottom:10px;">组会综述 DDL 剩 2 天 · 76 套四级真题就绪</div>
+        <button class="w1-btn ghost" onclick="toast('进入 2025.06 四级全真卷 + 希沃草稿白板')">开始刷题 (4,675 题) →</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="w1-hud-left">🖱️ <b>拖动任意节点标题</b>看连线实时弯曲 · <b>拖空白处平移画布</b> · <b>滚轮缩放</b></div>
+  <div class="w1-hud-right">
+    <button onclick="w1Zoom(-0.1)">−</button>
+    <button id="w1ZoomLbl" onclick="w1Reset()">100%</button>
+    <button onclick="w1Zoom(0.1)">+</button>
+    <button onclick="w1Reset()">↺ 一键归位</button>
+  </div>
+</section>
+
+<!-- =========================================================================
+     WORLD 2: APPLE MACOS × VISIONOS 液态琉璃桌面 OS
+     ========================================================================= -->
+<section class="world w2" id="world-2" hidden>
+  <div class="w2-desktop">
+    <!-- Glass Window 1: Before/After Diff Curtain Auditor -->
+    <div class="os-win" id="osWin1">
+      <div class="os-titlebar" onmousedown="osDragStart(event, 'osWin1')">
+        <div class="os-lights"><i></i><i></i><i></i></div>
+        <span class="os-win-title">依据核查 · 论文修订对比滑帘（左右拖动中间白杆！）</span>
+        <span style="font-family:var(--mono);font-size:11px;color:var(--ok)">LIVE</span>
+      </div>
+      <div class="os-body">
+        <div style="font-size:12.5px;color:var(--ink2);">用鼠标<strong>按住下方中间白色拉杆左右滑动</strong>，实时对比「AI 幻觉初稿」与「一手溯源修订版」：</div>
+        <div class="curtain-stage" id="curtainStage">
+          <!-- Bottom Layer: AFTER (Verified 96) -->
+          <div class="curtain-layer curtain-after">
+            <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--ok)">
+              <span>AFTER · 一手原文对齐修订版</span>
+              <strong>FActScore 96 / 100 ✓</strong>
+            </div>
+            <div style="font-size:16px;font-weight:600;line-height:1.7;">
+              “Transformer (big) 在 WMT 2014 英德任务上取得 <span style="color:var(--ok)">28.4 BLEU</span>，较此前最优集成模型提升超过 <span style="color:var(--ok);text-decoration:underline">2.0 BLEU [Table 2, P.8]</span>。”
+            </div>
+            <div style="font-size:11.5px;color:var(--ink2)">✓ 0 处撤稿引用 · 3 道导师答辩追问已就绪</div>
+          </div>
+
+          <!-- Top Clipped Layer: BEFORE (Hallucinated 84) -->
+          <div class="curtain-layer curtain-before" id="curtainBefore">
+            <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--danger)">
+              <span>BEFORE · 原始汇报草稿</span>
+              <strong>FActScore 84 / 100 ⚠</strong>
+            </div>
+            <div style="font-size:16px;font-weight:600;line-height:1.7;">
+              “Transformer (big) 在 WMT 2014 英德任务上取得 28.4 BLEU，较此前最优集成模型提升超过 <span style="color:var(--danger);text-decoration:line-through">5.0 BLEU</span>（与原文偏差 150%）。”
+            </div>
+            <div style="font-size:11.5px;color:var(--ink2)">⚠ 检测到 1 处显著数值夸大，建议立即采纳修订</div>
+          </div>
+
+          <div class="curtain-handle" id="curtainHandle">
+            <div class="curtain-knob">⇄</div>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;">
+          <span style="font-size:12px;color:var(--ink3)">提示：窗口标题栏也可自由拖动悬浮定位</span>
+          <button class="w1-btn ok" onclick="toast('已应用一手溯源修订版至文稿')">采纳修订版</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Glass Window 2: Spotlight + Live Desk Widgets -->
+    <div style="display:flex;flex-direction:column;gap:18px;">
+      <div class="os-win" id="osWin2">
+        <div class="os-titlebar" onmousedown="osDragStart(event, 'osWin2')">
+          <div class="os-lights"><i></i><i></i><i></i></div>
+          <span class="os-win-title">Spotlight 一手检索 · 5 通道直连</span>
+          <span style="font-family:var(--mono);font-size:11px;color:var(--ink3)">⌘K</span>
+        </div>
+        <div class="os-body">
+          <div style="display:flex;gap:8px;padding:6px;border-radius:14px;background:var(--glass-in);border:1px solid var(--glass-hi);">
+            <input type="text" style="flex:1;border:0;outline:0;background:transparent;padding:6px 10px;font-size:14px;" placeholder="查论文原文、国家统计局原表或 4,675 道真题…" onkeydown="if(event.key==='Enter')toast('VisionOS Spotlight 检索：'+this.value)">
+            <button class="w1-btn" onclick="toast('已直连一手来源通道')">检索</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;">
+            <div style="padding:12px;border-radius:14px;background:var(--glass-in);border:1px solid var(--glass-hi);">
+              <div style="font-family:var(--mono);font-size:10px;color:var(--acc);margin-bottom:4px;">下节课程 · 14:00</div>
+              <strong style="font-size:13.5px;display:block">机器学习导论</strong>
+              <span style="font-size:11.5px;color:var(--ink2)">教三 204 · 6 张复习卡</span>
+            </div>
+            <div style="padding:12px;border-radius:14px;background:var(--glass-in);border:1px solid var(--glass-hi);cursor:pointer" onclick="toast('已翻卡：empirical — 实证的')">
+              <div style="font-family:var(--mono);font-size:10px;color:var(--ok);margin-bottom:4px;">到期词卡 · 14 张</div>
+              <strong style="font-size:15px;display:block">empirical</strong>
+              <span style="font-size:11.5px;color:var(--ink2)">点击翻看释义 ↻</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="os-win" id="osWin3">
+        <div class="os-titlebar" onmousedown="osDragStart(event, 'osWin3')">
+          <div class="os-lights"><i></i><i></i><i></i></div>
+          <span class="os-win-title">今日专注与截稿日</span>
+          <span style="font-family:var(--mono);font-size:11px;color:var(--ink3)">第 13 周</span>
+        </div>
+        <div class="os-body" style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+          <div>
+            <div style="font-size:13.5px;font-weight:600">组会文献综述初稿 · 剩 2 天</div>
+            <div style="font-size:12px;color:var(--ink2);margin-top:3px">2026 四级全真模考 · 剩 4 天（76 套历年卷就绪）</div>
+          </div>
+          <button class="w1-btn" style="background:var(--ink);color:#0f172a" onclick="toast('番茄钟 25:00 已在琉璃桌面启动')">🍅 25:00</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TRUE MACOS GAUSSIAN MAGNIFYING DOCK -->
+  <div class="mac-dock" id="macDock" aria-label="macOS 物理波浪放大 Dock">
+    <button class="mac-icon" style="background:linear-gradient(145deg,#38bdf8,#2563eb)" onclick="toast('Dock → 一手检索（5 通道直连）')">🔍<span class="mac-tip">一手检索</span></button>
+    <button class="mac-icon" style="background:linear-gradient(145deg,#34d399,#059669)" onclick="toast('Dock → 依据核查（FActScore 审稿台）')">🛡️<span class="mac-tip">依据核查</span></button>
+    <button class="mac-icon" style="background:linear-gradient(145deg,#a78bfa,#7c3aed)" onclick="toast('Dock → 辅助学习（Studio 概念实验室）')">✨<span class="mac-tip">辅助学习</span></button>
+    <button class="mac-icon" style="background:linear-gradient(145deg,#fbbf24,#d97706)" onclick="toast('Dock → 循证刷题（76 套四级真题）')">📝<span class="mac-tip">循证刷题 · 4675题</span></button>
+    <button class="mac-icon" style="background:linear-gradient(145deg,#fb7185,#e11d48)" onclick="toast('Dock → 英语词卡（13,582 词）')">🃏<span class="mac-tip">英语词卡 · 14到期</span></button>
+    <button class="mac-icon" style="background:linear-gradient(145deg,#818cf8,#4f46e5)" onclick="toast('Dock → 本周课表（AI 截图识课）')">📅<span class="mac-tip">本周课表</span></button>
+  </div>
+</section>
+
+<!-- =========================================================================
+     WORLD 3: STRIPE × ARC × FRAMER 黑金双屏指挥台
+     ========================================================================= -->
+<section class="world w3" id="world-3" hidden>
+  <div class="w3-split">
+    <aside class="w3-left" id="w3Left">
+      <div>
+        <div style="font-family:var(--mono);font-size:10.5px;color:var(--gold);letter-spacing:.14em;margin-bottom:10px;">EVIDENCE STUDY HUB // STUDIO</div>
+        <div class="w3-clock tnum" id="w3Clock">14<span>:</span>08<span>:</span>25</div>
+        <div style="font-size:13px;color:var(--ink2);margin-top:8px;">星期三 · 11月25日 · 距离《机器学习》还有 52 分钟</div>
+      </div>
+
+      <div class="w3-nav-list">
+        <button class="w3-nav-btn active" onclick="w3Nav(this,'今日总览')"><span>00 · 今日指挥台</span><b>LIVE</b></button>
+        <button class="w3-nav-btn" onclick="w3Nav(this,'一手检索')"><span>01 · 一手检索</span><b>5 通道</b></button>
+        <button class="w3-nav-btn" onclick="w3Nav(this,'依据核查')"><span>02 · 依据核查</span><b>92 分</b></button>
+        <button class="w3-nav-btn" onclick="w3Nav(this,'辅助学习')"><span>03 · 辅助学习</span><b>Studio</b></button>
+        <button class="w3-nav-btn" onclick="w3Nav(this,'循证刷题')"><span>04 · 循证刷题</span><b>4,675</b></button>
+        <button class="w3-nav-btn" onclick="w3Nav(this,'英语词卡')"><span>05 · 英语词卡</span><b>14 到期</b></button>
+        <button class="w3-nav-btn" onclick="w3Nav(this,'本周课表')"><span>06 · 本周课表</span><b>W13</b></button>
+      </div>
+
+      <div style="font-size:11.5px;color:var(--ink3);border-top:1px solid var(--line);padding-top:14px;">
+        ↔ 拖动中间金色竖条，可自由调整左右分屏比例
+      </div>
+    </aside>
+
+    <div class="w3-resizer" id="w3Resizer" title="左右拖动调整分屏宽度"></div>
+
+    <main class="w3-right">
+      <div class="w3-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <div>
+            <div style="font-family:var(--mono);font-size:10.5px;color:var(--gold);">INTERACTIVE TELEMETRY · 点击任意柱子查看当日学习明细</div>
+            <h2 style="font-size:18px;font-weight:650;margin-top:2px;" id="w3DayTitle">周三（今日）· 深度学习 95 分钟 · 核查 12 条论断</h2>
+          </div>
+          <span class="tnum" style="font-family:var(--mono);font-size:12px;color:var(--emerald)">+28% 本周</span>
+        </div>
+        <div class="w3-bars" id="w3Bars"></div>
+      </div>
+
+      <div>
+        <div style="font-family:var(--mono);font-size:11px;color:var(--ink3);margin-bottom:10px;display:flex;justify-content:space-between;">
+          <span>QUICK ACTIONS · 横向任务卡流</span>
+          <span>点击卡片即刻切入</span>
+        </div>
+        <div class="w3-carousel">
+          <div class="w3-tile" onclick="toast('继续审阅 WMT14_Report.pdf（FActScore 92）')">
+            <small>AUDIT · 论文审稿</small>
+            <strong>WMT14_Report.pdf</strong>
+            <p>12 句已溯源定位至 P.8，1 处红绿 Diff 待一键采纳，含 3 道答辩追问。</p>
+          </div>
+          <div class="w3-tile" onclick="toast('进入 2025.06 四级真题（第 1 套）')">
+            <small>QUIZ · 76 套四级真题</small>
+            <strong>2025.06 全真卷 #1</strong>
+            <p>已完成 34 / 57 题，支持希沃级草稿白板与错题连对两次消灭。</p>
+          </div>
+          <div class="w3-tile" onclick="toast('开始速背：corroborate（14 张到期）')">
+            <small>VOCAB · 13,582 词库</small>
+            <strong>corroborate</strong>
+            <p>/kəˈrɒbəreɪt/ · v. 证实，确证。今日已打卡 18 / 20 词。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="w3-card" style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+        <div>
+          <strong style="font-size:14.5px;">直连一手学术库与本地材料搜索</strong>
+          <div style="font-size:12px;color:var(--ink2);margin-top:2px;">零密钥泄露 · 支持 arXiv / PubMed / 官方统计 / 整篇 PDF 拖入自检</div>
+        </div>
+        <div style="display:flex;gap:8px;flex:1;max-width:400px;">
+          <input type="text" style="flex:1;padding:9px 12px;border-radius:10px;border:1px solid var(--line2);background:var(--surf2);outline:0;font-size:13px;" placeholder="输入论断或 DOI 回车…" onkeydown="if(event.key==='Enter')toast('黑金指挥台已检索：'+this.value)">
+          <button class="w1-btn" style="background:var(--gold);color:#12100a;height:38px;" onclick="toast('已启动一手检索')">发射 →</button>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<script>
+  // ---- Top Switcher + Theme ----
+  function switchWorld(id) {
+    ['1','2','3'].forEach(w => {
+      document.getElementById('world-' + w).hidden = w !== id;
+    });
+    document.querySelectorAll('.tb-btn').forEach(b => b.classList.toggle('active', b.dataset.w === id));
+    if (id === '1') drawWires();
+  }
+  document.querySelectorAll('.tb-btn').forEach(b => b.addEventListener('click', () => switchWorld(b.dataset.w)));
+
+  function toggleTheme() {
+    const light = document.body.classList.toggle('light');
+    document.body.classList.toggle('dark', !light);
+    document.getElementById('themeBtn').textContent = light ? '☾ 深色 (T)' : '☀ 浅色 (T)';
+  }
+  document.addEventListener('keydown', e => {
+    if (['INPUT','TEXTAREA'].includes(e.target.tagName)) return;
+    if (['1','2','3'].includes(e.key)) switchWorld(e.key);
+    else if (e.key.toLowerCase() === 't') toggleTheme();
+  });
+
+  // =========================================================================
+  // WORLD 1 PHYSICS: Draggable Nodes + 60fps Live Bezier Wires + Pan & Zoom
+  // =========================================================================
+  const w1Stage = document.getElementById('w1Stage');
+  const w1Viewport = document.getElementById('w1Viewport');
+  const w1Wires = document.getElementById('w1Wires');
+  let zoom = 1, panX = 0, panY = 0, w1Fixed = false;
+
+  const EDGES = [
+    ['n-core', 'n-verify'],
+    ['n-core', 'n-search'],
+    ['n-core', 'n-vocab'],
+    ['n-core', 'n-sched']
+  ];
+
+  function applyCanvasTransform() {
+    w1Stage.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+    document.getElementById('w1ZoomLbl').textContent = Math.round(zoom * 100) + '%';
+  }
+  function w1Zoom(delta) { zoom = Math.max(0.65, Math.min(1.35, zoom + delta)); applyCanvasTransform(); }
+  function w1Reset() {
+    zoom = 1; panX = 0; panY = 0; applyCanvasTransform();
+    const defaults = { 'n-core':[505,325], 'n-verify':[110,135], 'n-search':[965,145], 'n-vocab':[135,545], 'n-sched':[960,535] };
+    Object.entries(defaults).forEach(([id, [x,y]]) => {
+      const el = document.getElementById(id);
+      el.style.left = x + 'px'; el.style.top = y + 'px';
+    });
+    drawWires();
+    toast('画布与所有节点已自动归位');
+  }
+
+  function centerOf(el) {
+    return { x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + el.offsetHeight / 2 };
+  }
+  function drawWires() {
+    const ns = 'http://www.w3.org/2000/svg';
+    w1Wires.replaceChildren();
+    EDGES.forEach(([aId, bId]) => {
+      const a = centerOf(document.getElementById(aId));
+      const b = centerOf(document.getElementById(bId));
+      const dx = (b.x - a.x) * 0.45;
+      const d = `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`;
+      const p1 = document.createElementNS(ns, 'path'); p1.setAttribute('d', d); p1.setAttribute('class', 'w1-wire-bg');
+      const p2 = document.createElementNS(ns, 'path'); p2.setAttribute('d', d);
+      p2.setAttribute('class', 'w1-wire-flow' + (bId === 'n-verify' && w1Fixed ? ' ok' : ''));
+      w1Wires.append(p1, p2);
+    });
+  }
+
+  // Node dragging
+  let dragNode = null, dnStartX = 0, dnStartY = 0, dnOrigX = 0, dnOrigY = 0;
+  document.querySelectorAll('.node .node-handle').forEach(h => {
+    h.addEventListener('pointerdown', e => {
+      e.stopPropagation();
+      dragNode = h.parentElement;
+      dragNode.classList.add('dragging');
+      dnStartX = e.clientX; dnStartY = e.clientY;
+      dnOrigX = dragNode.offsetLeft; dnOrigY = dragNode.offsetTop;
+      h.setPointerCapture(e.pointerId);
+    });
+    h.addEventListener('pointermove', e => {
+      if (!dragNode) return;
+      dragNode.style.left = (dnOrigX + (e.clientX - dnStartX) / zoom) + 'px';
+      dragNode.style.top  = (dnOrigY + (e.clientY - dnStartY) / zoom) + 'px';
+      drawWires();
+    });
+    h.addEventListener('pointerup', () => {
+      if (dragNode) { dragNode.classList.remove('dragging'); dragNode = null; }
+    });
+  });
+
+  // Viewport panning & wheel zoom
+  let panning = false, pStartX = 0, pStartY = 0, pOrigX = 0, pOrigY = 0;
+  w1Viewport.addEventListener('pointerdown', e => {
+    if (e.target.closest('.node')) return;
+    panning = true; w1Viewport.classList.add('panning');
+    pStartX = e.clientX; pStartY = e.clientY; pOrigX = panX; pOrigY = panY;
+  });
+  window.addEventListener('pointermove', e => {
+    if (!panning) return;
+    panX = pOrigX + (e.clientX - pStartX); panY = pOrigY + (e.clientY - pStartY);
+    applyCanvasTransform();
+  });
+  window.addEventListener('pointerup', () => { panning = false; w1Viewport.classList.remove('panning'); });
+  w1Viewport.addEventListener('wheel', e => {
+    e.preventDefault();
+    w1Zoom(e.deltaY > 0 ? -0.06 : 0.06);
+  }, { passive: false });
+
+  function w1Fix() {
+    w1Fixed = !w1Fixed;
+    document.getElementById('w1Score').textContent = w1Fixed ? 'FActScore 96 ✓' : 'FActScore 84';
+    document.getElementById('w1Score').style.color = w1Fixed ? 'var(--ok)' : 'var(--warn)';
+    document.getElementById('w1FixBtn').textContent = w1Fixed ? '↺ 撤销修订' : '✓ 一键采纳修订（连线变绿）';
+    drawWires();
+    toast(w1Fixed ? '已采纳修订，核查连线切换为翡翠绿验证态' : '已撤销修订');
+  }
+  const W1_WORDS = [
+    ['corroborate', 'v. 证实，确证（以独立一手证据支持论断）'],
+    ['empirical', 'adj. 实证的，以实验观测为依据的'],
+    ['mitigate', 'v. 缓解，减轻（误差或模型幻觉）']
+  ];
+  let w1W = 0, w1Due = 14;
+  function w1NextWord() {
+    w1W = (w1W + 1) % W1_WORDS.length;
+    w1Due = Math.max(0, w1Due - 1);
+    document.getElementById('w1Word').textContent = W1_WORDS[w1W][0];
+    document.getElementById('w1Def').textContent = W1_WORDS[w1W][1];
+    document.getElementById('w1Due').textContent = w1Due + ' 到期';
+    toast('已打卡认识 ✓');
+  }
+
+  // =========================================================================
+  // WORLD 2 PHYSICS: Before/After Diff Curtain + Draggable Glass Windows + True Gaussian macOS Dock
+  // =========================================================================
+  const curtainStage = document.getElementById('curtainStage');
+  const curtainBefore = document.getElementById('curtainBefore');
+  const curtainHandle = document.getElementById('curtainHandle');
+  let slidingCurtain = false;
+
+  function moveCurtain(clientX) {
+    const r = curtainStage.getBoundingClientRect();
+    const pct = Math.max(4, Math.min(96, ((clientX - r.left) / r.width) * 100));
+    curtainBefore.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
+    curtainHandle.style.left = pct + '%';
+  }
+  curtainStage.addEventListener('pointerdown', e => { slidingCurtain = true; curtainStage.setPointerCapture(e.pointerId); moveCurtain(e.clientX); });
+  curtainStage.addEventListener('pointermove', e => { if (slidingCurtain) moveCurtain(e.clientX); });
+  curtainStage.addEventListener('pointerup', () => { slidingCurtain = false; });
+
+  // Draggable macOS Glass Windows (translate offset)
+  let osWin = null, osX = 0, osY = 0, osBaseX = 0, osBaseY = 0;
+  function osDragStart(e, id) {
+    osWin = document.getElementById(id);
+    osX = e.clientX; osY = e.clientY;
+    osBaseX = Number(osWin.dataset.tx || 0); osBaseY = Number(osWin.dataset.ty || 0);
+    osWin.style.zIndex = '40';
+  }
+  window.addEventListener('mousemove', e => {
+    if (!osWin) return;
+    const tx = osBaseX + (e.clientX - osX), ty = osBaseY + (e.clientY - osY);
+    osWin.dataset.tx = String(tx); osWin.dataset.ty = String(ty);
+    osWin.style.transform = `translate(${tx}px, ${ty}px)`;
+  });
+  window.addEventListener('mouseup', () => { if (osWin) { osWin.style.zIndex = ''; osWin = null; } });
+
+  // True macOS Gaussian Bell-Curve Magnifying Dock
+  const macDock = document.getElementById('macDock');
+  const macIcons = Array.from(macDock.querySelectorAll('.mac-icon'));
+  macDock.addEventListener('mousemove', e => {
+    macIcons.forEach(ic => {
+      const r = ic.getBoundingClientRect();
+      const dist = Math.abs(e.clientX - (r.left + r.width / 2));
+      const sigma = 72;
+      const scale = 1 + 0.52 * Math.exp(-(dist * dist) / (2 * sigma * sigma));
+      ic.style.transform = `scale(${scale.toFixed(3)}) translateY(${-((scale - 1) * 18).toFixed(1)}px)`;
+      ic.style.margin = `0 ${((scale - 1) * 11).toFixed(1)}px`;
+    });
+  });
+  macDock.addEventListener('mouseleave', () => {
+    macIcons.forEach(ic => { ic.style.transform = 'scale(1)'; ic.style.margin = '0'; });
+  });
+
+  // =========================================================================
+  // WORLD 3 PHYSICS: Live Clock + Resizable Split Pane + Interactive 7-Day Bars
+  // =========================================================================
+  function tickClock() {
+    const d = new Date();
+    const hh = String(d.getHours()).padStart(2,'0');
+    const mm = String(d.getMinutes()).padStart(2,'0');
+    const ss = String(d.getSeconds()).padStart(2,'0');
+    const el = document.getElementById('w3Clock');
+    el.replaceChildren(hh);
+    const s1 = document.createElement('span'); s1.textContent = ':';
+    const s2 = document.createElement('span'); s2.textContent = ':';
+    el.append(s1, mm, s2, ss);
+  }
+  tickClock(); setInterval(tickClock, 1000);
+
+  // Resizable Split Handle
+  const resizer = document.getElementById('w3Resizer');
+  const w3Left = document.getElementById('w3Left');
+  let resizing = false;
+  resizer.addEventListener('pointerdown', e => { resizing = true; resizer.classList.add('active'); resizer.setPointerCapture(e.pointerId); });
+  resizer.addEventListener('pointermove', e => {
+    if (!resizing) return;
+    const pct = Math.max(24, Math.min(54, (e.clientX / window.innerWidth) * 100));
+    w3Left.style.width = pct + '%';
+  });
+  resizer.addEventListener('pointerup', () => { resizing = false; resizer.classList.remove('active'); });
+
+  // Interactive 7-Day Telemetry Bars
+  const DAYS = [
+    { d: '周四', h: 52, info: '周四 · 深度学习 60 分钟 · 背词 20 个 · 四级阅读 1 篇' },
+    { d: '周五', h: 68, info: '周五 · 深度学习 75 分钟 · 核查 8 条文献论断' },
+    { d: '周六', h: 82, info: '周六 · 深度学习 90 分钟 · 完成 2024.12 四级全真卷' },
+    { d: '周日', h: 45, info: '周日 · 深度学习 50 分钟 · 整理 12 张复习卡' },
+    { d: '周一', h: 74, info: '周一 · 深度学习 80 分钟 · 机器学习概念实验室' },
+    { d: '周二', h: 86, info: '周二 · 深度学习 92 分钟 · 整篇论文自检 FActScore 92' },
+    { d: '今日', h: 96, info: '周三（今日）· 深度学习 95 分钟 · 核查 12 条论断' }
+  ];
+  const barHost = document.getElementById('w3Bars');
+  DAYS.forEach((item, idx) => {
+    const col = document.createElement('div');
+    col.className = 'w3-bar-col' + (idx === 6 ? ' active' : '');
+    const fill = document.createElement('div');
+    fill.className = 'w3-bar-fill';
+    fill.style.height = item.h + '%';
+    const lbl = document.createElement('span'); lbl.textContent = item.d;
+    col.append(fill, lbl);
+    col.onclick = () => {
+      barHost.querySelectorAll('.w3-bar-col').forEach(c => c.classList.remove('active'));
+      col.classList.add('active');
+      document.getElementById('w3DayTitle').textContent = item.info;
+    };
+    barHost.appendChild(col);
+  });
+
+  function w3Nav(btn, name) {
+    document.querySelectorAll('.w3-nav-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    toast('黑金指挥台 → ' + name);
+  }
+
+  let toastTimer = null;
+  function toast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  window.addEventListener('load', () => drawWires());
+  window.addEventListener('resize', () => drawWires());
+</script>
+</body>
+</html>

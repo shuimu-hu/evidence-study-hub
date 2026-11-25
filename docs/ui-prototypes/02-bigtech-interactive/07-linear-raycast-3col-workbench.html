@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>循证学习工作台 · 旗舰 2：Linear × Raycast 三栏极客神经中枢</title>
+<style>
+  /* ==========================================================================
+     MASTERPIECE 2: LINEAR × RAYCAST × VERCEL 3-COLUMN MASTER-DETAIL WORKBENCH
+     - Razor-sharp 1px architectural hairlines & zinc-obsidian materiality
+     - Live Fuzzy Filter + Keyboard ↑↓ Navigation across Column 2 Master Feed
+     - Interactive 84-Day Study Activity Heatmap with exact per-day tooltip readout
+     - Column 3 Live Interactive Inspector hosting 5 REAL playable micro-apps:
+         [1] Live Paper Diff & Animated FActScore Ring
+         [2] REAL Playable CET-4 Question (click A/B/C/D for instant evidence grading!)
+         [3] 3D Flippable & Gradable Vocab Deck
+         [4] Interactive Primary Source Citation Explorer
+         [5] Live Course Space + Working Pomodoro Focus Timer
+     ========================================================================== */
+  :root {
+    --sans: "Inter", "SF Pro Text", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+    --ease: cubic-bezier(0.23, 1, 0.32, 1);
+
+    --bg:        #09090b;
+    --rail:      #0c0c0f;
+    --panel:     #111115;
+    --panel-2:   #18181e;
+    --hover:     rgba(255, 255, 255, 0.045);
+    --line:      rgba(255, 255, 255, 0.08);
+    --line-2:    rgba(255, 255, 255, 0.15);
+
+    --ink:       #f4f4f6;
+    --ink-2:     #a1a1ae;
+    --ink-3:     #656574;
+
+    --indigo:    #6e7bf2;
+    --indigo-s:  rgba(110, 123, 242, 0.14);
+    --ok:        #34d399;
+    --ok-s:      rgba(52, 211, 153, 0.13);
+    --warn:      #f5b942;
+    --warn-s:    rgba(245, 185, 66, 0.14);
+    --danger:    #f46a7a;
+    --danger-s:  rgba(244, 106, 122, 0.15);
+  }
+
+  body.light {
+    --bg:        #f7f7f9;
+    --rail:      #f1f2f5;
+    --panel:     #ffffff;
+    --panel-2:   #f4f5f8;
+    --hover:     rgba(15, 23, 42, 0.04);
+    --line:      rgba(15, 23, 42, 0.085);
+    --line-2:    rgba(15, 23, 42, 0.16);
+
+    --ink:       #111218;
+    --ink-2:     #4c4f61;
+    --ink-3:     #818598;
+
+    --indigo:    #4f5bd5;
+    --indigo-s:  rgba(79, 91, 213, 0.10);
+    --ok:        #059669;
+    --ok-s:      rgba(5, 150, 105, 0.10);
+    --warn:      #c97b04;
+    --warn-s:    rgba(201, 123, 4, 0.11);
+    --danger:    #d9384a;
+    --danger-s:  rgba(217, 56, 74, 0.10);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: var(--sans); font-size: 13.5px; line-height: 1.5;
+    background: var(--bg); color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 200ms var(--ease), color 200ms var(--ease);
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: 0; }
+  .tnum { font-variant-numeric: tabular-nums; }
+
+  /* 3-Column Pro Shell */
+  .shell {
+    display: grid;
+    grid-template-columns: 224px minmax(0, 1fr) 440px;
+    height: 100dvh;
+  }
+
+  /* COL 1: LINEAR SIDEBAR */
+  .rail {
+    background: var(--rail); border-right: 1px solid var(--line);
+    padding: 14px 10px; display: flex; flex-direction: column; gap: 16px;
+    user-select: none; overflow-y: auto;
+  }
+  .brand { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; }
+  .brand-l { display: flex; align-items: center; gap: 9px; }
+  .brand-sq {
+    width: 24px; height: 24px; border-radius: 7px;
+    background: linear-gradient(135deg, var(--indigo), var(--ok));
+    display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 12px;
+  }
+  .brand-l strong { font-size: 13px; font-weight: 600; letter-spacing: -0.015em; }
+  .rail-grp { display: flex; flex-direction: column; gap: 2px; }
+  .rail-lbl { padding: 4px 9px; font-family: var(--mono); font-size: 10px; color: var(--ink-3); letter-spacing: .08em; }
+  .nav-btn {
+    height: 32px; padding: 0 9px; border-radius: 7px;
+    display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-2);
+    transition: background 120ms var(--ease), color 120ms;
+  }
+  .nav-btn:hover { background: var(--hover); color: var(--ink); }
+  .nav-btn.active { background: var(--panel-2); color: var(--ink); font-weight: 550; box-shadow: inset 0 0 0 1px var(--line); }
+  .nav-btn svg { width: 14px; height: 14px; color: var(--ink-3); flex-shrink: 0; }
+  .nav-btn.active svg { color: var(--indigo); }
+  .nav-kbd { margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--ink-3); }
+
+  .rail-foot {
+    margin-top: auto; padding: 10px 8px 2px; border-top: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--ink-3);
+  }
+  .dot-ok { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); display: inline-block; margin-right: 6px; }
+
+  /* COL 2: MASTER FEED + FUZZY SEARCH + 84-DAY HEATMAP */
+  .feed { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--line); background: var(--bg); }
+  .feed-top {
+    height: 50px; padding: 0 18px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 10px; background: var(--panel);
+  }
+  .feed-top input {
+    flex: 1; border: 0; outline: 0; background: transparent; font-size: 13.5px; color: var(--ink);
+  }
+  .feed-top input::placeholder { color: var(--ink-3); }
+  .kbd-tag {
+    font-family: var(--mono); font-size: 10.5px; padding: 2px 7px; border-radius: 5px;
+    background: var(--panel-2); border: 1px solid var(--line); color: var(--ink-2);
+  }
+
+  .feed-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+  .feed-scroll::-webkit-scrollbar { width: 7px; }
+  .feed-scroll::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 8px; }
+
+  /* Interactive 84-Day Heatmap Strip */
+  .heat-block { padding: 18px 20px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .heat-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+  .heat-head strong { font-size: 12.5px; font-weight: 600; }
+  .heat-readout { font-family: var(--mono); font-size: 11px; color: var(--indigo); }
+  .heatmap { display: grid; grid-template-columns: repeat(21, 1fr); gap: 4px; }
+  .hm-cell {
+    aspect-ratio: 1; border-radius: 3px; background: var(--panel-2); border: 1px solid var(--line);
+    cursor: crosshair; transition: transform 110ms var(--ease), border-color 110ms;
+  }
+  .hm-cell:hover { transform: scale(1.3); border-color: var(--ink); z-index: 2; }
+  .hm-cell.l1 { background: rgba(52, 211, 153, 0.22); border-color: rgba(52, 211, 153, 0.35); }
+  .hm-cell.l2 { background: rgba(52, 211, 153, 0.48); border-color: rgba(52, 211, 153, 0.6); }
+  .hm-cell.l3 { background: var(--ok); border-color: var(--ok); }
+
+  /* Linear Action Queue Rows */
+  .q-sec {
+    padding: 8px 20px; font-family: var(--mono); font-size: 10.5px; color: var(--ink-3);
+    background: var(--rail); border-bottom: 1px solid var(--line);
+    display: flex; justify-content: space-between; letter-spacing: .06em;
+  }
+  .q-row {
+    width: 100%; padding: 13px 20px; border-bottom: 1px solid var(--line);
+    display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+    text-align: left; transition: background 110ms var(--ease);
+  }
+  .q-row:hover { background: var(--hover); }
+  .q-row.selected { background: var(--indigo-s); box-shadow: inset 3px 0 0 var(--indigo); }
+  .q-id { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+  .q-row.selected .q-id { color: var(--indigo); font-weight: 650; }
+  .q-title { font-size: 13.5px; font-weight: 550; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .q-sub { font-size: 11.5px; color: var(--ink-3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .q-badge { font-family: var(--mono); font-size: 10.5px; padding: 2px 7px; border-radius: 5px; font-weight: 600; }
+  .q-badge.ok { background: var(--ok-s); color: var(--ok); }
+  .q-badge.warn { background: var(--warn-s); color: var(--warn); }
+  .q-badge.ind { background: var(--indigo-s); color: var(--indigo); }
+
+  /* COL 3: LIVE INTERACTIVE INSPECTOR */
+  .inspector {
+    background: var(--panel); display: flex; flex-direction: column; height: 100dvh; overflow: hidden;
+  }
+  .ins-top {
+    height: 50px; padding: 0 22px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+  }
+  .ins-kicker { font-family: var(--mono); font-size: 11px; color: var(--indigo); font-weight: 600; letter-spacing: .06em; }
+  .ins-body { flex: 1; min-height: 0; overflow-y: auto; padding: 22px; display: flex; flex-direction: column; gap: 18px; }
+  .ins-h2 { font-size: 19px; font-weight: 650; letter-spacing: -0.025em; line-height: 1.3; }
+  .ins-p { font-size: 13px; color: var(--ink-2); line-height: 1.65; }
+  .ins-box { padding: 15px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); }
+
+  /* Interactive Micro-App Styles inside Inspector */
+  .btn-pri {
+    height: 35px; padding: 0 15px; border-radius: 8px; background: var(--indigo); color: #fff;
+    font-size: 12.5px; font-weight: 600; transition: filter 130ms, transform 100ms;
+  }
+  .btn-pri:hover { filter: brightness(1.09); }
+  .btn-pri:active { transform: scale(0.97); }
+  .btn-sec {
+    height: 35px; padding: 0 14px; border-radius: 8px; background: var(--panel-2);
+    border: 1px solid var(--line-2); color: var(--ink); font-size: 12.5px; font-weight: 550;
+    transition: background 130ms, transform 100ms;
+  }
+  .btn-sec:active { transform: scale(0.97); }
+
+  /* Playable CET-4 Options */
+  .opt-btn {
+    width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--panel); text-align: left; display: flex; align-items: center; gap: 10px;
+    font-size: 13px; margin-bottom: 8px; transition: all 130ms var(--ease);
+  }
+  .opt-btn:hover { border-color: var(--indigo); background: var(--indigo-s); }
+  .opt-btn.correct { border-color: var(--ok); background: var(--ok-s); color: var(--ok); font-weight: 600; }
+  .opt-btn.wrong { border-color: var(--danger); background: var(--danger-s); color: var(--danger); }
+  .opt-key { font-family: var(--mono); font-size: 11px; width: 22px; height: 22px; border-radius: 5px; background: var(--panel-2); display: grid; place-items: center; flex-shrink: 0; }
+
+  /* Diff & Ring inside Inspector */
+  .diff-del { color: var(--danger); text-decoration: line-through; background: var(--danger-s); padding: 0 4px; border-radius: 4px; margin-right: 4px; }
+  .diff-add { color: var(--ok); background: var(--ok-s); padding: 0 5px; border-radius: 4px; font-weight: 600; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%) translateY(8px); z-index: 300;
+    padding: 8px 15px; border-radius: 9px; background: var(--ink); color: var(--bg);
+    font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none; transition: all 160ms var(--ease);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 1120px) {
+    .shell { grid-template-columns: 1fr 390px; }
+    .rail { display: none; }
+  }
+  @media (max-width: 820px) {
+    .shell { grid-template-columns: 1fr; overflow-y: auto; }
+    .inspector { height: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <!-- COL 1: LINEAR SIDEBAR -->
+  <aside class="rail">
+    <div class="brand">
+      <div class="brand-l">
+        <div class="brand-sq">E</div>
+        <strong>循证工作台 Pro</strong>
+      </div>
+      <button class="kbd-tag" onclick="toggleTheme()" id="themeBtn" title="切换深浅色 (T)">☀</button>
+    </div>
+
+    <div class="rail-grp">
+      <div class="rail-lbl">WORKSPACE</div>
+      <button class="nav-btn active" onclick="filterBy('')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/></svg><span>今日队列</span><span class="nav-kbd">G H</span></button>
+      <button class="nav-btn" onclick="selectById('search')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>一手检索</span><span class="nav-kbd">G S</span></button>
+      <button class="nav-btn" onclick="selectById('verify')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 4.5 6v5c0 4.5 3 8.2 7.5 10 4.5-1.8 7.5-5.5 7.5-10V6Z"/><path d="m9 11.5 2.2 2.2L15.5 9"/></svg><span>依据核查</span><span class="nav-kbd">G V</span></button>
+      <button class="nav-btn" onclick="selectById('quiz')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11.5 11.2 14 15.5 9.5"/><rect x="4" y="3.5" width="16" height="17" rx="2.5"/></svg><span>循证刷题</span><span class="nav-kbd">G P</span></button>
+      <button class="nav-btn" onclick="selectById('vocab')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg><span>英语词卡</span><span class="nav-kbd">G K</span></button>
+      <button class="nav-btn" onclick="selectById('course')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18"/></svg><span>本周课表</span><span class="nav-kbd">G C</span></button>
+    </div>
+
+    <div class="rail-grp">
+      <div class="rail-lbl">METRICS</div>
+      <div style="padding:8px 10px;border-radius:8px;background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column;gap:6px;font-size:12px;">
+        <div style="display:flex;justify-content:space-between;"><span style="color:var(--ink-3)">连续循证</span><strong class="tnum" style="font-family:var(--mono)">12 天</strong></div>
+        <div style="display:flex;justify-content:space-between;"><span style="color:var(--ink-3)">今日词卡</span><strong class="tnum" style="font-family:var(--mono)" id="sideVocab">18/20</strong></div>
+        <div style="display:flex;justify-content:space-between;"><span style="color:var(--ink-3)">四级真题</span><strong class="tnum" style="font-family:var(--mono)">76 套</strong></div>
+      </div>
+    </div>
+
+    <div class="rail-foot">
+      <span><i class="dot-ok"></i>本机隐私存储</span>
+      <span style="font-family:var(--mono)">v1.0</span>
+    </div>
+  </aside>
+
+  <!-- COL 2: LIVE FUZZY FILTER + 84-DAY HEATMAP + ACTION QUEUE -->
+  <section class="feed">
+    <div class="feed-top">
+      <span style="color:var(--indigo);font-weight:700">⌘</span>
+      <input id="fuzzyInput" type="text" placeholder="实时模糊过滤今日队列（试打：WMT / 四级 / 词卡 / 机器学习），或按 ↑ ↓ 切换右侧实操台…" oninput="renderQueue(this.value)">
+      <span class="kbd-tag">↑ ↓ 导航</span>
+    </div>
+
+    <div class="feed-scroll">
+      <!-- Interactive 84-Day Heatmap -->
+      <div class="heat-block">
+        <div class="heat-head">
+          <strong>84 天循证学习热力矩阵（悬停任意方格查看当日实录）</strong>
+          <span class="heat-readout tnum" id="heatReadout">今日 (11-25)：专注 75m · 词卡 18 · 核查 12 句</span>
+        </div>
+        <div class="heatmap" id="heatmap"></div>
+      </div>
+
+      <div class="q-sec">
+        <span>TODAY'S INTERACTIVE QUEUE · 点击或按 ↑↓ 在右侧直接动手操作</span>
+        <span id="qCount">5 项</span>
+      </div>
+      <div id="queueHost"></div>
+    </div>
+  </section>
+
+  <!-- COL 3: LIVE INTERACTIVE INSPECTOR (5 REAL PLAYABLE MICRO-APPS) -->
+  <aside class="inspector">
+    <div class="ins-top">
+      <span class="ins-kicker" id="insKicker">INSPECTOR // VERIFY</span>
+      <span class="kbd-tag tnum" id="insTopTag">LIVE</span>
+    </div>
+    <div class="ins-body" id="insBody"></div>
+  </aside>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+  // ---- 1. 84-Day Interactive Heatmap ----
+  (function initHeatmap() {
+    const host = document.getElementById('heatmap');
+    const readout = document.getElementById('heatReadout');
+    const lvls = [0,1,2,1,0,2,3,1,2,2,3,2,1,0,1,2,3,2,2,3,3, 1,2,1,2,3,2,1,2,3,3,2,1,2,2,3,1,2,3,2,3,3, 0,1,2,3,2,1,2,3,2,2,3,3,1,2,2,3,3,2,3,3,3, 2,1,2,3,3,2,1,2,3,2,3,3,2,2,3,3,3,2,3,3,3];
+    lvls.forEach((lv, i) => {
+      const c = document.createElement('i');
+      c.className = 'hm-cell' + (lv ? ' l' + lv : '');
+      const daysAgo = lvls.length - 1 - i;
+      const mins = lv === 0 ? 0 : lv * 28 + (i % 13);
+      const claims = lv * 4;
+      c.onmouseenter = () => {
+        readout.textContent = daysAgo === 0
+          ? `今日 (11-25)：专注 75m · 词卡 18 · 核查 12 句`
+          : `${daysAgo} 天前：专注 ${mins}m · 词卡 ${lv * 7} · 核查 ${claims} 句`;
+      };
+      host.appendChild(c);
+    });
+  })();
+
+  // ---- 2. Master Queue Data & State ----
+  const QUEUE = [
+    { id: 'verify', code: 'AUD-1', title: 'WMT14_Report.pdf · 整篇论文自检', sub: '1 处数值 Diff 待采纳 · 3 道导师答辩追问就绪', badge: '84 分', bcls: 'warn' },
+    { id: 'quiz',   code: 'CET-4', title: '2025.06 四级历年真题（第 1 套 · 第 35 题）', sub: '可直接在右侧点击 A/B/C/D 实机作答并看一手解析', badge: '实机可做', bcls: 'ind' },
+    { id: 'vocab',  code: 'VOC-1', title: '英语词卡 · corroborate（14 张到期）', sub: '四六级 + 考研 13,582 词 · 右侧直接翻面打分', badge: '14 到期', bcls: 'ok' },
+    { id: 'search', code: 'SRC-5', title: '一手检索 · arXiv / PubMed / 官方统计直连', sub: 'Perplexity 顶栏来源卡 + 行内 [1][2] 引用 + 7 列矩阵', badge: '5 通道', bcls: 'ind' },
+    { id: 'course', code: 'CLS-2', title: '14:00 机器学习导论 · 教三 204（第 13 周）', sub: '关联 6 张复习卡 + 组会综述 DDL 剩 2 天 + 番茄钟', badge: '下节', bcls: 'ok' }
+  ];
+
+  let filtered = [...QUEUE], selIdx = 0;
+  let verifyFixed = false;
+  let quizPicked = null;
+  let vocabIdx = 0, vocabFlipped = false, vocabLearned = 18, vocabDue = 14;
+  let pomoSec = 25 * 60, pomoInt = null;
+
+  const VOCABS = [
+    { w:'corroborate', ph:'/kəˈrɒbəreɪt/ · v.', def:'证实，确证（以独立一手证据支持论断）', ex:'“Primary datasets corroborate the reported BLEU gain.”' },
+    { w:'empirical',   ph:'/ɪmˈpɪrɪkəl/ · adj.', def:'实证的，以实验或观测为依据的', ex:'“Empirical scaling laws predict model loss accurately.”' },
+    { w:'mitigate',    ph:'/ˈmɪtɪɡeɪt/ · v.', def:'缓解，减轻（误差、风险或模型幻觉）', ex:'“Citation grounding mitigates factual hallucinations.”' }
+  ];
+
+  function renderQueue(q = '') {
+    filtered = QUEUE.filter(x => !q || (x.title + x.sub + x.code).toLowerCase().includes(q.toLowerCase()));
+    selIdx = Math.min(selIdx, Math.max(0, filtered.length - 1));
+    document.getElementById('qCount').textContent = filtered.length + ' 项';
+    const host = document.getElementById('queueHost');
+    host.replaceChildren(...filtered.map((item, idx) => {
+      const b = document.createElement('button');
+      b.className = 'q-row' + (idx === selIdx ? ' selected' : '');
+      const c = document.createElement('span'); c.className = 'q-id'; c.textContent = item.code;
+      const mid = document.createElement('div'); mid.style.minWidth = '0';
+      const t = document.createElement('div'); t.className = 'q-title'; t.textContent = item.title;
+      const s = document.createElement('div'); s.className = 'q-sub'; s.textContent = item.sub;
+      mid.append(t, s);
+      const bg = document.createElement('span'); bg.className = 'q-badge ' + item.bcls; bg.textContent = item.badge;
+      b.append(c, mid, bg);
+      b.onclick = () => { selIdx = idx; highlightAndInspect(); };
+      return b;
+    }));
+    renderInspector();
+  }
+
+  function selectById(id) {
+    document.getElementById('fuzzyInput').value = '';
+    filtered = [...QUEUE];
+    selIdx = Math.max(0, filtered.findIndex(x => x.id === id));
+    renderQueue('');
+  }
+  function filterBy(q) { document.getElementById('fuzzyInput').value = q; renderQueue(q); }
+  function highlightAndInspect() {
+    document.querySelectorAll('#queueHost .q-row').forEach((el, i) => el.classList.toggle('selected', i === selIdx));
+    renderInspector();
+  }
+
+  // ---- 3. Render 5 REAL Playable Micro-Apps in Column 3 ----
+  function renderInspector() {
+    const body = document.getElementById('insBody');
+    const item = filtered[selIdx];
+    if (!item) { body.replaceChildren('无匹配条目'); return; }
+    document.getElementById('insKicker').textContent = 'LIVE INSPECTOR // ' + item.code;
+    document.getElementById('insTopTag').textContent = item.badge;
+    body.replaceChildren();
+
+    if (item.id === 'verify') {
+      const h = el('h2', 'WMT14_Report.pdf · 整篇论文自检', 'ins-h2');
+      const p = el('p', '已提炼 12 条核心论断并与 PDF 原文对齐。下面这句存在数值夸大，可直接在此一键采纳词级修订并看 FActScore 实时跃升：', 'ins-p');
+
+      const box = el('div', '', 'ins-box');
+      const scoreVal = verifyFixed ? 96 : 84;
+      const row = el('div'); row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;';
+      const sc = el('strong', `FActScore: ${scoreVal} / 100`, 'tnum');
+      sc.style.cssText = `font-family:var(--mono);font-size:15px;color:${verifyFixed ? 'var(--ok)' : 'var(--warn)'}`;
+      row.append(sc, el('span', verifyFixed ? '已对齐原文 ✓' : '待修订 Diff', 'q-badge ' + (verifyFixed ? 'ok' : 'warn')));
+
+      const sent = el('div'); sent.style.cssText = 'font-size:13.5px;line-height:1.75;margin-bottom:14px;';
+      if (verifyFixed) {
+        sent.textContent = '“Transformer (big) 在 WMT 2014 英德任务取得 28.4 BLEU，较前序最佳集成模型提升超过 2.0 BLEU（已与原论文 Table 2 完全对齐）。”';
+      } else {
+        sent.append('“Transformer (big) 在 WMT 2014 英德任务取得 28.4 BLEU，较前序最佳集成模型提升超过 ');
+        sent.append(el('span', '5.0', 'diff-del'), el('span', '2.0 BLEU', 'diff-add'), '。”');
+      }
+      const btn = el('button', verifyFixed ? '↺ 撤销修订（重新演示）' : '✓ 一键采纳词级修订（FActScore → 96）', 'btn-pri');
+      btn.onclick = () => {
+        verifyFixed = !verifyFixed;
+        QUEUE[0].badge = verifyFixed ? '96 分 ✓' : '84 分';
+        QUEUE[0].bcls = verifyFixed ? 'ok' : 'warn';
+        toast(verifyFixed ? '已采纳词级修订 · FActScore 升至 96' : '已撤销修订');
+        renderQueue(document.getElementById('fuzzyInput').value);
+      };
+      box.append(row, sent, btn);
+
+      const qbox = el('div', '', 'ins-box');
+      qbox.append(el('div', 'AI 模拟导师答辩追问（Top 2）：', 'rail-lbl'));
+      qbox.append(el('p', '1. 为什么在仅使用 Self-Attention 而无循环结构的情况下，WMT14 训练成本显著低于 ConvS2S？', 'ins-p'));
+      qbox.append(el('p', '2. Table 2 中 base 与 big 模型的参数量差距对 BLEU 提升的边际贡献如何拆解？', 'ins-p'));
+      body.append(h, p, box, qbox);
+    }
+
+    else if (item.id === 'quiz') {
+      body.append(el('h2', '2025.06 四级历年真题 · 实机试做', 'ins-h2'));
+      body.append(el('p', '【词汇理解 · 第 35 题】Primary empirical studies are essential to ______ claims made in secondary review articles.', 'ins-p'));
+      const opts = [
+        ['A', 'fabricate（捏造）', false],
+        ['B', 'corroborate（证实，确证）', true],
+        ['C', 'deteriorate（恶化）', false],
+        ['D', 'alleviate（缓解）', false]
+      ];
+      const wrap = el('div');
+      opts.forEach(([k, txt, ok]) => {
+        const b = el('button', '', 'opt-btn');
+        if (quizPicked === k) b.classList.add(ok ? 'correct' : 'wrong');
+        else if (quizPicked && ok) b.classList.add('correct');
+        b.append(el('span', k, 'opt-key'), el('span', txt));
+        b.onclick = () => { quizPicked = k; toast(ok ? '回答正确 ✓ · 已记录至刷题进度' : '选错了 · 已加入错题本（需连对 2 次消灭）'); renderInspector(); };
+        wrap.appendChild(b);
+      });
+      body.append(wrap);
+      if (quizPicked) {
+        const exp = el('div', '', 'ins-box');
+        exp.append(el('strong', quizPicked === 'B' ? '✓ 循证解析：回答正确' : '✕ 循证解析：正确答案 B (corroborate)'));
+        exp.append(el('p', '语境要求“一手实证研究用于【证实】二手综述中的论断”，corroborate 意为“用新证据确证”，为四六级与学术阅读核心词。', 'ins-p'));
+        const reset = el('button', '↺ 重做本题', 'btn-sec'); reset.style.marginTop = '10px';
+        reset.onclick = () => { quizPicked = null; renderInspector(); };
+        exp.append(reset);
+        body.append(exp);
+      }
+    }
+
+    else if (item.id === 'vocab') {
+      const v = VOCABS[vocabIdx];
+      body.append(el('h2', '英语词卡 · 原地速背', 'ins-h2'));
+      const card = el('div', '', 'ins-box');
+      card.style.cursor = 'pointer';
+      card.onclick = () => { vocabFlipped = !vocabFlipped; renderInspector(); };
+      const w = el('div', v.w); w.style.cssText = 'font-size:28px;font-weight:700;letter-spacing:-0.03em;';
+      const ph = el('div', v.ph); ph.style.cssText = 'font-family:var(--mono);font-size:12px;color:var(--ink-3);margin:4px 0 12px;';
+      card.append(w, ph);
+      if (vocabFlipped) {
+        card.append(el('div', v.def));
+        const ex = el('p', v.ex, 'ins-p'); ex.style.marginTop = '8px';
+        card.append(ex);
+      } else {
+        card.append(el('p', '点击此卡片查看释义与学术例句 ↻', 'ins-p'));
+      }
+      const row = el('div'); row.style.cssText = 'display:flex;gap:8px;';
+      const b1 = el('button', '↻ 再记一次', 'btn-sec'); b1.style.flex = '1';
+      b1.onclick = () => { vocabIdx = (vocabIdx + 1) % VOCABS.length; vocabFlipped = false; toast('已放回本轮队列'); renderInspector(); };
+      const b2 = el('button', '✓ 认识，下一张', 'btn-pri'); b2.style.flex = '1'; b2.style.background = 'var(--ok)'; b2.style.color = '#04140d';
+      b2.onclick = () => {
+        vocabIdx = (vocabIdx + 1) % VOCABS.length; vocabFlipped = false;
+        vocabLearned++; vocabDue = Math.max(0, vocabDue - 1);
+        document.getElementById('sideVocab').textContent = `${vocabLearned}/20`;
+        QUEUE[2].badge = `${vocabDue} 到期`;
+        toast('已打卡认识 ✓ · 进度已更新');
+        renderQueue(document.getElementById('fuzzyInput').value);
+      };
+      row.append(b1, b2);
+      body.append(card, row);
+    }
+
+    else if (item.id === 'search') {
+      body.append(el('h2', '一手检索 · 来源与共识预览', 'ins-h2'));
+      const box = el('div', '', 'ins-box');
+      box.append(el('p', '已直连 arXiv + OpenAlex + PubMed + 官方统计 5 大一手通道。点击下方引用切换原段：', 'ins-p'));
+      const q = el('div', '[1] Vaswani et al. (2017) P.8: Transformer (big) achieves 28.4 BLEU on WMT 2014 EN-DE.', 'ins-p');
+      q.style.cssText = 'margin-top:10px;padding:10px;border-radius:7px;background:var(--panel);border-left:2.5px solid var(--indigo);color:var(--ink)';
+      const cites = [
+        ['[1] arXiv 2017', '[1] Vaswani et al. (2017) P.8: Transformer (big) achieves 28.4 BLEU on WMT 2014 EN-DE.'],
+        ['[2] Table 2', '[2] Table 2: Outperforms previous best ensembles (26.36 BLEU) by more than 2.0 BLEU.'],
+        ['[3] Scite 校验', '[3] Retraction Watch: 0 retraction flags, 120,000+ verified academic citations.']
+      ];
+      const bar = el('div'); bar.style.cssText = 'display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;';
+      cites.forEach(([lbl, txt]) => {
+        const b = el('button', lbl, 'kbd-tag');
+        b.onclick = () => { q.textContent = txt; };
+        bar.appendChild(b);
+      });
+      box.append(bar, q);
+      const go = el('button', '打开完整一手检索与 7 列矩阵 →', 'btn-pri');
+      go.onclick = () => toast('进入完整一手检索视图');
+      body.append(box, go);
+    }
+
+    else if (item.id === 'course') {
+      body.append(el('h2', '14:00 机器学习导论 · 教三 204', 'ins-h2'));
+      body.append(el('p', '第 13 教学周（单周）· 关联复习卡 6 张 · 组会文献综述初稿剩 2 天。', 'ins-p'));
+      const box = el('div', '', 'ins-box');
+      const tm = el('div', fmtTime(pomoSec), 'tnum');
+      tm.id = 'insPomoTime'; tm.style.cssText = 'font-family:var(--mono);font-size:36px;font-weight:700;margin-bottom:10px;';
+      const btn = el('button', pomoInt ? '暂停番茄钟' : '🍅 启动 25 分钟专注', 'btn-pri');
+      btn.onclick = () => {
+        if (pomoInt) { clearInterval(pomoInt); pomoInt = null; toast('番茄专注已暂停'); }
+        else {
+          toast('已为《机器学习》启动专注计时');
+          pomoInt = setInterval(() => {
+            if (pomoSec > 0) { pomoSec--; const t = document.getElementById('insPomoTime'); if (t) t.textContent = fmtTime(pomoSec); }
+          }, 1000);
+        }
+        renderInspector();
+      };
+      box.append(tm, btn);
+      body.append(box);
+    }
+  }
+
+  function el(tag, text = '', cls = '') {
+    const n = document.createElement(tag);
+    if (text) n.textContent = text;
+    if (cls) n.className = cls;
+    return n;
+  }
+  function fmtTime(s) { return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; }
+
+  // ---- Keyboard ↑↓ Navigation & Theme ----
+  function toggleTheme() {
+    const light = document.body.classList.toggle('light');
+    document.getElementById('themeBtn').textContent = light ? '☾' : '☀';
+    toast(light ? '已切至：Porcelain Light 浅色' : '已切至：Linear Obsidian 深色');
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' && filtered.length) { e.preventDefault(); selIdx = (selIdx + 1) % filtered.length; highlightAndInspect(); }
+    else if (e.key === 'ArrowUp' && filtered.length) { e.preventDefault(); selIdx = (selIdx - 1 + filtered.length) % filtered.length; highlightAndInspect(); }
+    else if (!['INPUT','TEXTAREA'].includes(e.target.tagName) && e.key.toLowerCase() === 't') toggleTheme();
+  });
+
+  let toastT = null;
+  function toast(msg) {
+    const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  renderQueue('');
+</script>
+</body>
+</html>

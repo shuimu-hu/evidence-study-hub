@@ -1,0 +1,1610 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>循证学习工作台 · 四大旗舰 UI 视觉方向实机比选</title>
+<style>
+  /* ==========================================================================
+     GLOBAL RESET & BASE TOKENS
+     ========================================================================== */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "SF Pro Display", "Inter", "PingFang SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+    transition: background-color .35s ease, color .35s ease;
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  :root {
+    --mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Consolas, monospace;
+    --serif: "Newsreader", "Playfair Display", Georgia, "Songti SC", "STSong", "Noto Serif SC", serif;
+    --sans: "SF Pro Display", "Inter", "PingFang SC", "Microsoft YaHei UI", -apple-system, sans-serif;
+  }
+
+  /* ==========================================================================
+     FLOATING DESIGN DIRECTOR SWITCHER DOCK (Always on top)
+     ========================================================================== */
+  .director-dock {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px;
+    border-radius: 999px;
+    background: rgba(14, 16, 20, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.12) inset;
+    backdrop-filter: blur(22px) saturate(160%);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    color: #eef1f5;
+    max-width: calc(100vw - 24px);
+    overflow-x: auto;
+  }
+  .dock-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: rgba(238, 241, 245, 0.72);
+    font-size: 12.5px;
+    font-weight: 550;
+    white-space: nowrap;
+    transition: all .22s cubic-bezier(.22, 1, .36, 1);
+  }
+  .dock-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+  .dock-btn.active {
+    background: #fff;
+    color: #0e1014;
+    font-weight: 650;
+    box-shadow: 0 4px 16px rgba(255, 255, 255, 0.2);
+  }
+  .dock-btn kbd {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.12);
+    color: inherit;
+    opacity: .75;
+  }
+  .dock-btn.active kbd { background: rgba(14, 16, 20, 0.1); opacity: .8; }
+  .dock-sep { width: 1px; height: 20px; background: rgba(255, 255, 255, 0.14); margin: 0 2px; flex-shrink: 0; }
+  .dock-icon {
+    width: 36px; height: 36px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(255,255,255,0.06); color: #fff;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    transition: all .2s ease;
+  }
+  .dock-icon:hover { background: rgba(255,255,255,0.15); transform: scale(1.04); }
+
+  /* Toast notification for interactive demo clicks */
+  .toast {
+    position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-16px);
+    z-index: 9998; padding: 9px 16px; border-radius: 999px;
+    background: rgba(15, 18, 22, 0.92); color: #f4f6f8;
+    border: 1px solid rgba(255,255,255,0.15); backdrop-filter: blur(16px);
+    font-size: 12.5px; font-weight: 500; box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+    opacity: 0; pointer-events: none; transition: all .28s cubic-bezier(.22,1,.36,1);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .stage { min-height: 100dvh; padding-bottom: 92px; position: relative; }
+  @keyframes fadeSlideUp {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .stage.active { animation: fadeSlideUp .42s cubic-bezier(.22, 1, .36, 1) both; }
+
+  /* ==========================================================================
+     CONCEPT A: 空间琉璃指挥舱 (Apple Vision × Arc × Raycast)
+     ========================================================================== */
+  .stage-a {
+    --a-bg: #07090e;
+    --a-surface: rgba(255, 255, 255, 0.048);
+    --a-surface-strong: rgba(255, 255, 255, 0.085);
+    --a-glass-edge: rgba(255, 255, 255, 0.13);
+    --a-glass-top: rgba(255, 255, 255, 0.24);
+    --a-text: #f3f6fb;
+    --a-sub: #a3aec2;
+    --a-muted: #6c778c;
+    --a-emerald: #5eead4;
+    --a-lime: #a3f77b;
+    --a-indigo: #818cf8;
+    --a-amber: #fbbf24;
+    --a-rose: #fb7185;
+    background: var(--a-bg);
+    color: var(--a-text);
+    overflow: hidden;
+  }
+  body.light .stage-a {
+    --a-bg: #eef2f8;
+    --a-surface: rgba(255, 255, 255, 0.68);
+    --a-surface-strong: rgba(255, 255, 255, 0.88);
+    --a-glass-edge: rgba(15, 23, 42, 0.09);
+    --a-glass-top: rgba(255, 255, 255, 0.95);
+    --a-text: #0f172a;
+    --a-sub: #475569;
+    --a-muted: #64748b;
+    --a-emerald: #0d9488;
+    --a-lime: #4d7c0f;
+    --a-indigo: #4f46e5;
+    --a-amber: #d97706;
+    --a-rose: #e11d48;
+  }
+
+  /* Ambient Aurora Orbs */
+  .a-aurora {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
+  }
+  .a-orb {
+    position: absolute; border-radius: 50%; filter: blur(110px); opacity: .34;
+    animation: orbDrift 18s ease-in-out infinite alternate;
+  }
+  body.light .a-orb { opacity: .28; filter: blur(100px); }
+  .a-orb-1 { width: 580px; height: 580px; top: -180px; left: 10%; background: radial-gradient(circle, #14b8a6, transparent 70%); }
+  .a-orb-2 { width: 520px; height: 520px; top: 8%; right: -80px; background: radial-gradient(circle, #6366f1, transparent 70%); animation-delay: -6s; }
+  .a-orb-3 { width: 460px; height: 460px; bottom: -160px; left: 38%; background: radial-gradient(circle, #84cc16, transparent 72%); opacity: .18; animation-delay: -11s; }
+  @keyframes orbDrift {
+    0% { transform: translate(0, 0) scale(1); }
+    100% { transform: translate(36px, 24px) scale(1.08); }
+  }
+
+  .a-shell {
+    position: relative; z-index: 1;
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    gap: 16px;
+    padding: 16px;
+    max-width: 1480px;
+    margin: 0 auto;
+    min-height: calc(100dvh - 80px);
+  }
+  .a-glass {
+    background: var(--a-surface);
+    border: 1px solid var(--a-glass-edge);
+    box-shadow: 0 1px 0 var(--a-glass-top) inset, 0 20px 50px rgba(0, 0, 0, 0.22);
+    backdrop-filter: blur(28px) saturate(150%);
+    -webkit-backdrop-filter: blur(28px) saturate(150%);
+    border-radius: 22px;
+    position: relative;
+    overflow: hidden;
+  }
+  body.light .a-glass {
+    box-shadow: 0 1px 0 var(--a-glass-top) inset, 0 14px 36px rgba(15, 23, 42, 0.06);
+  }
+  .a-glass::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+    background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 0%), rgba(255,255,255,0.09), transparent 60%);
+    opacity: 0; transition: opacity .3s ease;
+  }
+  .a-glass.spotlight:hover::after { opacity: 1; }
+
+  .a-sidebar {
+    padding: 18px 14px;
+    display: flex; flex-direction: column; gap: 18px;
+    height: calc(100dvh - 108px); position: sticky; top: 16px;
+  }
+  .a-brand { display: flex; align-items: center; gap: 11px; padding: 4px 6px; }
+  .a-logo {
+    width: 34px; height: 34px; border-radius: 11px;
+    background: linear-gradient(135deg, #a3f77b, #2dd4bf 58%, #6366f1);
+    display: grid; place-items: center; color: #071210; font-weight: 800; font-size: 14px;
+    box-shadow: 0 8px 20px rgba(45, 212, 191, 0.3);
+  }
+  .a-brand h1 { font-size: 14px; font-weight: 650; letter-spacing: -0.02em; }
+  .a-brand small { display: block; font-family: var(--mono); font-size: 9px; color: var(--a-muted); letter-spacing: .14em; margin-top: 2px; }
+
+  .a-nav { display: flex; flex-direction: column; gap: 4px; }
+  .a-nav-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 11px; border-radius: 12px; border: 1px solid transparent;
+    background: transparent; color: var(--a-sub); font-size: 13px; font-weight: 500; text-align: left;
+    transition: all .2s ease;
+  }
+  .a-nav-item:hover { background: var(--a-surface-strong); color: var(--a-text); }
+  .a-nav-item.active {
+    background: var(--a-surface-strong); color: var(--a-text); font-weight: 600;
+    border-color: var(--a-glass-edge);
+    box-shadow: 0 1px 0 var(--a-glass-top) inset, 0 8px 20px rgba(0,0,0,0.12);
+  }
+  .a-nav-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .a-nav-badge {
+    margin-left: auto; font-family: var(--mono); font-size: 10px; padding: 2px 7px;
+    border-radius: 999px; background: rgba(94, 234, 212, 0.14); color: var(--a-emerald);
+  }
+
+  .a-side-card {
+    margin-top: auto; padding: 13px; border-radius: 16px;
+    background: linear-gradient(145deg, rgba(94,234,212,0.12), rgba(99,102,241,0.08));
+    border: 1px solid var(--a-glass-edge);
+  }
+  .a-side-card-head { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--a-sub); margin-bottom: 6px; }
+  .a-live-dot { width: 7px; height: 7px; border-radius: 50%; background: #34d399; box-shadow: 0 0 10px #34d399; display: inline-block; margin-right: 6px; }
+  .a-side-card strong { font-size: 13px; display: block; margin-bottom: 3px; }
+  .a-side-card p { font-size: 11px; color: var(--a-muted); line-height: 1.5; }
+
+  .a-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+  /* A Top Bar */
+  .a-topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 10px 18px; border-radius: 18px;
+  }
+  .a-crumbs { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--a-sub); }
+  .a-crumbs strong { color: var(--a-text); font-weight: 600; }
+  .a-pill-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .a-pill {
+    display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px;
+    border-radius: 999px; border: 1px solid var(--a-glass-edge);
+    background: var(--a-surface-strong); color: var(--a-text); font-size: 12px; font-weight: 550;
+    transition: transform .18s ease, border-color .18s ease;
+  }
+  .a-pill:hover { transform: translateY(-1px); border-color: var(--a-emerald); }
+  .a-pill kbd { font-family: var(--mono); font-size: 10px; opacity: .65; padding: 1px 5px; border-radius: 5px; background: rgba(128,128,128,0.16); }
+
+  /* A Hero Stage */
+  .a-hero {
+    display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.75fr); gap: 16px;
+  }
+  .a-hero-left {
+    padding: 28px 30px; display: flex; flex-direction: column; justify-content: space-between; gap: 20px;
+    background: linear-gradient(135deg, rgba(94, 234, 212, 0.11) 0%, rgba(129, 140, 248, 0.08) 52%, var(--a-surface) 100%);
+  }
+  .a-eyebrow {
+    display: inline-flex; align-items: center; gap: 8px; width: fit-content;
+    padding: 5px 12px; border-radius: 999px; font-family: var(--mono); font-size: 10.5px;
+    color: var(--a-emerald); background: rgba(94, 234, 212, 0.12); border: 1px solid rgba(94, 234, 212, 0.25);
+  }
+  .a-hero-title {
+    font-size: clamp(26px, 2.8vw, 38px); font-weight: 700; letter-spacing: -0.035em; line-height: 1.18;
+    margin-top: 12px;
+  }
+  .a-hero-title span {
+    background: linear-gradient(95deg, var(--a-lime), var(--a-emerald) 55%, var(--a-indigo));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .a-hero-sub { color: var(--a-sub); font-size: 13.5px; margin-top: 10px; line-height: 1.65; max-width: 540px; }
+
+  .a-cmd-bar {
+    display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px;
+    border-radius: 16px; background: rgba(0, 0, 0, 0.28);
+    border: 1px solid var(--a-glass-edge); box-shadow: 0 8px 28px rgba(0,0,0,0.2);
+  }
+  body.light .a-cmd-bar { background: rgba(255, 255, 255, 0.85); box-shadow: 0 8px 24px rgba(15,23,42,0.06); }
+  .a-cmd-bar input {
+    flex: 1; background: transparent; border: 0; outline: 0; font-size: 13.5px; color: var(--a-text);
+  }
+  .a-cmd-bar input::placeholder { color: var(--a-muted); }
+  .a-cmd-go {
+    height: 36px; padding: 0 16px; border-radius: 11px; border: 0;
+    background: linear-gradient(120deg, #a3f77b, #2dd4bf); color: #071310;
+    font-size: 12.5px; font-weight: 700; transition: transform .18s ease, filter .18s ease;
+  }
+  .a-cmd-go:hover { transform: translateY(-1px); filter: brightness(1.06); }
+
+  /* A Activity Tri-Ring Card */
+  .a-ring-card {
+    padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  }
+  .a-ring-wrap { position: relative; width: 154px; height: 154px; display: grid; place-items: center; }
+  .a-ring-wrap svg { width: 154px; height: 154px; transform: rotate(-90deg); overflow: visible; }
+  .a-ring-center { position: absolute; text-align: center; }
+  .a-ring-center strong { display: block; font-size: 28px; font-weight: 750; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+  .a-ring-center span { font-size: 10.5px; color: var(--a-muted); letter-spacing: .04em; }
+  .a-ring-legend { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+  .a-ring-stat { padding: 8px 4px; border-radius: 12px; background: rgba(128,128,128,0.07); }
+  .a-ring-stat b { display: block; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  .a-ring-stat small { font-size: 10px; color: var(--a-muted); }
+
+  /* A Bento Grid */
+  .a-bento {
+    display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px;
+  }
+  .a-span-7 { grid-column: span 7; }
+  .a-span-5 { grid-column: span 5; }
+  .a-span-4 { grid-column: span 4; }
+  .a-card { padding: 22px; display: flex; flex-direction: column; gap: 14px; transition: transform .25s cubic-bezier(.22,1,.36,1), border-color .25s ease; }
+  .a-card:hover { transform: translateY(-3px); border-color: rgba(94, 234, 212, 0.35); }
+  .a-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .a-card-title { display: flex; align-items: center; gap: 9px; font-size: 14.5px; font-weight: 650; }
+  .a-tag {
+    font-family: var(--mono); font-size: 10px; padding: 3px 9px; border-radius: 999px;
+    background: rgba(128,128,128,0.12); color: var(--a-sub);
+  }
+
+  /* Mini Preview: Audit Workbench */
+  .a-audit-preview {
+    display: grid; grid-template-columns: 1fr 112px; gap: 14px; align-items: center;
+    padding: 15px; border-radius: 16px; background: rgba(0,0,0,0.22); border: 1px solid var(--a-glass-edge);
+  }
+  body.light .a-audit-preview { background: rgba(248, 250, 252, 0.85); }
+  .a-audit-line { font-size: 12.5px; line-height: 1.75; color: var(--a-sub); }
+  .a-hl-ok { background: rgba(52, 211, 153, 0.16); color: var(--a-emerald); padding: 1px 6px; border-radius: 6px; border: 1px solid rgba(52, 211, 153, 0.3); font-weight: 600; }
+  .a-hl-warn { background: rgba(251, 191, 36, 0.16); color: var(--a-amber); padding: 1px 6px; border-radius: 6px; border: 1px solid rgba(251, 191, 36, 0.3); font-weight: 600; }
+  .a-score-pill {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    padding: 12px; border-radius: 14px; background: rgba(94, 234, 212, 0.1); border: 1px solid rgba(94, 234, 212, 0.25);
+  }
+  .a-score-pill strong { font-size: 28px; font-weight: 750; color: var(--a-emerald); line-height: 1; font-variant-numeric: tabular-nums; }
+  .a-score-pill span { font-family: var(--mono); font-size: 9.5px; color: var(--a-sub); }
+
+  /* Mini Preview: Timeline + DDL */
+  .a-timeline { display: flex; flex-direction: column; gap: 9px; }
+  .a-tl-item {
+    display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 13px;
+    background: rgba(128,128,128,0.07); border: 1px solid transparent;
+  }
+  .a-tl-item.now { background: rgba(94, 234, 212, 0.1); border-color: rgba(94, 234, 212, 0.3); }
+  .a-tl-time { font-family: var(--mono); font-size: 11px; color: var(--a-muted); width: 46px; }
+  .a-tl-name { font-size: 12.5px; font-weight: 600; flex: 1; }
+  .a-tl-meta { font-size: 11px; color: var(--a-sub); }
+  .a-ddl-chip {
+    font-family: var(--mono); font-size: 10.5px; padding: 3px 8px; border-radius: 8px;
+    background: rgba(251, 113, 133, 0.14); color: var(--a-rose); font-weight: 600;
+  }
+
+  /* Mini Consensus bar & Interactive flip card */
+  .a-consensus { height: 8px; border-radius: 99px; overflow: hidden; display: flex; gap: 2px; background: rgba(128,128,128,0.14); }
+  .a-c-yes { width: 76%; background: linear-gradient(90deg, #34d399, #2dd4bf); border-radius: 99px; }
+  .a-c-mid { width: 16%; background: #fbbf24; border-radius: 99px; }
+  .a-c-no { width: 8%; background: #fb7185; border-radius: 99px; }
+  .a-cite-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .a-cite {
+    font-family: var(--mono); font-size: 10.5px; padding: 3px 8px; border-radius: 8px;
+    background: rgba(129, 140, 248, 0.13); color: var(--a-indigo); border: 1px solid rgba(129, 140, 248, 0.25);
+  }
+  .flip-card {
+    padding: 14px 16px; border-radius: 14px; border: 1px solid var(--a-glass-edge);
+    background: linear-gradient(135deg, rgba(251, 113, 133, 0.11), rgba(129, 140, 248, 0.08));
+    cursor: pointer; user-select: none; transition: transform .25s ease, border-color .2s ease;
+  }
+  .flip-card:hover { transform: scale(1.015); border-color: rgba(251, 113, 133, 0.45); }
+  .flip-word { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
+  .flip-phonetic { font-family: var(--mono); font-size: 11px; color: var(--a-muted); margin-top: 2px; }
+  .flip-meaning { font-size: 12.5px; color: var(--a-sub); margin-top: 8px; line-height: 1.5; }
+
+
+  /* ==========================================================================
+     CONCEPT B: 现代学院社论美学 (Craft.do × Nature / 剑桥学术期刊)
+     ========================================================================== */
+  .stage-b {
+    --b-bg: #f6f2ea;
+    --b-paper: #fdfbf7;
+    --b-paper-alt: #efe9dc;
+    --b-ink: #171512;
+    --b-sub: #4d473e;
+    --b-muted: #7c7366;
+    --b-rule: rgba(23, 21, 18, 0.14);
+    --b-rule-strong: rgba(23, 21, 18, 0.78);
+    --b-indigo: #1d3a8a;
+    --b-crimson: #b42318;
+    --b-gold: #a16207;
+    --b-sage: #1e6045;
+    background: var(--b-bg);
+    color: var(--b-ink);
+  }
+  body.dark .stage-b {
+    --b-bg: #141210;
+    --b-paper: #1c1916;
+    --b-paper-alt: #24201b;
+    --b-ink: #f3ede2;
+    --b-sub: #c2b8a8;
+    --b-muted: #8c8273;
+    --b-rule: rgba(243, 237, 226, 0.12);
+    --b-rule-strong: rgba(243, 237, 226, 0.65);
+    --b-indigo: #93b4ff;
+    --b-crimson: #f2746b;
+    --b-gold: #eab354;
+    --b-sage: #6fd1a4;
+  }
+  .stage-b::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: .035;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  .b-wrap {
+    position: relative; z-index: 1;
+    max-width: 1260px; margin: 0 auto; padding: 22px clamp(18px, 4vw, 48px) 60px;
+  }
+
+  /* Journal Masthead */
+  .b-masthead {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    padding-bottom: 12px;
+    border-bottom: 2px solid var(--b-rule-strong);
+    box-shadow: 0 5px 0 -4px var(--b-bg), 0 6px 0 -4px var(--b-rule);
+    margin-bottom: 28px;
+  }
+  .b-mast-left { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  .b-mast-brand { font-family: var(--serif); font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+  .b-mast-meta { font-family: var(--mono); font-size: 10.5px; color: var(--b-muted); letter-spacing: .12em; text-transform: uppercase; }
+  .b-mast-nav { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .b-mast-link {
+    background: none; border: 0; font-size: 13px; color: var(--b-sub); font-weight: 500;
+    padding: 4px 0; border-bottom: 1.5px solid transparent; transition: all .2s ease;
+  }
+  .b-mast-link:hover, .b-mast-link.active { color: var(--b-ink); border-bottom-color: var(--b-crimson); }
+
+  /* B Two-column Scholar's Desk */
+  .b-desk {
+    display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(300px, 0.95fr); gap: 38px;
+    align-items: start;
+  }
+  .b-issue-kicker {
+    display: flex; align-items: center; gap: 12px; font-family: var(--mono); font-size: 11px;
+    color: var(--b-crimson); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 14px;
+  }
+  .b-issue-kicker::before { content: ""; width: 28px; height: 1.5px; background: var(--b-crimson); }
+  .b-headline {
+    font-family: var(--serif); font-size: clamp(32px, 3.6vw, 48px); font-weight: 700;
+    line-height: 1.15; letter-spacing: -0.025em; margin-bottom: 16px;
+  }
+  .b-headline em {
+    font-style: italic; color: var(--b-indigo);
+    text-decoration: underline; text-decoration-color: rgba(180, 35, 24, 0.35);
+    text-underline-offset: 6px; text-decoration-thickness: 2px;
+  }
+  .b-lead {
+    font-size: 15px; color: var(--b-sub); line-height: 1.75; max-width: 640px; margin-bottom: 24px;
+  }
+
+  /* Editorial Search Bar */
+  .b-search-bar {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 12px 10px 18px; background: var(--b-paper);
+    border: 1.5px solid var(--b-rule-strong); border-radius: 4px;
+    box-shadow: 5px 5px 0 var(--b-paper-alt); margin-bottom: 30px;
+  }
+  .b-search-bar input { flex: 1; border: 0; background: transparent; outline: 0; font-size: 14px; color: var(--b-ink); }
+  .b-search-bar input::placeholder { color: var(--b-muted); }
+  .b-search-btn {
+    padding: 9px 18px; border: 0; border-radius: 3px;
+    background: var(--b-ink); color: var(--b-paper); font-size: 12.5px; font-weight: 600;
+    letter-spacing: .04em; transition: transform .18s ease, background .18s ease;
+  }
+  .b-search-btn:hover { background: var(--b-indigo); transform: translate(-1px, -1px); }
+
+  /* Featured Manuscript Sheet */
+  .b-manuscript {
+    position: relative; background: var(--b-paper); border: 1px solid var(--b-rule);
+    padding: 26px 28px; margin-bottom: 32px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.04), 8px 8px 0 -1px var(--b-paper-alt), 8px 8px 0 var(--b-rule);
+  }
+  .b-ms-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding-bottom: 12px; border-bottom: 1px solid var(--b-rule); margin-bottom: 16px;
+  }
+  .b-ms-label { font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; color: var(--b-muted); }
+  .b-ms-body { display: grid; grid-template-columns: 1fr auto; gap: 22px; align-items: center; }
+  .b-quote {
+    font-family: var(--serif); font-size: 17px; line-height: 1.8; color: var(--b-ink);
+  }
+  .b-pen-ok { border-bottom: 2px solid var(--b-sage); background: rgba(30, 96, 69, 0.08); padding: 0 4px; }
+  .b-pen-err { text-decoration: line-through; text-decoration-color: var(--b-crimson); color: var(--b-crimson); margin-right: 4px; }
+  .b-margin-note {
+    margin-top: 12px; font-family: var(--mono); font-size: 11px; color: var(--b-sub);
+    padding-left: 12px; border-left: 2px solid var(--b-crimson);
+  }
+  .b-seal {
+    width: 96px; height: 96px; border-radius: 50%;
+    border: 2px solid var(--b-crimson); padding: 4px;
+    display: grid; place-items: center; transform: rotate(-6deg); flex-shrink: 0;
+  }
+  .b-seal-inner {
+    width: 100%; height: 100%; border-radius: 50%; border: 1px dashed var(--b-crimson);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: var(--b-crimson); text-align: center;
+  }
+  .b-seal-inner strong { font-family: var(--serif); font-size: 28px; line-height: 1; }
+  .b-seal-inner span { font-family: var(--mono); font-size: 8.5px; letter-spacing: .1em; margin-top: 3px; }
+
+  /* Indexed 6 Monographs */
+  .b-sec-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    border-bottom: 1px solid var(--b-rule-strong); padding-bottom: 8px; margin-bottom: 18px;
+  }
+  .b-sec-head h2 { font-family: var(--serif); font-size: 20px; font-weight: 700; }
+  .b-sec-head span { font-family: var(--mono); font-size: 10.5px; color: var(--b-muted); letter-spacing: .08em; }
+  .b-index-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  .b-index-card {
+    background: var(--b-paper); border: 1px solid var(--b-rule); padding: 18px 20px;
+    border-top: 3px solid var(--b-ink); transition: transform .2s ease, box-shadow .2s ease, border-top-color .2s ease;
+    cursor: pointer;
+  }
+  .b-index-card:hover { transform: translateY(-3px); border-top-color: var(--b-crimson); box-shadow: 0 12px 24px rgba(0,0,0,0.06); }
+  .b-idx-top { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+  .b-idx-num { font-family: var(--mono); font-size: 11px; color: var(--b-crimson); font-weight: 700; }
+  .b-idx-stat { font-family: var(--mono); font-size: 10.5px; color: var(--b-muted); }
+  .b-index-card h3 { font-family: var(--serif); font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+  .b-index-card p { font-size: 12.5px; color: var(--b-sub); line-height: 1.65; }
+
+  /* B Right Folio Column */
+  .b-folio {
+    display: flex; flex-direction: column; gap: 22px;
+    padding-left: 28px; border-left: 1px solid var(--b-rule);
+  }
+  .b-folio-box { background: var(--b-paper); border: 1px solid var(--b-rule); padding: 20px; }
+  .b-folio-title {
+    font-family: var(--mono); font-size: 10.5px; letter-spacing: .14em; color: var(--b-muted);
+    text-transform: uppercase; padding-bottom: 10px; border-bottom: 1px solid var(--b-rule); margin-bottom: 14px;
+    display: flex; justify-content: space-between;
+  }
+  .b-sched-row {
+    display: grid; grid-template-columns: 54px 1fr; gap: 10px; padding: 10px 0;
+    border-bottom: 1px dashed var(--b-rule);
+  }
+  .b-sched-row:last-child { border-bottom: 0; padding-bottom: 0; }
+  .b-sched-hr { font-family: var(--serif); font-size: 15px; font-weight: 700; color: var(--b-indigo); }
+  .b-sched-info strong { display: block; font-size: 13.5px; font-weight: 650; }
+  .b-sched-info small { font-size: 11.5px; color: var(--b-muted); }
+  .b-ddl-row { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px dashed var(--b-rule); font-size: 13px; }
+  .b-ddl-row:last-child { border-bottom: 0; }
+  .b-ddl-tag { font-family: var(--mono); font-size: 10.5px; color: var(--b-crimson); font-weight: 700; }
+  .b-vocab-slip {
+    background: var(--b-paper-alt); border: 1px solid var(--b-rule); padding: 16px;
+    cursor: pointer; transition: transform .2s ease;
+  }
+  .b-vocab-slip:hover { transform: rotate(-0.6deg); }
+  .b-vocab-slip strong { font-family: var(--serif); font-size: 22px; display: block; }
+  .b-vocab-slip small { font-family: var(--mono); font-size: 11px; color: var(--b-muted); }
+  .b-vocab-slip p { font-size: 12.5px; color: var(--b-sub); margin-top: 8px; line-height: 1.6; }
+
+
+  /* ==========================================================================
+     CONCEPT C: 精密科研仪器 (Linear × Vercel × Teenage Engineering)
+     ========================================================================== */
+  .stage-c {
+    --c-bg: #08090b;
+    --c-panel: #0e1014;
+    --c-panel-2: #14171d;
+    --c-line: rgba(255, 255, 255, 0.11);
+    --c-line-strong: rgba(255, 255, 255, 0.24);
+    --c-text: #f0f2f5;
+    --c-sub: #9aa3b2;
+    --c-muted: #646d7a;
+    --c-lime: #c8f57a;
+    --c-lime-ink: #0a1004;
+    --c-cyan: #5ad8c8;
+    --c-amber: #f5b942;
+    --c-dot: rgba(255, 255, 255, 0.08);
+    background-color: var(--c-bg);
+    background-image: radial-gradient(var(--c-dot) 1px, transparent 1px);
+    background-size: 22px 22px;
+    color: var(--c-text);
+  }
+  body.light .stage-c {
+    --c-bg: #f3f4f6;
+    --c-panel: #ffffff;
+    --c-panel-2: #f8f9fb;
+    --c-line: rgba(15, 23, 42, 0.11);
+    --c-line-strong: rgba(15, 23, 42, 0.26);
+    --c-text: #0f1318;
+    --c-sub: #475261;
+    --c-muted: #727d8d;
+    --c-lime: #3f7a08;
+    --c-lime-ink: #ffffff;
+    --c-cyan: #0b8a7d;
+    --c-amber: #b87307;
+    --c-dot: rgba(15, 23, 42, 0.1);
+  }
+
+  .c-wrap { max-width: 1360px; margin: 0 auto; padding: 18px clamp(16px, 3vw, 36px) 60px; }
+
+  /* Instrument Telemetry Header */
+  .c-telem {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 10px 14px; background: var(--c-panel); border: 1px solid var(--c-line);
+    border-radius: 8px; margin-bottom: 16px; font-family: var(--mono); font-size: 11px;
+  }
+  .c-telem-left, .c-telem-right { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .c-led { display: inline-flex; align-items: center; gap: 6px; color: var(--c-lime); font-weight: 600; }
+  .c-led i { width: 7px; height: 7px; border-radius: 50%; background: var(--c-lime); box-shadow: 0 0 8px var(--c-lime); display: inline-block; }
+  .c-keycap {
+    display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 5px;
+    background: var(--c-panel-2); border: 1px solid var(--c-line-strong);
+    box-shadow: 0 2px 0 var(--c-line); color: var(--c-text); font-size: 10.5px;
+  }
+
+  /* Crosshair precision panel */
+  .c-panel {
+    position: relative; background: var(--c-panel); border: 1px solid var(--c-line);
+    border-radius: 8px; padding: 20px;
+  }
+  .c-panel::before, .c-panel::after {
+    content: "+"; position: absolute; font-family: var(--mono); font-size: 11px;
+    color: var(--c-muted); line-height: 1; pointer-events: none;
+  }
+  .c-panel::before { top: 6px; left: 8px; }
+  .c-panel::after { bottom: 6px; right: 8px; }
+
+  .c-hero-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .c-kicker { font-family: var(--mono); font-size: 10.5px; color: var(--c-cyan); letter-spacing: .12em; margin-bottom: 10px; }
+  .c-title { font-size: clamp(24px, 2.5vw, 34px); font-weight: 700; letter-spacing: -0.03em; line-height: 1.18; }
+  .c-title mark { background: var(--c-lime); color: var(--c-lime-ink); padding: 0 7px; border-radius: 4px; }
+  .c-sub { color: var(--c-sub); font-size: 13px; margin-top: 10px; line-height: 1.65; }
+
+  /* Segmented LED Progress Bar */
+  .c-led-bar-wrap { margin-top: 20px; }
+  .c-led-meta { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--c-muted); margin-bottom: 8px; }
+  .c-led-meta b { color: var(--c-lime); }
+  .c-led-segs { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; height: 14px; }
+  .c-led-seg { border-radius: 2px; background: var(--c-panel-2); border: 1px solid var(--c-line); }
+  .c-led-seg.on { background: var(--c-lime); border-color: var(--c-lime); box-shadow: 0 0 8px rgba(200, 245, 122, 0.25); }
+  .c-led-seg.mid { background: var(--c-cyan); border-color: var(--c-cyan); }
+
+  /* Telemetry Visualizations Panel */
+  .c-viz-grid { display: grid; grid-template-columns: 1fr 122px; gap: 16px; align-items: center; }
+  .c-heat-label { font-family: var(--mono); font-size: 10px; color: var(--c-muted); margin-bottom: 8px; display: flex; justify-content: space-between; }
+  .c-heatmap { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; }
+  .c-cell { aspect-ratio: 1; border-radius: 3px; background: var(--c-panel-2); border: 1px solid var(--c-line); transition: transform .15s ease; }
+  .c-cell:hover { transform: scale(1.25); }
+  .c-cell.l1 { background: rgba(200, 245, 122, 0.22); border-color: rgba(200, 245, 122, 0.3); }
+  .c-cell.l2 { background: rgba(200, 245, 122, 0.48); border-color: rgba(200, 245, 122, 0.55); }
+  .c-cell.l3 { background: var(--c-lime); border-color: var(--c-lime); }
+  .c-gauge-box { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .c-gauge-val { font-family: var(--mono); font-size: 24px; font-weight: 700; color: var(--c-cyan); margin-top: -12px; }
+  .c-gauge-sub { font-family: var(--mono); font-size: 9.5px; color: var(--c-muted); margin-top: 2px; }
+
+  .c-main-grid { display: grid; grid-template-columns: 1.65fr 0.95fr; gap: 16px; }
+  .c-mod-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .c-mod {
+    background: var(--c-panel); border: 1px solid var(--c-line); border-radius: 8px;
+    padding: 16px; display: flex; flex-direction: column; gap: 10px; cursor: pointer;
+    transition: border-color .18s ease, background .18s ease, transform .18s ease;
+  }
+  .c-mod:hover { border-color: var(--c-lime); background: var(--c-panel-2); transform: translateY(-2px); }
+  .c-mod-head { display: flex; align-items: center; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: var(--c-muted); }
+  .c-mod-head kbd { padding: 1px 6px; border-radius: 4px; border: 1px solid var(--c-line-strong); color: var(--c-lime); }
+  .c-mod h3 { font-size: 14.5px; font-weight: 650; letter-spacing: -0.01em; }
+  .c-mod p { font-size: 11.5px; color: var(--c-sub); line-height: 1.55; }
+  .c-mod-foot { margin-top: auto; padding-top: 10px; border-top: 1px dashed var(--c-line); display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; color: var(--c-cyan); }
+
+  /* Chronograph Schedule Ruler */
+  .c-ruler-row {
+    display: grid; grid-template-columns: 52px 1fr auto; gap: 10px; align-items: center;
+    padding: 10px 10px; border-radius: 6px; border: 1px solid var(--c-line); background: var(--c-panel-2);
+    margin-bottom: 8px; font-size: 12.5px;
+  }
+  .c-ruler-row.active { border-color: var(--c-lime); box-shadow: 0 0 0 1px var(--c-lime) inset; }
+  .c-ruler-t { font-family: var(--mono); font-size: 11px; color: var(--c-muted); }
+  .c-ruler-badge { font-family: var(--mono); font-size: 10px; padding: 2px 6px; border-radius: 4px; background: rgba(200,245,122,0.14); color: var(--c-lime); }
+  .c-ddl-mono { font-family: var(--mono); font-size: 11px; color: var(--c-amber); }
+
+
+  /* ==========================================================================
+     CONCEPT D: 流体光影 AI 原生台 (Perplexity × NotebookLM × Framer)
+     ========================================================================== */
+  .stage-d {
+    --d-bg: #0a0b0f;
+    --d-surface: #12141c;
+    --d-surface-2: #181b26;
+    --d-border: rgba(255, 255, 255, 0.09);
+    --d-border-strong: rgba(255, 255, 255, 0.17);
+    --d-text: #f5f7fb;
+    --d-sub: #a0a8ba;
+    --d-muted: #697286;
+    --d-accent: #7c8cff;
+    --d-accent-2: #38e2c4;
+    background: var(--d-bg);
+    color: var(--d-text);
+    overflow: hidden;
+  }
+  body.light .stage-d {
+    --d-bg: #f6f7fb;
+    --d-surface: #ffffff;
+    --d-surface-2: #f1f3f9;
+    --d-border: rgba(15, 23, 42, 0.085);
+    --d-border-strong: rgba(15, 23, 42, 0.16);
+    --d-text: #111521;
+    --d-sub: #4b556b;
+    --d-muted: #788299;
+    --d-accent: #4f46e5;
+    --d-accent-2: #0d9488;
+  }
+
+  /* Top silk aurora band */
+  .d-silk {
+    position: absolute; top: -140px; left: 50%; transform: translateX(-50%);
+    width: min(1100px, 110vw); height: 340px; pointer-events: none; z-index: 0;
+    background: radial-gradient(ellipse at 50% 45%, rgba(99, 102, 241, 0.28), rgba(56, 226, 196, 0.18) 45%, transparent 74%);
+    filter: blur(55px);
+  }
+  body.light .d-silk {
+    background: radial-gradient(ellipse at 50% 45%, rgba(99, 102, 241, 0.18), rgba(20, 184, 166, 0.14) 45%, transparent 74%);
+  }
+
+  .d-wrap { position: relative; z-index: 1; max-width: 1180px; margin: 0 auto; padding: 20px clamp(16px, 3vw, 36px) 60px; }
+
+  .d-nav {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    margin-bottom: 34px;
+  }
+  .d-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14.5px; letter-spacing: -0.02em; }
+  .d-brand-orb {
+    width: 28px; height: 28px; border-radius: 9px;
+    background: conic-gradient(from 120deg, #38e2c4, #7c8cff, #e879f9, #38e2c4);
+    box-shadow: 0 4px 16px rgba(124, 140, 255, 0.35);
+  }
+  .d-nav-right { display: flex; align-items: center; gap: 8px; }
+  .d-chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
+    background: var(--d-surface); border: 1px solid var(--d-border); font-size: 12px; color: var(--d-sub);
+  }
+  .d-chip b { color: var(--d-text); }
+
+  /* Centered Omni-Bar Hero */
+  .d-hero { text-align: center; max-width: 780px; margin: 0 auto 28px; }
+  .d-badge {
+    display: inline-flex; align-items: center; gap: 7px; padding: 5px 13px; border-radius: 999px;
+    background: var(--d-surface); border: 1px solid var(--d-border-strong);
+    font-size: 11.5px; color: var(--d-sub); margin-bottom: 16px;
+  }
+  .d-badge i { width: 6px; height: 6px; border-radius: 50%; background: var(--d-accent-2); display: inline-block; }
+  .d-hero h1 {
+    font-size: clamp(28px, 3.6vw, 44px); font-weight: 750; letter-spacing: -0.038em; line-height: 1.15;
+    margin-bottom: 12px;
+  }
+  .d-hero p { font-size: 14.5px; color: var(--d-sub); line-height: 1.6; }
+
+  /* Glowing Omni-Bar */
+  @property --angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+  @keyframes spinGlow { to { --angle: 360deg; } }
+  .d-omni-shell {
+    margin: 24px auto 14px; padding: 1.5px; border-radius: 22px;
+    background: conic-gradient(from var(--angle), rgba(56,226,196,0.75), rgba(124,140,255,0.75), rgba(232,121,249,0.5), rgba(56,226,196,0.75));
+    animation: spinGlow 7s linear infinite;
+    box-shadow: 0 22px 60px rgba(79, 70, 229, 0.18);
+    text-align: left;
+  }
+  .d-omni-inner {
+    background: var(--d-surface); border-radius: 20.5px; padding: 14px 16px 12px;
+  }
+  .d-omni-modes { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .d-mode-tab {
+    padding: 5px 12px; border-radius: 999px; border: 1px solid transparent;
+    background: transparent; color: var(--d-sub); font-size: 12px; font-weight: 550;
+    transition: all .18s ease;
+  }
+  .d-mode-tab:hover { color: var(--d-text); background: var(--d-surface-2); }
+  .d-mode-tab.active {
+    background: var(--d-surface-2); color: var(--d-text); border-color: var(--d-border-strong);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+  }
+  .d-omni-row { display: flex; align-items: center; gap: 10px; }
+  .d-omni-row input {
+    flex: 1; border: 0; background: transparent; outline: 0; font-size: 15px; padding: 6px 4px; color: var(--d-text);
+  }
+  .d-omni-row input::placeholder { color: var(--d-muted); }
+  .d-omni-send {
+    width: 38px; height: 38px; border-radius: 12px; border: 0;
+    background: linear-gradient(135deg, #38e2c4, #6366f1); color: #fff;
+    display: grid; place-items: center; flex-shrink: 0; font-weight: 700;
+    transition: transform .18s ease, filter .18s ease;
+  }
+  .d-omni-send:hover { transform: scale(1.06); filter: brightness(1.08); }
+
+  .d-prompts { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+  .d-prompt-pill {
+    padding: 6px 12px; border-radius: 999px; border: 1px solid var(--d-border);
+    background: var(--d-surface); color: var(--d-sub); font-size: 12px;
+    transition: all .18s ease;
+  }
+  .d-prompt-pill:hover { color: var(--d-text); border-color: var(--d-accent-2); transform: translateY(-1px); }
+
+  /* Compact Live Status Strip */
+  .d-status-strip {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 11px 18px; border-radius: 16px; background: var(--d-surface); border: 1px solid var(--d-border);
+    margin: 26px 0 22px; font-size: 12.5px; color: var(--d-sub);
+  }
+  .d-st-item { display: inline-flex; align-items: center; gap: 8px; }
+  .d-st-item b { color: var(--d-text); font-weight: 600; }
+  .d-st-dot { width: 7px; height: 7px; border-radius: 50%; }
+
+  /* Cinematic 3x2 Live Diorama Gallery */
+  .d-gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .d-card {
+    background: var(--d-surface); border: 1px solid var(--d-border); border-radius: 20px;
+    overflow: hidden; display: flex; flex-direction: column; cursor: pointer;
+    transition: transform .26s cubic-bezier(.22,1,.36,1), border-color .25s ease, box-shadow .25s ease;
+  }
+  .d-card:hover { transform: translateY(-4px); border-color: var(--d-border-strong); box-shadow: 0 20px 44px rgba(0,0,0,0.22); }
+  body.light .d-card:hover { box-shadow: 0 18px 40px rgba(15,23,42,0.08); }
+
+  .d-diorama {
+    height: 132px; padding: 14px; position: relative; overflow: hidden;
+    background: var(--d-surface-2); border-bottom: 1px solid var(--d-border);
+    display: flex; flex-direction: column; justify-content: center; gap: 8px;
+  }
+  .d-card-body { padding: 16px 18px 18px; }
+  .d-card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; }
+  .d-card-body h3 { font-size: 15px; font-weight: 650; letter-spacing: -0.015em; }
+  .d-card-body p { font-size: 12px; color: var(--d-sub); line-height: 1.6; }
+  .d-mini-pill { font-family: var(--mono); font-size: 10px; padding: 2px 8px; border-radius: 999px; background: var(--d-surface-2); color: var(--d-sub); border: 1px solid var(--d-border); }
+
+  /* Diorama micro widgets */
+  .dio-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .dio-src { font-size: 10.5px; padding: 4px 8px; border-radius: 8px; background: var(--d-surface); border: 1px solid var(--d-border); font-weight: 600; }
+  .dio-diff { font-size: 11px; padding: 7px 10px; border-radius: 9px; background: var(--d-surface); border: 1px solid var(--d-border); line-height: 1.5; }
+  .dio-del { color: #fb7185; text-decoration: line-through; background: rgba(251,113,133,0.13); padding: 0 4px; border-radius: 4px; }
+  .dio-add { color: #34d399; background: rgba(52,211,153,0.14); padding: 0 4px; border-radius: 4px; font-weight: 600; }
+  .dio-bubbles { display: flex; gap: 8px; justify-content: center; }
+  .dio-b { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--d-border-strong); display: grid; place-items: center; font-family: var(--mono); font-size: 12px; font-weight: 600; background: var(--d-surface); }
+  .dio-b.ok { background: #10b981; border-color: #10b981; color: #fff; box-shadow: 0 4px 14px rgba(16,185,129,0.35); }
+  .dio-grid-mini { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+  .dio-slot { height: 24px; border-radius: 6px; background: var(--d-surface); border: 1px solid var(--d-border); }
+  .dio-slot.c1 { background: rgba(99,102,241,0.28); border-color: rgba(99,102,241,0.5); }
+  .dio-slot.c2 { background: rgba(56,226,196,0.28); border-color: rgba(56,226,196,0.5); }
+  .dio-slot.c3 { background: rgba(251,191,36,0.28); border-color: rgba(251,191,36,0.5); }
+  .dio-slot.c4 { background: rgba(244,114,182,0.28); border-color: rgba(244,114,182,0.5); }
+
+  /* ==========================================================================
+     RESPONSIVE
+     ========================================================================== */
+  @media (max-width: 1024px) {
+    .a-shell { grid-template-columns: 1fr; }
+    .a-sidebar { display: none; }
+    .a-hero, .b-desk, .c-hero-grid, .c-main-grid { grid-template-columns: 1fr; }
+    .b-folio { padding-left: 0; border-left: 0; border-top: 1px solid var(--b-rule); padding-top: 24px; }
+    .a-span-7, .a-span-5, .a-span-4 { grid-column: span 12; }
+    .d-gallery, .c-mod-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 640px) {
+    .b-index-grid, .d-gallery, .c-mod-grid { grid-template-columns: 1fr; }
+    .a-audit-preview, .b-ms-body, .c-viz-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body class="dark">
+
+<div class="toast" id="toast" role="status"></div>
+
+<!-- =========================================================================
+     CONCEPT A · 空间琉璃指挥舱 (Apple Vision × Arc × Raycast)
+     ========================================================================= -->
+<section class="stage stage-a active" id="stage-A" aria-label="方向 A：空间琉璃指挥舱">
+  <div class="a-aurora" aria-hidden="true">
+    <div class="a-orb a-orb-1"></div>
+    <div class="a-orb a-orb-2"></div>
+    <div class="a-orb a-orb-3"></div>
+  </div>
+
+  <div class="a-shell">
+    <aside class="a-glass a-sidebar">
+      <div class="a-brand">
+        <div class="a-logo">E</div>
+        <div>
+          <h1>循证学习工作台</h1>
+          <small>EVIDENCE OS · V1.0</small>
+        </div>
+      </div>
+
+      <nav class="a-nav">
+        <button class="a-nav-item active" onclick="ping('当前在：今日总览')"><span class="a-nav-dot" style="background:#5eead4"></span>今日总览</button>
+        <button class="a-nav-item" onclick="ping('进入：一手检索（Perplexity 旗舰版）')"><span class="a-nav-dot" style="background:#60a5fa"></span>一手检索<span class="a-nav-badge">直连</span></button>
+        <button class="a-nav-item" onclick="ping('进入：依据核查（FActScore 审稿台）')"><span class="a-nav-dot" style="background:#34d399"></span>依据核查<span class="a-nav-badge">92分</span></button>
+        <button class="a-nav-item" onclick="ping('进入：辅助学习（Studio 概念实验室）')"><span class="a-nav-dot" style="background:#a3f77b"></span>辅助学习</button>
+        <button class="a-nav-item" onclick="ping('进入：循证刷题（76 套四级真题）')"><span class="a-nav-dot" style="background:#fbbf24"></span>循证刷题<span class="a-nav-badge">4675</span></button>
+        <button class="a-nav-item" onclick="ping('进入：英语词卡（13,582 词库）')"><span class="a-nav-dot" style="background:#fb7185"></span>英语词卡<span class="a-nav-badge">14待背</span></button>
+        <button class="a-nav-item" onclick="ping('进入：本周课表（1-20周点阵）')"><span class="a-nav-dot" style="background:#a78bfa"></span>本周课表</button>
+      </nav>
+
+      <div class="a-side-card">
+        <div class="a-side-card-head">
+          <span><i class="a-live-dot"></i>本机零泄露隐私模式</span>
+          <span style="font-family:var(--mono)">LOCAL</span>
+        </div>
+        <strong>所有材料与密钥留在本机</strong>
+        <p>直连 arXiv · PubMed · OpenAlex · 官方统计局一手通道</p>
+      </div>
+    </aside>
+
+    <main class="a-main">
+      <header class="a-glass a-topbar">
+        <div class="a-crumbs">
+          <span>方向 A · 空间琉璃指挥舱</span>
+          <span>/</span>
+          <strong>星期三 · 11月25日 · 第 13 教学周</strong>
+        </div>
+        <div class="a-pill-group">
+          <button class="a-pill" onclick="ping('番茄钟已启动：25:00 深度学习')">🍅 25:00 · 专注</button>
+          <button class="a-pill" onclick="ping('打开全局命令面板')">⌘ 搜索工作台 <kbd>Ctrl K</kbd></button>
+          <button class="a-pill" onclick="ping('打开统一复习卡：14 张到期')">复习卡 <strong style="color:var(--a-emerald)">14</strong></button>
+        </div>
+      </header>
+
+      <section class="a-hero">
+        <div class="a-glass a-hero-left spotlight">
+          <div>
+            <div class="a-eyebrow">● 连续循证学习 12 天 · 本周已核查 28 条论文论断</div>
+            <h2 class="a-hero-title">下午好，今天让每个结论<span>有据可查。</span></h2>
+            <p class="a-hero-sub">距离 14:00《机器学习》开课还有 1 小时 38 分。你有 14 张间隔重复词卡到期、1 篇组会论文待复核。</p>
+          </div>
+          <div class="a-cmd-bar">
+            <input type="text" placeholder="输入论断查一手出处、拖入 PDF 审稿，或搜 4,675 道真题…" onkeydown="if(event.key==='Enter')ping('正在直连一手来源检索：'+this.value)">
+            <button class="a-cmd-go" onclick="ping('直连一手检索已触发')">立即溯源 →</button>
+          </div>
+        </div>
+
+        <div class="a-glass a-ring-card spotlight">
+          <div class="a-ring-wrap">
+            <svg viewBox="0 0 160 160">
+              <defs>
+                <linearGradient id="ring1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#a3f77b"/><stop offset="100%" stop-color="#2dd4bf"/></linearGradient>
+                <linearGradient id="ring2" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#818cf8"/><stop offset="100%" stop-color="#38bdf8"/></linearGradient>
+                <linearGradient id="ring3" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#fb7185"/><stop offset="100%" stop-color="#fbbf24"/></linearGradient>
+              </defs>
+              <circle cx="80" cy="80" r="66" fill="none" stroke="rgba(128,128,128,0.16)" stroke-width="11"/>
+              <circle cx="80" cy="80" r="66" fill="none" stroke="url(#ring1)" stroke-width="11" stroke-linecap="round" stroke-dasharray="414.7" stroke-dashoffset="62"/>
+              <circle cx="80" cy="80" r="51" fill="none" stroke="rgba(128,128,128,0.16)" stroke-width="10"/>
+              <circle cx="80" cy="80" r="51" fill="none" stroke="url(#ring2)" stroke-width="10" stroke-linecap="round" stroke-dasharray="320.4" stroke-dashoffset="80"/>
+              <circle cx="80" cy="80" r="37" fill="none" stroke="rgba(128,128,128,0.16)" stroke-width="9"/>
+              <circle cx="80" cy="80" r="37" fill="none" stroke="url(#ring3)" stroke-width="9" stroke-linecap="round" stroke-dasharray="232.5" stroke-dashoffset="42"/>
+            </svg>
+            <div class="a-ring-center">
+              <strong>85%</strong>
+              <span>今日能量环</span>
+            </div>
+          </div>
+          <div class="a-ring-legend">
+            <div class="a-ring-stat"><b style="color:var(--a-lime)">18/20</b><small>词卡打卡</small></div>
+            <div class="a-ring-stat"><b style="color:var(--a-indigo)">75 min</b><small>番茄专注</small></div>
+            <div class="a-ring-stat"><b style="color:var(--a-rose)">8/10</b><small>真题精刷</small></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="a-bento">
+        <article class="a-glass a-card a-span-7 spotlight" onclick="ping('打开：依据核查 · 深度 AI 审稿台')">
+          <div class="a-card-head">
+            <div class="a-card-title"><span class="a-nav-dot" style="background:#34d399"></span>依据核查 · 论文自检台</div>
+            <span class="a-tag">FActScore · Grammarly Diff · Scite</span>
+          </div>
+          <div class="a-audit-preview">
+            <div class="a-audit-line">
+              「Transformer 在 WMT 2014 英德翻译任务上取得 <span class="a-hl-ok">28.4 BLEU [支持 · P.8]</span>，且训练成本仅为前序最优模型的 <span class="a-hl-warn">1/100 [待核对 · 原文为极小比例]</span>。」
+            </div>
+            <div class="a-score-pill">
+              <strong>92</strong>
+              <span>FACTSCORE</span>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--a-sub);">
+            <span>支持拖入 PDF / DOCX / PPTX 整篇一键抽句自检与答辩追问模拟</span>
+            <strong style="color:var(--a-emerald)">继续上次审稿 →</strong>
+          </div>
+        </article>
+
+        <article class="a-glass a-card a-span-5 spotlight">
+          <div class="a-card-head">
+            <div class="a-card-title"><span class="a-nav-dot" style="background:#a78bfa"></span>今日课表 & 截稿倒计时</div>
+            <span class="a-tag">第 13 周 · 单周</span>
+          </div>
+          <div class="a-timeline">
+            <div class="a-tl-item now" onclick="ping('打开课程空间：机器学习')">
+              <span class="a-tl-time">14:00</span>
+              <span class="a-tl-name">机器学习 · 教三 204</span>
+              <span class="a-tl-meta" style="color:var(--a-emerald)">下节</span>
+            </div>
+            <div class="a-tl-item" onclick="ping('打开课程空间：文献阅读与写作')">
+              <span class="a-tl-time">16:00</span>
+              <span class="a-tl-name">学术写作 · 研楼 B301</span>
+              <span class="a-tl-meta">2 节</span>
+            </div>
+            <div class="a-tl-item" onclick="ping('查看 DDL 列表')">
+              <span class="a-tl-time">DDL</span>
+              <span class="a-tl-name">组会综述初稿提交</span>
+              <span class="a-ddl-chip">剩 2 天</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="a-glass a-card a-span-4 spotlight" onclick="ping('进入：一手检索旗舰版')">
+          <div class="a-card-head">
+            <div class="a-card-title"><span class="a-nav-dot" style="background:#60a5fa"></span>一手检索 · 学术共识</div>
+            <span class="a-tag">7 列矩阵导出</span>
+          </div>
+          <div class="a-cite-row">
+            <span class="a-cite">[1] arXiv 2024</span>
+            <span class="a-cite">[2] Nature</span>
+            <span class="a-cite">[3] PubMed</span>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--a-sub);margin-bottom:6px;">
+              <span>最近检索共识度</span><strong style="color:var(--a-emerald)">76% 支持</strong>
+            </div>
+            <div class="a-consensus"><div class="a-c-yes"></div><div class="a-c-mid"></div><div class="a-c-no"></div></div>
+          </div>
+        </article>
+
+        <article class="a-glass a-card a-span-4 spotlight" onclick="ping('进入：循证刷题 · 76 套四级真题')">
+          <div class="a-card-head">
+            <div class="a-card-title"><span class="a-nav-dot" style="background:#fbbf24"></span>循证刷题 · 真题库</div>
+            <span class="a-tag">4,675 题</span>
+          </div>
+          <div style="display:flex;align-items:baseline;gap:8px;">
+            <strong style="font-size:28px;font-weight:750;font-variant-numeric:tabular-nums;">76</strong>
+            <span style="font-size:12px;color:var(--a-sub);">套 2015–2026 四级全真卷 + 希沃草稿白板</span>
+          </div>
+          <div style="font-size:12px;color:var(--a-amber);">薄弱章节：长篇阅读匹配 · 待消灭错题 6 道 →</div>
+        </article>
+
+        <article class="a-glass a-card a-span-4 spotlight">
+          <div class="a-card-head">
+            <div class="a-card-title"><span class="a-nav-dot" style="background:#fb7185"></span>英语词卡 · 点卡翻转</div>
+            <span class="a-tag">13,582 词</span>
+          </div>
+          <div class="flip-card" onclick="toggleFlip(this)" data-flipped="0">
+            <div class="flip-word">corroborate</div>
+            <div class="flip-phonetic">/kəˈrɒbəreɪt/ · CET-6 / 学术高频</div>
+            <div class="flip-meaning" data-front="点击卡片查看释义与循证例句 ↻" data-back="v. 证实，确证（以新证据支持某论断）· “Primary sources corroborate the claim.”">点击卡片查看释义与循证例句 ↻</div>
+          </div>
+        </article>
+      </section>
+    </main>
+  </div>
+</section>
+
+<!-- =========================================================================
+     CONCEPT B · 现代学院社论美学 (Craft.do × Nature / 剑桥学术期刊)
+     ========================================================================= -->
+<section class="stage stage-b" id="stage-B" hidden aria-label="方向 B：现代学院社论美学">
+  <div class="b-wrap">
+    <header class="b-masthead">
+      <div class="b-mast-left">
+        <div class="b-mast-brand">循证学习工作台</div>
+        <div class="b-mast-meta">EVIDENCE STUDY HUB · VOL. 2026 · NO. 11 · 星期三 11月25日</div>
+      </div>
+      <nav class="b-mast-nav">
+        <button class="b-mast-link active" onclick="ping('当前：案头总览')">案头</button>
+        <button class="b-mast-link" onclick="ping('切换：一手检索')">检索</button>
+        <button class="b-mast-link" onclick="ping('切换：依据核查')">核查</button>
+        <button class="b-mast-link" onclick="ping('切换：辅助学习')">伴学</button>
+        <button class="b-mast-link" onclick="ping('切换：循证刷题')">题库</button>
+        <button class="b-mast-link" onclick="ping('切换：本周课表')">课表</button>
+      </nav>
+    </header>
+
+    <div class="b-desk">
+      <div>
+        <div class="b-issue-kicker">DIRECTION B · EDITORIAL SCHOLAR'S DESK · 连续研究第 12 日</div>
+        <h1 class="b-headline">让每一个学术结论，<br>都经得起<em>原文推敲</em>。</h1>
+        <p class="b-lead">
+          将一手文献溯源、论文逐句审稿、苏格拉底式概念精讲、4,675 道真题演练与四六级词卡收敛于同一张安静克制的学者案头。
+        </p>
+
+        <div class="b-search-bar">
+          <span style="font-family:var(--mono);font-size:11px;color:var(--b-muted);">§ QUERY</span>
+          <input type="text" placeholder="输入论文论断、DOI 或关键词，直连 arXiv / PubMed / 官方统计原表…" onkeydown="if(event.key==='Enter')ping('社论模式检索：'+this.value)">
+          <button class="b-search-btn" onclick="ping('启动一手文献溯源')">考证出处</button>
+        </div>
+
+        <article class="b-manuscript">
+          <div class="b-ms-top">
+            <span class="b-ms-label">MANUSCRIPT AUDIT · 最近审稿手稿 · WMT14_REPORT.PDF</span>
+            <span class="b-ms-label" style="color:var(--b-sage)">● 已核验 12 句 · 0 处撤稿引用</span>
+          </div>
+          <div class="b-ms-body">
+            <div>
+              <p class="b-quote">
+                “模型在 WMT 2014 英德任务上实现 <span class="b-pen-ok">28.4 BLEU</span>，较当时最佳集成模型提升超过 <span class="b-pen-err">5.0</span> <span class="b-pen-ok">2.0 BLEU</span>。”
+              </p>
+              <div class="b-margin-note">
+                批注 § 6.1 (P.8)：原文 Table 2 数值为 +2.0 BLEU，已通过词级红绿 Diff 生成可一键采纳的修订建议与 3 道导师答辩追问。
+              </div>
+            </div>
+            <div class="b-seal" title="FActScore 依据健康度">
+              <div class="b-seal-inner">
+                <strong>92</strong>
+                <span>FACTSCORE</span>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <div class="b-sec-head">
+          <h2>六大研究工坊</h2>
+          <span>INDEX 01 — 06</span>
+        </div>
+        <div class="b-index-grid">
+          <article class="b-index-card" onclick="ping('打开 01 一手检索')">
+            <div class="b-idx-top"><span class="b-idx-num">01 / PRIMARY</span><span class="b-idx-stat">7 列矩阵</span></div>
+            <h3>一手检索</h3>
+            <p>直连论文原文、官方统计与技术文档，呈现行内引用胶囊、共识分布条与撤稿警示。</p>
+          </article>
+          <article class="b-index-card" onclick="ping('打开 02 依据核查')">
+            <div class="b-idx-top"><span class="b-idx-num">02 / AUDIT</span><span class="b-idx-stat">FActScore</span></div>
+            <h3>依据核查</h3>
+            <p>左栏原文热力定位，右栏整篇智能抽句自检，支持词级修订与外部一手补证闭环。</p>
+          </article>
+          <article class="b-index-card" onclick="ping('打开 03 辅助学习')">
+            <div class="b-idx-top"><span class="b-idx-num">03 / STUDIO</span><span class="b-idx-stat">思维导图</span></div>
+            <h3>辅助学习</h3>
+            <p>互动概念实验室与阶梯式导师追问，拒绝直接甩答案，真正走通推导链条。</p>
+          </article>
+          <article class="b-index-card" onclick="ping('打开 04 循证刷题')">
+            <div class="b-idx-top"><span class="b-idx-num">04 / ARCHIVE</span><span class="b-idx-stat">4,675 题</span></div>
+            <h3>循证刷题</h3>
+            <p>内置 76 套四级历年真题与考研竞赛题库，配希沃级草稿白板与错题连对消灭机制。</p>
+          </article>
+          <article class="b-index-card" onclick="ping('打开 05 英语词卡')">
+            <div class="b-idx-top"><span class="b-idx-num">05 / LEXICON</span><span class="b-idx-stat">13,582 词</span></div>
+            <h3>英语词卡</h3>
+            <p>四六级与考研离线词库，FSRS/SM-2 间隔重复排期，支持文章划词即查入卡。</p>
+          </article>
+          <article class="b-index-card" onclick="ping('打开 06 本周课表')">
+            <div class="b-idx-top"><span class="b-idx-num">06 / FOLIO</span><span class="b-idx-stat">1–20 周</span></div>
+            <h3>本周课表</h3>
+            <p>单双周点阵与 AI 截图识课表，点击任意课程直达关联题库、导师与复习卡。</p>
+          </article>
+        </div>
+      </div>
+
+      <aside class="b-folio">
+        <div class="b-folio-box">
+          <div class="b-folio-title"><span>TODAY'S LECTURES</span><span>第 13 周</span></div>
+          <div class="b-sched-row">
+            <div class="b-sched-hr">14:00</div>
+            <div class="b-sched-info"><strong>机器学习导论</strong><small>教三 204 · 关联复习卡 6 张</small></div>
+          </div>
+          <div class="b-sched-row">
+            <div class="b-sched-hr">16:00</div>
+            <div class="b-sched-info"><strong>学术英语与论文写作</strong><small>研楼 B301 · 论文自检待续</small></div>
+          </div>
+        </div>
+
+        <div class="b-folio-box">
+          <div class="b-folio-title"><span>DEADLINES</span><span>截稿倒计时</span></div>
+          <div class="b-ddl-row"><span>组会文献综述初稿</span><span class="b-ddl-tag">剩 2 天</span></div>
+          <div class="b-ddl-row"><span>2026 四级全真模考</span><span class="b-ddl-tag" style="color:var(--b-gold)">剩 4 天</span></div>
+          <div class="b-ddl-row"><span>数模算法实验报告</span><span class="b-ddl-tag" style="color:var(--b-sage)">剩 9 天</span></div>
+        </div>
+
+        <div class="b-folio-box">
+          <div class="b-folio-title"><span>DESK INDEX CARD</span><span>点卡翻面</span></div>
+          <div class="b-vocab-slip" onclick="toggleFlip(this)" data-flipped="0">
+            <strong>empirical</strong>
+            <small>/ɪmˈpɪrɪkəl/ · adj.</small>
+            <p class="flip-meaning" data-front="点击翻看释义与学术用法 ↻" data-back="以实验/观测为依据的，实证的。“Empirical evidence outweighs anecdote.”">点击翻看释义与学术用法 ↻</p>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================================
+     CONCEPT C · 精密科研仪器 (Linear × Vercel × Teenage Engineering)
+     ========================================================================= -->
+<section class="stage stage-c" id="stage-C" hidden aria-label="方向 C：精密科研仪器">
+  <div class="c-wrap">
+    <header class="c-telem">
+      <div class="c-telem-left">
+        <span class="c-led"><i></i>EVIDENCE_OS // v1.0</span>
+        <span style="color:var(--c-muted)">DIR_C · PRECISION INSTRUMENT</span>
+        <span style="color:var(--c-sub)">WK.13 · 2026-11-25</span>
+      </div>
+      <div class="c-telem-right">
+        <button class="c-keycap" onclick="ping('启动番茄计时器')">TIMER 25:00</button>
+        <button class="c-keycap" onclick="ping('打开 14 张到期复习卡')">DUE_CARDS <b style="color:var(--c-lime)">14</b></button>
+        <button class="c-keycap" onclick="ping('全局命令面板 Ctrl+K')">CMD <b style="color:var(--c-cyan)">⌘K</b></button>
+      </div>
+    </header>
+
+    <section class="c-hero-grid">
+      <div class="c-panel">
+        <div class="c-kicker">[ TELEMETRY · STREAK 12D · ZERO_LEAK_LOCAL ]</div>
+        <h1 class="c-title">循证学习工作台 <mark>PRO</mark><br>让每个结论都有原始坐标。</h1>
+        <p class="c-sub">全链路本地隐私存储 + 直连学术一手库。按 <span class="c-keycap">1</span>–<span class="c-keycap">6</span> 瞬时切入工坊，或按 <span class="c-keycap">⌘K</span> 检索全站知识与真题。</p>
+
+        <div class="c-led-bar-wrap">
+          <div class="c-led-meta">
+            <span>DAILY_QUOTA_COMPLETION // 词卡 18 + 刷题 8 + 专注 75m</span>
+            <b>85.0%</b>
+          </div>
+          <div class="c-led-segs" aria-label="今日完成度 85%">
+            <i class="c-led-seg on"></i><i class="c-led-seg on"></i><i class="c-led-seg on"></i><i class="c-led-seg on"></i>
+            <i class="c-led-seg on"></i><i class="c-led-seg on"></i><i class="c-led-seg on"></i><i class="c-led-seg on"></i>
+            <i class="c-led-seg on"></i><i class="c-led-seg on"></i><i class="c-led-seg on"></i><i class="c-led-seg on"></i>
+            <i class="c-led-seg on"></i><i class="c-led-seg on"></i><i class="c-led-seg mid"></i><i class="c-led-seg mid"></i>
+            <i class="c-led-seg mid"></i><i class="c-led-seg mid"></i><i class="c-led-seg mid"></i><i class="c-led-seg mid"></i>
+            <i class="c-led-seg"></i><i class="c-led-seg"></i><i class="c-led-seg"></i><i class="c-led-seg"></i>
+          </div>
+        </div>
+      </div>
+
+      <div class="c-panel">
+        <div class="c-viz-grid">
+          <div>
+            <div class="c-heat-label">
+              <span>70-DAY STUDY MATRIX</span>
+              <span style="color:var(--c-lime)">+24% vs 上周</span>
+            </div>
+            <div class="c-heatmap" id="cHeatmap"></div>
+            <div style="margin-top:12px;">
+              <div class="c-heat-label"><span>7D FOCUS SPARKLINE</span><span style="color:var(--c-cyan)">AVG 82m/d</span></div>
+              <svg viewBox="0 0 240 36" width="100%" height="36">
+                <polyline fill="none" stroke="var(--c-cyan)" stroke-width="2" points="2,28 40,22 78,25 116,13 154,16 192,8 232,5"/>
+                <circle cx="232" cy="5" r="3.5" fill="var(--c-lime)"/>
+              </svg>
+            </div>
+          </div>
+
+          <div class="c-gauge-box">
+            <svg viewBox="0 0 110 80" width="110" height="80">
+              <path d="M 14 68 A 42 42 0 1 1 96 68" fill="none" stroke="var(--c-line-strong)" stroke-width="8" stroke-linecap="round"/>
+              <path d="M 14 68 A 42 42 0 1 1 88 32" fill="none" stroke="var(--c-cyan)" stroke-width="8" stroke-linecap="round"/>
+            </svg>
+            <div class="c-gauge-val">92.4</div>
+            <div class="c-gauge-sub">FACTSCORE_AVG</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="c-main-grid">
+      <div class="c-mod-grid">
+        <article class="c-mod" onclick="ping('F1 一手检索')">
+          <div class="c-mod-head"><span>MOD_01</span><kbd>F1</kbd></div>
+          <h3>一手检索</h3>
+          <p>Perplexity 顶栏来源卡 + 共识条 + 7 列 Elicit 矩阵导出。</p>
+          <div class="c-mod-foot"><span>5 通道直连</span><span>READY →</span></div>
+        </article>
+        <article class="c-mod" onclick="ping('F2 依据核查')">
+          <div class="c-mod-head"><span>MOD_02</span><kbd>F2</kbd></div>
+          <h3>依据核查</h3>
+          <p>整篇论文抽句自检 + 词级 Diff + Scite 防造假核验。</p>
+          <div class="c-mod-foot"><span>SCORE 92</span><span>AUDIT →</span></div>
+        </article>
+        <article class="c-mod" onclick="ping('F3 辅助学习')">
+          <div class="c-mod-head"><span>MOD_03</span><kbd>F3</kbd></div>
+          <h3>辅助学习</h3>
+          <p>思维导图与 3 大交互概念实验室，阶梯式深度伴学。</p>
+          <div class="c-mod-foot"><span>STUDIO</span><span>OPEN →</span></div>
+        </article>
+        <article class="c-mod" onclick="ping('F4 循证刷题')">
+          <div class="c-mod-head"><span>MOD_04</span><kbd>F4</kbd></div>
+          <h3>循证刷题</h3>
+          <p>76 套四级历年真题按需加载 + 希沃草稿纸缩放网格。</p>
+          <div class="c-mod-foot"><span>4,675 Q</span><span>DRILL →</span></div>
+        </article>
+        <article class="c-mod" onclick="ping('F5 英语词卡')">
+          <div class="c-mod-head"><span>MOD_05</span><kbd>F5</kbd></div>
+          <h3>英语词卡</h3>
+          <p>四六级与考研 13,582 词离线间隔重复，划词即查。</p>
+          <div class="c-mod-foot"><span>14 DUE</span><span>REVIEW →</span></div>
+        </article>
+        <article class="c-mod" onclick="ping('F6 本周课表')">
+          <div class="c-mod-head"><span>MOD_06</span><kbd>F6</kbd></div>
+          <h3>本周课表</h3>
+          <p>单双周 + 1–20 周点阵 + AI 截图识课表 + 课程空间。</p>
+          <div class="c-mod-foot"><span>2 TODAY</span><span>GRID →</span></div>
+        </article>
+      </div>
+
+      <div class="c-panel">
+        <div class="c-heat-label" style="margin-bottom:12px;">
+          <span>CHRONOGRAPH // 今日课表 & DDL</span>
+          <span style="color:var(--c-lime)">NOW 12:24</span>
+        </div>
+        <div class="c-ruler-row active" onclick="ping('进入课程空间：机器学习')">
+          <span class="c-ruler-t">14:00</span>
+          <strong>机器学习 · 教三 204</strong>
+          <span class="c-ruler-badge">NEXT</span>
+        </div>
+        <div class="c-ruler-row" onclick="ping('进入课程空间：学术写作')">
+          <span class="c-ruler-t">16:00</span>
+          <strong>学术写作 · 研楼 B301</strong>
+          <span class="c-ruler-t">2H</span>
+        </div>
+        <div class="c-heat-label" style="margin:16px 0 10px;">
+          <span>DEADLINE_QUEUE</span>
+          <span>COUNTDOWN</span>
+        </div>
+        <div class="c-ruler-row">
+          <span class="c-ruler-t">DDL_01</span>
+          <span>组会综述初稿</span>
+          <span class="c-ddl-mono">T-02d 06h</span>
+        </div>
+        <div class="c-ruler-row" style="margin-bottom:0">
+          <span class="c-ruler-t">DDL_02</span>
+          <span>CET-4 全真模考</span>
+          <span class="c-ddl-mono">T-04d 18h</span>
+        </div>
+      </div>
+    </section>
+  </div>
+</section>
+
+<!-- =========================================================================
+     CONCEPT D · 流体光影 AI 原生台 (Perplexity × NotebookLM × Framer)
+     ========================================================================= -->
+<section class="stage stage-d" id="stage-D" hidden aria-label="方向 D：流体光影 AI 原生台">
+  <div class="d-silk" aria-hidden="true"></div>
+  <div class="d-wrap">
+    <header class="d-nav">
+      <div class="d-brand">
+        <div class="d-brand-orb"></div>
+        <span>循证学习工作台</span>
+      </div>
+      <div class="d-nav-right">
+        <span class="d-chip">方向 D · AI 原生超级台</span>
+        <button class="d-chip" onclick="ping('启动番茄专注 25:00')">🍅 <b>25:00</b></button>
+        <button class="d-chip" onclick="ping('打开统一复习卡')">复习卡 <b>14</b></button>
+        <button class="d-chip" onclick="ping('打开全局搜索 Ctrl+K')">⌘K</button>
+      </div>
+    </header>
+
+    <section class="d-hero">
+      <div class="d-badge"><i></i>Evidence Study Hub · 一手文献 · AI 审稿 · 真题词卡六合一</div>
+      <h1>把每一次提问、写作与刷题，<br>都锚定在一手证据上。</h1>
+      <p>无需切 6 个软件。直接在下方超级入口发起溯源、自检或伴学，或点进下方实时工作画布。</p>
+
+      <div class="d-omni-shell">
+        <div class="d-omni-inner">
+          <div class="d-omni-modes" id="dModes">
+            <button class="d-mode-tab active" data-ph="输入待核实的论断或论文关键词，直连 arXiv / PubMed / 官方统计…">🔍 一手检索</button>
+            <button class="d-mode-tab" data-ph="粘贴一段组会汇报或拖入 PDF/DOCX，AI 逐句打分并标红绿 Diff…">🛡️ 论文自检</button>
+            <button class="d-mode-tab" data-ph="输入卡壳的定理或概念，开启交互实验室与苏格拉底式推导…">✨ 辅助学习</button>
+            <button class="d-mode-tab" data-ph="搜 76 套四级真题、考研数学或四六级高频词汇…">📝 真题速练</button>
+          </div>
+          <div class="d-omni-row">
+            <input id="dOmniInput" type="text" placeholder="输入待核实的论断或论文关键词，直连 arXiv / PubMed / 官方统计…" onkeydown="if(event.key==='Enter')ping('Omni-Bar 已执行：'+this.value)">
+            <button class="d-omni-send" aria-label="发送" onclick="ping('Omni-Bar 已发送请求')">↑</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="d-prompts">
+        <button class="d-prompt-pill" onclick="fillOmni('Attention Is All You Need 在 WMT14 英德任务上的 BLEU 分数是多少？')">Attention 论文 BLEU 考证</button>
+        <button class="d-prompt-pill" onclick="fillOmni('导入我的开题报告 PDF，生成 FActScore 健康分与 3 个答辩追问')">开题报告一键自检</button>
+        <button class="d-prompt-pill" onclick="fillOmni('打开 2025 年 6 月四级真题第 1 套并开启草稿白板')">2025.06 四级真题模考</button>
+      </div>
+    </section>
+
+    <div class="d-status-strip">
+      <span class="d-st-item"><i class="d-st-dot" style="background:#38e2c4"></i>今日下节：<b>14:00 机器学习（教三 204）</b></span>
+      <span class="d-st-item"><i class="d-st-dot" style="background:#fb7185"></i>近期 DDL：<b>组会综述剩 2 天</b></span>
+      <span class="d-st-item"><i class="d-st-dot" style="background:#fbbf24"></i>复习待办：<b>14 张词卡 · 6 道错题</b></span>
+      <span class="d-st-item"><i class="d-st-dot" style="background:#818cf8"></i>连续学习：<b>12 天</b></span>
+    </div>
+
+    <section class="d-gallery">
+      <article class="d-card" onclick="ping('打开：一手检索')">
+        <div class="d-diorama">
+          <div class="dio-row">
+            <span class="dio-src">arXiv · 2024</span>
+            <span class="dio-src">Nature</span>
+            <span class="dio-src">PubMed</span>
+          </div>
+          <div class="a-consensus"><div class="a-c-yes" style="width:82%"></div><div class="a-c-mid" style="width:12%"></div><div class="a-c-no" style="width:6%"></div></div>
+          <div style="font-size:10.5px;color:var(--d-sub);display:flex;justify-content:space-between;"><span>Consensus 共识分布</span><b style="color:#34d399">82% 支持</b></div>
+        </div>
+        <div class="d-card-body">
+          <div class="d-card-head"><h3>一手检索</h3><span class="d-mini-pill">7 列对比矩阵</span></div>
+          <p>直连学术论文、官方统计与技术文档，自动生成行内引用胶囊与撤稿警示。</p>
+        </div>
+      </article>
+
+      <article class="d-card" onclick="ping('打开：依据核查')">
+        <div class="d-diorama">
+          <div class="dio-diff">
+            精度提升 <span class="dio-del">15.4%</span> <span class="dio-add">2.0 BLEU [P.8]</span>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;">
+            <span style="color:var(--d-sub)">AI 审稿总评 · 3 大追问</span>
+            <strong style="color:#38e2c4;font-family:var(--mono)">FActScore 92</strong>
+          </div>
+        </div>
+        <div class="d-card-body">
+          <div class="d-card-head"><h3>依据核查</h3><span class="d-mini-pill">整篇一键自检</span></div>
+          <p>拖入 PDF/DOCX 原文，左栏热力溯源 + 右栏词级红绿修订与外部补证闭环。</p>
+        </div>
+      </article>
+
+      <article class="d-card" onclick="ping('打开：辅助学习')">
+        <div class="d-diorama" style="align-items:center;">
+          <svg viewBox="0 0 220 90" width="220" height="90">
+            <line x1="48" y1="45" x2="110" y2="24" stroke="rgba(124,140,255,0.55)" stroke-width="1.8"/>
+            <line x1="48" y1="45" x2="110" y2="66" stroke="rgba(56,226,196,0.55)" stroke-width="1.8"/>
+            <line x1="110" y1="24" x2="176" y2="45" stroke="rgba(232,121,249,0.55)" stroke-width="1.8"/>
+            <rect x="14" y="33" width="66" height="24" rx="12" fill="var(--d-surface)" stroke="#7c8cff"/>
+            <text x="47" y="49" text-anchor="middle" font-size="10" fill="var(--d-text)">核心概念</text>
+            <rect x="86" y="12" width="54" height="24" rx="12" fill="var(--d-surface)" stroke="#38e2c4"/>
+            <text x="113" y="28" text-anchor="middle" font-size="10" fill="var(--d-text)">推导链</text>
+            <rect x="86" y="54" width="54" height="24" rx="12" fill="var(--d-surface)" stroke="#fbbf24"/>
+            <text x="113" y="70" text-anchor="middle" font-size="10" fill="var(--d-text)">反例辨析</text>
+            <circle cx="176" cy="45" r="14" fill="rgba(56,226,196,0.2)" stroke="#38e2c4"/>
+            <text x="176" y="49" text-anchor="middle" font-size="10" fill="#38e2c4">✓</text>
+          </svg>
+        </div>
+        <div class="d-card-body">
+          <div class="d-card-head"><h3>辅助学习</h3><span class="d-mini-pill">Studio 导图</span></div>
+          <p>思维导图 + 3 大交互概念实验室，导师循循追问直到你真正讲明白。</p>
+        </div>
+      </article>
+
+      <article class="d-card" onclick="ping('打开：循证刷题')">
+        <div class="d-diorama">
+          <div class="dio-bubbles">
+            <span class="dio-b">A</span>
+            <span class="dio-b">B</span>
+            <span class="dio-b ok">C</span>
+            <span class="dio-b">D</span>
+          </div>
+          <div style="text-align:center;font-size:11px;color:var(--d-sub)">76 套四级真题 (2015–2026) · 希沃白板草稿</div>
+        </div>
+        <div class="d-card-body">
+          <div class="d-card-head"><h3>循证刷题</h3><span class="d-mini-pill">4,675 题</span></div>
+          <p>每题附出处解析，错题需连对两次才移出错题本，支持自由缩放草稿演算。</p>
+        </div>
+      </article>
+
+      <article class="d-card" onclick="toggleFlip(this.querySelector('.dio-vocab')); event.stopPropagation();">
+        <div class="d-diorama">
+          <div class="dio-vocab" data-flipped="0" style="padding:10px 14px;border-radius:12px;background:var(--d-surface);border:1px solid var(--d-border-strong);text-align:center;">
+            <div style="font-size:17px;font-weight:700;">ubiquitous</div>
+            <div class="flip-meaning" style="font-size:11px;color:var(--d-sub);margin-top:4px;" data-front="/juːˈbɪkwɪtəs/ · 点此翻卡" data-back="adj. 无处不在的 · 考研/六级核心高频词">
+              /juːˈbɪkwɪtəs/ · 点此翻卡
+            </div>
+          </div>
+        </div>
+        <div class="d-card-body">
+          <div class="d-card-head"><h3>英语词卡</h3><span class="d-mini-pill">13,582 词</span></div>
+          <p>四六级与考研全词库离线背诵，间隔重复科学排期，阅读中划词一键收藏。</p>
+        </div>
+      </article>
+
+      <article class="d-card" onclick="ping('打开：本周课表')">
+        <div class="d-diorama">
+          <div class="dio-grid-mini">
+            <div class="dio-slot c1"></div><div class="dio-slot"></div><div class="dio-slot c2"></div><div class="dio-slot"></div><div class="dio-slot c3"></div>
+            <div class="dio-slot"></div><div class="dio-slot c4"></div><div class="dio-slot c1"></div><div class="dio-slot c2"></div><div class="dio-slot"></div>
+            <div class="dio-slot c3"></div><div class="dio-slot"></div><div class="dio-slot c4"></div><div class="dio-slot"></div><div class="dio-slot c1"></div>
+          </div>
+        </div>
+        <div class="d-card-body">
+          <div class="d-card-head"><h3>本周课表</h3><span class="d-mini-pill">AI 截图识课</span></div>
+          <p>单双周 + 1–20 周点阵，点开课程直达对应课程空间、题库与复习卡。</p>
+        </div>
+      </article>
+    </section>
+  </div>
+</section>
+
+<!-- =========================================================================
+     FLOATING DESIGN DIRECTOR DOCK
+     ========================================================================= -->
+<nav class="director-dock" aria-label="视觉方向切换器">
+  <button class="dock-btn active" data-target="A"><kbd>1</kbd>A · 空间琉璃</button>
+  <button class="dock-btn" data-target="B"><kbd>2</kbd>B · 学院社论</button>
+  <button class="dock-btn" data-target="C"><kbd>3</kbd>C · 精密仪器</button>
+  <button class="dock-btn" data-target="D"><kbd>4</kbd>D · AI 原生台</button>
+  <span class="dock-sep" aria-hidden="true"></span>
+  <button class="dock-icon" id="themeSwitch" title="切换深浅色主题 (快捷键 T)" aria-label="切换深浅色主题">☀</button>
+</nav>
+
+<script>
+  const PREFERRED_THEME = { A: 'dark', B: 'light', C: 'dark', D: 'dark' };
+  let currentConcept = 'A';
+  let userLockedTheme = false;
+
+  function applyTheme(mode) {
+    document.body.classList.toggle('light', mode === 'light');
+    document.body.classList.toggle('dark', mode !== 'light');
+    document.getElementById('themeSwitch').textContent = mode === 'light' ? '☾' : '☀';
+  }
+
+  function switchConcept(id) {
+    if (!PREFERRED_THEME[id]) return;
+    currentConcept = id;
+    document.querySelectorAll('.stage').forEach(s => {
+      const match = s.id === 'stage-' + id;
+      s.hidden = !match;
+      s.classList.toggle('active', match);
+    });
+    document.querySelectorAll('.dock-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.target === id);
+    });
+    if (!userLockedTheme) applyTheme(PREFERRED_THEME[id]);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  document.querySelectorAll('.dock-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      userLockedTheme = false;
+      switchConcept(btn.dataset.target);
+    });
+  });
+
+  document.getElementById('themeSwitch').addEventListener('click', () => {
+    userLockedTheme = true;
+    const isLight = document.body.classList.contains('light');
+    applyTheme(isLight ? 'dark' : 'light');
+    ping('已切换为：' + (isLight ? '深色模式' : '浅色模式'));
+  });
+
+  // Keyboard shortcuts: 1-4 switch concept, T toggles theme
+  document.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (['1','2','3','4'].includes(e.key)) {
+      userLockedTheme = false;
+      switchConcept(['A','B','C','D'][Number(e.key) - 1]);
+    } else if (e.key.toLowerCase() === 't') {
+      document.getElementById('themeSwitch').click();
+    }
+  });
+
+  // Mouse spotlight tracking for Concept A glass cards
+  document.addEventListener('pointermove', (e) => {
+    if (currentConcept !== 'A') return;
+    document.querySelectorAll('.stage-a .spotlight').forEach(el => {
+      const r = el.getBoundingClientRect();
+      el.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+      el.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    });
+  });
+
+  // Concept C: populate realistic 70-day study heatmap
+  (function initHeatmap() {
+    const host = document.getElementById('cHeatmap');
+    const pattern = [0,1,2,1,0,2,3,2,1,2,3,3,2,1, 1,2,2,3,1,0,1,2,3,2,1,2,3,3, 0,1,3,2,2,1,2,3,3,2,2,1,2,3, 1,2,1,2,3,2,1,2,2,3,3,2,3,3, 2,1,2,3,2,2,3,1,2,3,3,3,2,3];
+    pattern.forEach((lvl, i) => {
+      const cell = document.createElement('i');
+      cell.className = 'c-cell' + (lvl ? ' l' + lvl : '');
+      cell.title = `Day -${70 - i}: ${lvl * 30 + (lvl ? 15 : 0)} 分钟学习记录`;
+      host.appendChild(cell);
+    });
+  })();
+
+  // Concept D: interactive Omni-Bar mode tabs
+  document.querySelectorAll('#dModes .d-mode-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('#dModes .d-mode-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById('dOmniInput').placeholder = tab.dataset.ph;
+      document.getElementById('dOmniInput').focus();
+    });
+  });
+
+  function fillOmni(text) {
+    const inp = document.getElementById('dOmniInput');
+    inp.value = text;
+    inp.focus();
+    ping('已填入快捷指令，按 Enter 体验');
+  }
+
+  // Interactive vocab flip cards (Concept A / B / D)
+  function toggleFlip(card) {
+    const flipped = card.dataset.flipped === '1';
+    card.dataset.flipped = flipped ? '0' : '1';
+    const m = card.querySelector('.flip-meaning');
+    m.textContent = flipped ? m.dataset.front : m.dataset.back;
+  }
+
+  // Toast helper
+  let toastTimer = null;
+  function ping(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>循证学习工作台 · 第二批四大旗舰高交互风格比选（Vol.2）</title>
+<style>
+  /* ==========================================================================
+     FLAGSHIP INTERACTIVE VOL. 2 — 4 Brand-New Distinct Archetypes
+       [1] Apple Dynamic Island × Stage Manager (Elastic Island + 3D Perspective Deck)
+       [2] Braun × Teenage Engineering Tactile Industrial Desk (Flip-Clock + Spiral Pad + Physical Stamp)
+       [3] Raycast × Cursor Command OS (Live Fuzzy Filter + Arrow Keys + Interactive Live Preview Pane)
+       [4] Interactive Evidence Radar Graph (Hover Evidence Paths + Click-to-Focus Knowledge Constellation)
+     Zero innerHTML, Zero CDN, Dual Dark/Light Mode (T)
+     ========================================================================== */
+  :root {
+    --sans: "SF Pro Display", "SF Pro Text", "Inter", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --serif: "Newsreader", Georgia, "Songti SC", "Noto Serif SC", serif;
+    --mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+    --ease: cubic-bezier(0.23, 1, 0.32, 1);
+    --spring: cubic-bezier(0.32, 1.32, 0.42, 1);
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: var(--sans); font-size: 14px; line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: 0; }
+  [hidden] { display: none !important; }
+  .tnum { font-variant-numeric: tabular-nums; }
+
+  /* Bottom-Center Discreet Switcher (leaves top free for Dynamic Island!) */
+  .vol-dock {
+    position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 9999;
+    display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 999px;
+    background: rgba(14, 15, 20, 0.88); border: 1px solid rgba(255,255,255,0.14);
+    box-shadow: 0 18px 46px -10px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.1);
+    backdrop-filter: blur(22px); color: #eef2f8; max-width: calc(100vw - 20px); overflow-x: auto;
+  }
+  .vd-btn {
+    height: 30px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 550;
+    color: rgba(238,242,248,0.7); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+    transition: all 150ms var(--ease);
+  }
+  .vd-btn:hover { color: #fff; background: rgba(255,255,255,0.09); }
+  .vd-btn.active { background: #fff; color: #0b0d12; font-weight: 650; }
+  .vd-btn kbd { font-family: var(--mono); font-size: 10px; opacity: .65; }
+  .vd-sep { width: 1px; height: 16px; background: rgba(255,255,255,0.16); margin: 0 2px; }
+  .vd-mode { height: 30px; padding: 0 11px; border-radius: 999px; font-size: 11.5px; color: #eef2f8; background: rgba(255,255,255,0.1); white-space: nowrap; }
+
+  .toast {
+    position: fixed; right: 20px; top: 20px; z-index: 9998;
+    padding: 8px 14px; border-radius: 10px; background: rgba(16,18,24,0.94); color: #f8fafc;
+    border: 1px solid rgba(255,255,255,0.14); font-size: 12px; font-weight: 550;
+    opacity: 0; transform: translateY(-6px); pointer-events: none; transition: all 180ms var(--ease);
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  .scene { width: 100vw; height: 100dvh; overflow-y: auto; padding-bottom: 78px; position: relative; }
+
+  /* ==========================================================================
+     SCENE 1: APPLE DYNAMIC ISLAND × STAGE MANAGER
+     ========================================================================== */
+  .sc1 {
+    --bg: #f5f5f7; --surf: #ffffff; --surf2: #ebedf2; --ink: #111318; --ink2: #555b69; --ink3: #858c9c;
+    --rim: rgba(17,19,24,0.08); --blue: #0071e3; --green: #16a34a; --orange: #ea580c;
+    --sh: 0 24px 60px -16px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.06);
+    background: var(--bg); color: var(--ink);
+  }
+  body.dark .sc1 {
+    --bg: #07080a; --surf: #14161c; --surf2: #1e212b; --ink: #f5f6fa; --ink2: #9ba3b4; --ink3: #636b7c;
+    --rim: rgba(255,255,255,0.09); --blue: #2997ff; --green: #30d158; --orange: #ff9f0a;
+    --sh: 0 28px 70px -16px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255,255,255,0.1);
+  }
+
+  /* Elastic Apple Dynamic Island */
+  .island-wrap { display: flex; justify-content: center; padding-top: 16px; position: relative; z-index: 40; }
+  .island {
+    background: #0b0c10; color: #f5f7fb;
+    border-radius: 999px;
+    width: 310px; min-height: 40px; padding: 8px 16px;
+    box-shadow: 0 16px 40px -8px rgba(0,0,0,0.38), 0 0 0 1px rgba(255,255,255,0.12);
+    cursor: pointer; overflow: hidden;
+    transition: width 360ms var(--spring), border-radius 360ms var(--spring), padding 320ms var(--ease);
+  }
+  .island.expanded {
+    width: min(560px, calc(100vw - 28px)); border-radius: 28px; padding: 16px 20px;
+  }
+  .island-compact { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12.5px; font-weight: 550; }
+  .island-pulse { width: 8px; height: 8px; border-radius: 50%; background: #30d158; box-shadow: 0 0 10px #30d158; display: inline-block; margin-right: 6px; }
+  .island-detail {
+    display: none; margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.12);
+    grid-template-columns: 1fr auto; gap: 14px; align-items: center;
+  }
+  .island.expanded .island-detail { display: grid; animation: fadeIn 220ms var(--ease) both; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+  .isl-btn { height: 32px; padding: 0 14px; border-radius: 999px; background: #2997ff; color: #fff; font-size: 12px; font-weight: 600; }
+  .isl-btn.sec { background: rgba(255,255,255,0.14); }
+
+  /* Stage Manager Layout */
+  .sm-grid {
+    max-width: 1200px; margin: 26px auto 0; padding: 0 24px;
+    display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 28px; align-items: center;
+  }
+  .sm-rail { display: flex; flex-direction: column; gap: 14px; perspective: 900px; }
+  .sm-thumb {
+    padding: 14px 16px; border-radius: 18px; background: var(--surf); box-shadow: var(--sh);
+    text-align: left; transform: rotateY(14deg) scale(0.96); transform-origin: left center;
+    transition: transform 280ms var(--spring), box-shadow 220ms var(--ease), opacity 220ms;
+    opacity: .78;
+  }
+  .sm-thumb:hover { transform: rotateY(4deg) translateX(6px) scale(1.01); opacity: 1; }
+  .sm-thumb.active { transform: rotateY(0deg) translateX(10px) scale(1.02); opacity: 1; box-shadow: 0 0 0 2px var(--blue), var(--sh); }
+  .sm-thumb small { font-family: var(--mono); font-size: 10px; color: var(--blue); display: block; margin-bottom: 3px; }
+  .sm-thumb strong { font-size: 13.5px; display: block; }
+  .sm-thumb span { font-size: 11.5px; color: var(--ink2); }
+
+  .sm-stage {
+    border-radius: 28px; background: var(--surf); box-shadow: var(--sh);
+    padding: 32px 36px; min-height: 460px; display: flex; flex-direction: column; justify-content: space-between;
+    animation: stagePop 320ms var(--spring) both;
+  }
+  @keyframes stagePop { from { opacity: 0; transform: scale(0.95) translateX(-14px); } to { opacity: 1; transform: scale(1) translateX(0); } }
+  .sm-kicker { font-family: var(--mono); font-size: 11px; color: var(--blue); letter-spacing: .08em; margin-bottom: 8px; }
+  .sm-title { font-size: clamp(24px, 2.8vw, 34px); font-weight: 700; letter-spacing: -0.03em; line-height: 1.2; margin-bottom: 14px; }
+  .sm-input-pill {
+    display: flex; gap: 8px; padding: 6px 6px 6px 18px; border-radius: 999px;
+    background: var(--surf2); margin: 18px 0;
+  }
+  .sm-input-pill input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 14.5px; }
+  .sm-input-pill button { height: 38px; padding: 0 20px; border-radius: 999px; background: var(--blue); color: #fff; font-weight: 600; font-size: 13px; }
+
+  /* ==========================================================================
+     SCENE 2: BRAUN × TEENAGE ENGINEERING 实体工业桌台 (Tactile Hardware Craft)
+     ========================================================================== */
+  .sc2 {
+    --desk: #e5e2db; --metal: #f4f2ec; --metal-dk: #d9d5cc; --ink: #1b1a18; --ink2: #5a5750;
+    --orange: #e84c1e; --olive: #2f6b48; --screw: #b8b3a8;
+    background: radial-gradient(circle at 50% 0%, #edeae3, var(--desk));
+    color: var(--ink);
+  }
+  body.dark .sc2 {
+    --desk: #19191a; --metal: #232426; --metal-dk: #141517; --ink: #f0eee9; --ink2: #9d9a92;
+    --orange: #ff5b2b; --olive: #4ade80; --screw: #3a3b3e;
+    background: radial-gradient(circle at 50% 0%, #222326, var(--desk));
+  }
+  .sc2-wrap { max-width: 1180px; margin: 0 auto; padding: 26px 24px 40px; display: flex; flex-direction: column; gap: 20px; }
+  .te-chassis {
+    background: var(--metal); border-radius: 20px; padding: 22px 24px;
+    box-shadow:
+      0 20px 44px -14px rgba(0,0,0,0.22),
+      0 1px 0 inset rgba(255,255,255,0.65),
+      0 -2px 0 inset rgba(0,0,0,0.08),
+      0 0 0 1px rgba(0,0,0,0.08);
+    position: relative;
+  }
+  body.dark .te-chassis {
+    box-shadow: 0 24px 50px -14px rgba(0,0,0,0.7), 0 1px 0 inset rgba(255,255,255,0.09), 0 0 0 1px rgba(255,255,255,0.07);
+  }
+  .te-grid { display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 20px; }
+
+  /* Physical Mechanical Button (Real pressed travel!) */
+  .mech-btn {
+    height: 38px; padding: 0 16px; border-radius: 10px;
+    background: var(--metal); color: var(--ink); font-family: var(--mono); font-size: 12px; font-weight: 650;
+    box-shadow: 0 4px 0 var(--metal-dk), 0 0 0 1px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.6);
+    transition: transform 80ms ease, box-shadow 80ms ease;
+  }
+  .mech-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--metal-dk), 0 0 0 1px rgba(0,0,0,0.14); }
+  .mech-btn.orange { background: var(--orange); color: #fff; box-shadow: 0 4px 0 #a9320e, inset 0 1px 0 rgba(255,255,255,0.3); }
+  .mech-btn.orange:active { transform: translateY(3px); box-shadow: 0 1px 0 #a9320e; }
+
+  /* Split-Flap Mechanical Clock */
+  .flap-row { display: flex; align-items: center; gap: 8px; }
+  .flap {
+    position: relative; width: 64px; height: 74px; border-radius: 10px;
+    background: #17181b; color: #f6f4ef; font-family: var(--mono); font-size: 38px; font-weight: 700;
+    display: grid; place-items: center; overflow: hidden;
+    box-shadow: 0 8px 18px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.12);
+  }
+  .flap::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: rgba(0,0,0,0.75); }
+  .flap.flipping { animation: flapTick 260ms var(--ease); }
+  @keyframes flapTick { 0% { transform: rotateX(0); } 50% { transform: rotateX(-38deg); } 100% { transform: rotateX(0); } }
+
+  /* Physical Verification Stamp */
+  .proof-sheet {
+    position: relative; background: #fcfaf4; color: #1d1b18; border-radius: 10px; padding: 20px;
+    border: 1px solid rgba(0,0,0,0.1); box-shadow: 0 6px 18px rgba(0,0,0,0.06);
+  }
+  body.dark .proof-sheet { background: #1c1d1f; color: #eceae4; border-color: rgba(255,255,255,0.09); }
+  .stamp-mark {
+    position: absolute; right: 18px; bottom: 16px;
+    border: 3px solid var(--olive); color: var(--olive); border-radius: 10px;
+    padding: 5px 12px; font-family: var(--mono); font-size: 13px; font-weight: 800; letter-spacing: .08em;
+    transform: rotate(-11deg) scale(2.4); opacity: 0; pointer-events: none;
+    transition: transform 240ms var(--spring), opacity 160ms;
+  }
+  .stamp-mark.stamped { transform: rotate(-11deg) scale(1); opacity: 0.92; }
+
+  /* Spiral Ring Vocab Pad */
+  .spiral-rings { display: flex; gap: 14px; justify-content: center; margin-bottom: -8px; position: relative; z-index: 2; }
+  .spiral-rings i { width: 10px; height: 20px; border-radius: 99px; border: 2.5px solid var(--screw); background: var(--desk); }
+  .pad-page {
+    background: #fdfbf6; color: #1b1a18; border-radius: 12px; padding: 20px;
+    box-shadow: 0 4px 0 var(--metal-dk), 0 10px 24px rgba(0,0,0,0.1);
+    transition: transform 240ms var(--ease), opacity 200ms;
+  }
+  body.dark .pad-page { background: #1c1d1f; color: #f0eee9; }
+  .pad-page.turning { transform: rotateX(24deg) translateY(-8px); opacity: 0; }
+
+  /* ==========================================================================
+     SCENE 3: RAYCAST × CURSOR COMMAND OS (Keyboard-First Live Preview Launcher)
+     ========================================================================== */
+  .sc3 {
+    --bg: #0a090f; --win: rgba(21, 19, 29, 0.92); --surf: rgba(255,255,255,0.055);
+    --line: rgba(255,255,255,0.10); --ink: #f7f6fb; --ink2: #a5a1b6; --ink3: #68637b;
+    --ray: #ff6363; --ray-s: rgba(255, 99, 99, 0.14); --ok: #4ade80;
+    background: radial-gradient(ellipse 80% 55% at 50% -10%, rgba(255, 99, 99, 0.16), rgba(139, 92, 246, 0.10) 45%, var(--bg) 78%), var(--bg);
+    color: var(--ink);
+    display: flex; align-items: center; justify-content: center; padding: 24px 20px 84px;
+  }
+  body.light .sc3 {
+    --bg: #f4f3f7; --win: rgba(255, 255, 255, 0.94); --surf: rgba(15,15,25,0.045);
+    --line: rgba(15,15,25,0.10); --ink: #14121d; --ink2: #544f66; --ink3: #837e96;
+    --ray: #e11d48; --ray-s: rgba(225, 29, 72, 0.10); --ok: #059669;
+    background: radial-gradient(ellipse 80% 55% at 50% -10%, rgba(225, 29, 72, 0.08), rgba(139, 92, 246, 0.06) 45%, var(--bg) 78%), var(--bg);
+  }
+  .ray-window {
+    width: min(1040px, 100%); height: min(620px, calc(100dvh - 110px));
+    border-radius: 20px; background: var(--win);
+    box-shadow: 0 0 0 1px var(--line), inset 0 1px 0 rgba(255,255,255,0.12), 0 32px 90px -16px rgba(0,0,0,0.65);
+    backdrop-filter: blur(28px); display: flex; flex-direction: column; overflow: hidden;
+  }
+  .ray-search {
+    height: 58px; padding: 0 20px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 12px;
+  }
+  .ray-search input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 16px; }
+  .ray-search input::placeholder { color: var(--ink3); }
+  .ray-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 0.95fr 1.15fr; }
+  .ray-list { border-right: 1px solid var(--line); padding: 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+  .ray-item {
+    padding: 10px 12px; border-radius: 10px; display: flex; align-items: center; justify-content: space-between;
+    text-align: left; color: var(--ink2); transition: background 100ms;
+  }
+  .ray-item:hover { background: var(--surf); }
+  .ray-item.active { background: var(--ray-s); color: var(--ink); font-weight: 600; }
+  .ray-item small { font-family: var(--mono); font-size: 10.5px; color: var(--ink3); }
+  .ray-preview { padding: 26px 28px; overflow-y: auto; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; }
+  .ray-foot {
+    height: 40px; padding: 0 18px; border-top: 1px solid var(--line); background: var(--surf);
+    display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--ink3);
+  }
+  .ray-foot kbd { font-family: var(--mono); padding: 1px 6px; border-radius: 5px; background: var(--surf); border: 1px solid var(--line); color: var(--ink2); }
+
+  /* ==========================================================================
+     SCENE 4: INTERACTIVE EVIDENCE KNOWLEDGE RADAR (Constellation + Live Drawer)
+     ========================================================================== */
+  .sc4 {
+    --bg: #05080f; --panel: rgba(12, 18, 30, 0.86); --line: rgba(148, 163, 184, 0.16);
+    --ink: #f1f5f9; --ink2: #94a3b8; --cyan: #22d3ee; --em: #34d399;
+    background: radial-gradient(circle at 38% 50%, #0d1b2e 0%, var(--bg) 68%);
+    color: var(--ink);
+  }
+  body.light .sc4 {
+    --bg: #f2f6fb; --panel: rgba(255, 255, 255, 0.90); --line: rgba(15, 23, 42, 0.12);
+    --ink: #0f172a; --ink2: #475569; --cyan: #0284c7; --em: #059669;
+    background: radial-gradient(circle at 38% 50%, #e0effe 0%, var(--bg) 68%);
+  }
+  .sc4-layout {
+    width: 100%; height: calc(100dvh - 68px);
+    display: grid; grid-template-columns: 1.25fr 400px; align-items: center;
+    max-width: 1360px; margin: 0 auto; padding: 16px 24px; gap: 20px;
+  }
+  .radar-stage { position: relative; width: 100%; height: 100%; min-height: 460px; display: grid; place-items: center; }
+  .radar-svg { width: min(620px, 100%); height: auto; overflow: visible; }
+  .orbit-ring { fill: none; stroke: var(--line); stroke-dasharray: 4 6; }
+  .link-ray { stroke: var(--line); stroke-width: 1.5; transition: stroke 200ms, stroke-width 200ms, opacity 200ms; }
+  .link-ray.lit { stroke: var(--cyan); stroke-width: 2.5; }
+  .star-node { cursor: pointer; transition: transform 220ms var(--spring), opacity 200ms; }
+  .star-node circle.outer { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; transition: stroke 180ms, r 180ms; }
+  .star-node:hover circle.outer, .star-node.active circle.outer { stroke: var(--cyan); stroke-width: 2.5; }
+  .star-node text { fill: var(--ink); font-size: 12px; font-weight: 600; pointer-events: none; }
+  .star-node text.sub { fill: var(--ink2); font-size: 9.5px; font-family: var(--mono); font-weight: 400; }
+
+  .radar-drawer {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 22px;
+    padding: 24px; backdrop-filter: blur(24px);
+    box-shadow: 0 24px 64px -16px rgba(0,0,0,0.45);
+    display: flex; flex-direction: column; gap: 16px;
+  }
+
+  @media (max-width: 940px) {
+    .sm-grid, .te-grid, .ray-body, .sc4-layout { grid-template-columns: 1fr; }
+    .sm-rail { flex-direction: row; overflow-x: auto; }
+    .sm-thumb { transform: none !important; min-width: 170px; }
+  }
+</style>
+</head>
+<body class="dark">
+
+<div class="toast" id="toast" role="status"></div>
+
+<!-- =========================================================================
+     SCENE 1: APPLE DYNAMIC ISLAND × STAGE MANAGER
+     ========================================================================= -->
+<section class="scene sc1" id="scene-1">
+  <div class="island-wrap">
+    <div class="island" id="dynIsland" onclick="this.classList.toggle('expanded')">
+      <div class="island-compact">
+        <span><i class="island-pulse"></i>14:00 机器学习 · 教三 204</span>
+        <span class="tnum" style="font-family:var(--mono);color:#30d158">🍅 25:00 · 点我展开</span>
+      </div>
+      <div class="island-detail" onclick="event.stopPropagation()">
+        <div>
+          <div style="font-size:13.5px;font-weight:600">灵动岛实时控制舱 · 连续学习 12 天</div>
+          <div style="font-size:12px;color:rgba(255,255,255,0.65);margin-top:3px">14 张词卡到期 · WMT14 论文 FActScore 92 · 组会综述剩 2 天</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="isl-btn" onclick="toast('灵动岛：番茄专注 25:00 已开始')">开始专注</button>
+          <button class="isl-btn sec" onclick="document.getElementById('dynIsland').classList.remove('expanded')">收起</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sm-grid">
+    <div class="sm-rail" id="smRail">
+      <button class="sm-thumb active" onclick="smPick(this, 0)"><small>STAGE 01</small><strong>一手检索</strong><span>5 通道直连 · 共识条</span></button>
+      <button class="sm-thumb" onclick="smPick(this, 1)"><small>STAGE 02</small><strong>依据核查</strong><span>FActScore 92 · Diff</span></button>
+      <button class="sm-thumb" onclick="smPick(this, 2)"><small>STAGE 03</small><strong>英语词卡</strong><span>13,582 词 · 14 到期</span></button>
+      <button class="sm-thumb" onclick="smPick(this, 3)"><small>STAGE 04</small><strong>循证刷题</strong><span>76 套四级 · 4,675 题</span></button>
+    </div>
+
+    <div class="sm-stage" id="smStage">
+      <div>
+        <div class="sm-kicker" id="smKicker">STAGE MANAGER · PRIMARY SOURCES</div>
+        <h1 class="sm-title" id="smTitle">一手检索，让每个结论有据可查。</h1>
+        <p style="font-size:14.5px;color:var(--ink2);line-height:1.7;max-width:600px" id="smDesc">
+          直连 arXiv、PubMed、国家统计局与官方技术文档。自动生成 Perplexity 顶栏来源卡、行内 [1][2] 胶囊、Consensus 证据分布与 Elicit 7 列对比矩阵。
+        </p>
+        <div class="sm-input-pill">
+          <input id="smInput" type="text" placeholder="输入论断即时考证，如：Transformer WMT14 BLEU 分数…" onkeydown="if(event.key==='Enter')toast('台前调度已执行：'+this.value)">
+          <button onclick="toast('台前调度：已启动实时溯源')">立即执行</button>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding-top:16px;border-top:1px solid var(--rim);font-size:12.5px;color:var(--ink2);flex-wrap:wrap;gap:10px;">
+        <span id="smMeta">提示：点最上方黑色「灵动岛」可弹性展开实时控制台，点左侧 3D 景深卡切换舞台</span>
+        <button style="color:var(--blue);font-weight:600" onclick="toast('进入该模块完整工作视图')">全屏展开模块 →</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================================
+     SCENE 2: BRAUN × TEENAGE ENGINEERING 实体工业桌台
+     ========================================================================= -->
+<section class="scene sc2" id="scene-2" hidden>
+  <div class="sc2-wrap">
+    <div class="te-chassis" style="display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;">
+      <div>
+        <div style="font-family:var(--mono);font-size:10.5px;color:var(--orange);letter-spacing:.14em;margin-bottom:4px;">EVIDENCE DESK // MODEL ES-01 · BRAUN × TE</div>
+        <h1 style="font-size:24px;font-weight:700;letter-spacing:-0.025em">循证学习 · 实体工业案头</h1>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+        <div class="flap-row" title="点击右侧按钮体验实体机械翻页钟">
+          <div class="flap tnum" id="flapM">25</div>
+          <span style="font-family:var(--mono);font-size:24px;font-weight:700;color:var(--orange)">:</span>
+          <div class="flap tnum" id="flapS">00</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <button class="mech-btn orange" id="flapBtn" onclick="toggleFlapTimer()">START FOCUS</button>
+          <button class="mech-btn" onclick="bumpFlap()">+5 MIN 翻页</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="te-grid">
+      <!-- Press-Proof Paper Sheet with Physical Verification Stamp -->
+      <div class="te-chassis" style="display:flex;flex-direction:column;gap:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-family:var(--mono);font-size:11px;font-weight:700;">UNIT 01 // 依据核查校样单（按实体键盖核验章！）</span>
+          <span style="font-family:var(--mono);font-size:11px;color:var(--olive)" id="teScore">FACTSCORE: 84</span>
+        </div>
+        <div class="proof-sheet">
+          <div style="font-family:var(--mono);font-size:10px;opacity:.55;margin-bottom:8px;">MANUSCRIPT PROOF · WMT14_REPORT.PDF · P.8</div>
+          <p style="font-family:var(--serif);font-size:17px;line-height:1.75;">
+            “Transformer (big) achieves <strong>28.4 BLEU</strong> on WMT 2014 English-to-German, outperforming previous ensembles by more than <strong>2.0 BLEU</strong> (Table 2).”
+          </p>
+          <div class="stamp-mark" id="stampMark">VERIFIED · 96</div>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button class="mech-btn orange" onclick="doStamp()">🔨 按下实体盖章核验</button>
+          <button class="mech-btn" onclick="toast('已切换至一手检索五通道直连')">🔍 一手检索</button>
+          <button class="mech-btn" onclick="toast('已打开 76 套四级真题与草稿白板')">📝 4,675 题库</button>
+        </div>
+      </div>
+
+      <!-- Spiral Ring Vocab Pad -->
+      <div class="te-chassis" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+        <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;font-weight:700;">
+          <span>UNIT 02 // 活页词卡本</span>
+          <span class="tnum" id="padLeft">14 DUE</span>
+        </div>
+        <div>
+          <div class="spiral-rings"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="pad-page" id="padPage">
+            <div style="font-family:var(--mono);font-size:10px;color:var(--orange);margin-bottom:6px;">CET-6 / 学术实证高频</div>
+            <div style="font-family:var(--serif);font-size:26px;font-weight:700;" id="padWord">corroborate</div>
+            <div style="font-family:var(--mono);font-size:11.5px;opacity:.6;margin-bottom:8px;" id="padPh">/kəˈrɒbəreɪt/ · v.</div>
+            <div style="font-size:13px;line-height:1.6;" id="padDef">证实，确证（以独立一手证据支持某论断）。</div>
+          </div>
+        </div>
+        <button class="mech-btn" onclick="turnPad()">↻ 掀起下一页词卡</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================================
+     SCENE 3: RAYCAST × CURSOR COMMAND OS
+     ========================================================================= -->
+<section class="scene sc3" id="scene-3" hidden>
+  <div class="ray-window">
+    <div class="ray-search">
+      <span style="color:var(--ray);font-weight:800;font-size:16px;">⌘</span>
+      <input id="rayInput" type="text" placeholder="直接打字过滤所有模块 / 真题 / 词卡 / 课表… 或按 ↑ ↓ 方向键切换右侧实时预览" oninput="renderRayList(this.value)">
+      <span style="font-family:var(--mono);font-size:11px;color:var(--ink3)">EVIDENCE RAYCAST</span>
+    </div>
+    <div class="ray-body">
+      <div class="ray-list" id="rayList"></div>
+      <div class="ray-preview" id="rayPreview"></div>
+    </div>
+    <div class="ray-foot">
+      <span>循证学习工作台 · 本地零泄露模式</span>
+      <div style="display:flex;gap:12px;">
+        <span><kbd>↑</kbd> <kbd>↓</kbd> 选择</span>
+        <span><kbd>↵</kbd> 立即执行</span>
+        <span><kbd>T</kbd> 切换深浅</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================================
+     SCENE 4: INTERACTIVE EVIDENCE KNOWLEDGE RADAR (Constellation + Live Drawer)
+     ========================================================================= -->
+<section class="scene sc4" id="scene-4" hidden>
+  <div class="sc4-layout">
+    <div class="radar-stage">
+      <svg class="radar-svg" viewBox="0 0 600 540" id="radarSvg">
+        <circle cx="300" cy="270" r="95" class="orbit-ring"/>
+        <circle cx="300" cy="270" r="195" class="orbit-ring"/>
+        <g id="radarLinks"></g>
+        <g id="radarNodes"></g>
+      </svg>
+    </div>
+
+    <aside class="radar-drawer" id="radarDrawer">
+      <div style="font-family:var(--mono);font-size:10.5px;color:var(--cyan);letter-spacing:.12em;" id="rdKicker">NODE_FOCUS // 依据核查</div>
+      <h2 style="font-size:22px;font-weight:700;letter-spacing:-0.02em" id="rdTitle">WMT14_Report.pdf · 整篇论文自检</h2>
+      <p style="font-size:13.5px;color:var(--ink2);line-height:1.7" id="rdDesc">
+        鼠标悬停或点击左侧知识星图中的任意星体节点，即可高亮它的关联证据链路并在此抽屉直接交互操作。
+      </p>
+      <div id="rdStats" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div style="padding:12px;border-radius:12px;background:rgba(128,128,128,0.09);border:1px solid var(--line);">
+          <div style="font-family:var(--mono);font-size:10px;color:var(--ink2)">健康度评分</div>
+          <strong class="tnum" style="font-size:22px;color:var(--em)" id="rdM1">92 / 100</strong>
+        </div>
+        <div style="padding:12px;border-radius:12px;background:rgba(128,128,128,0.09);border:1px solid var(--line);">
+          <div style="font-family:var(--mono);font-size:10px;color:var(--ink2)">状态</div>
+          <strong style="font-size:15px;display:block;margin-top:4px" id="rdM2">0 处撤稿</strong>
+        </div>
+      </div>
+      <button class="isl-btn" style="height:40px;background:var(--cyan);color:#04131c;font-weight:700;" id="rdCta" onclick="toast('已进入星图焦点模块：'+document.getElementById('rdTitle').textContent)">进入该模块工作台 →</button>
+    </aside>
+  </div>
+</section>
+
+<!-- BOTTOM SWITCHER -->
+<nav class="vol-dock" aria-label="第二批四大风格切换">
+  <button class="vd-btn active" data-s="1"><kbd>1</kbd>灵动岛 × 3D 台前</button>
+  <button class="vd-btn" data-s="2"><kbd>2</kbd>博朗实体工业桌台</button>
+  <button class="vd-btn" data-s="3"><kbd>3</kbd>Raycast 极速中枢</button>
+  <button class="vd-btn" data-s="4"><kbd>4</kbd>交互知识星图</button>
+  <span class="vd-sep"></span>
+  <button class="vd-mode" id="themeBtn" onclick="toggleTheme()">☀ 浅色 (T)</button>
+</nav>
+
+<script>
+  let activeScene = '1';
+  const DEF_MODE = { '1': 'light', '2': 'light', '3': 'dark', '4': 'dark' };
+  let lockedTheme = false;
+
+  function applyTheme(m) {
+    document.body.classList.toggle('light', m === 'light');
+    document.body.classList.toggle('dark', m !== 'light');
+    document.getElementById('themeBtn').textContent = m === 'light' ? '☾ 深色 (T)' : '☀ 浅色 (T)';
+  }
+  function switchScene(id) {
+    activeScene = id;
+    ['1','2','3','4'].forEach(s => { document.getElementById('scene-' + s).hidden = s !== id; });
+    document.querySelectorAll('.vd-btn').forEach(b => b.classList.toggle('active', b.dataset.s === id));
+    if (!lockedTheme) applyTheme(DEF_MODE[id]);
+    if (id === '3') setTimeout(() => document.getElementById('rayInput').focus(), 40);
+  }
+  document.querySelectorAll('.vd-btn').forEach(b => b.addEventListener('click', () => { lockedTheme = false; switchScene(b.dataset.s); }));
+  function toggleTheme() { lockedTheme = true; applyTheme(document.body.classList.contains('light') ? 'dark' : 'light'); }
+
+  // ---- SCENE 1: Stage Manager Switcher ----
+  const SM_DATA = [
+    { k:'STAGE MANAGER · PRIMARY SOURCES', t:'一手检索，让每个结论有据可查。', d:'直连 arXiv、PubMed、国家统计局与官方技术文档。自动生成 Perplexity 顶栏来源卡、行内 [1][2] 胶囊、Consensus 证据分布与 Elicit 7 列对比矩阵。', ph:'输入论断即时考证，如：Transformer WMT14 BLEU 分数…' },
+    { k:'STAGE MANAGER · PAPER AUDIT', t:'依据核查 · 整篇论文一键自检。', d:'拖入 PDF / DOCX / PPTX 原文，左栏热力定位，右栏生成 FActScore 健康分、Grammarly 词级红绿 Diff、Scite 防造假核验与 3 道答辩追问。', ph:'粘贴一段汇报句或论文段落，立即对照原文核查…' },
+    { k:'STAGE MANAGER · VOCAB SRS', t:'英语词卡 · 13,582 词离线间隔重复。', d:'涵盖四六级与考研完整核心词库，今天还有 14 张到期词卡（下一个词：corroborate / 证实）。阅读与真题页支持划词即查。', ph:'查任意英文单词，或回车开启今日 14 张到期词卡…' },
+    { k:'STAGE MANAGER · EVIDENCE QUIZ', t:'循证刷题 · 76 套四级历年真题。', d:'2015–2026 四级历年卷与考研数学/竞赛题库共 4,675 题，按需懒加载。配希沃级草稿白板（50% 缩放全纸网格），错题连对两次才移出。', ph:'搜真题年份（如 2025.06）或章节名称…' }
+  ];
+  function smPick(btn, i) {
+    document.querySelectorAll('.sm-thumb').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const st = document.getElementById('smStage');
+    st.style.animation = 'none'; void st.offsetWidth; st.style.animation = '';
+    const d = SM_DATA[i];
+    document.getElementById('smKicker').textContent = d.k;
+    document.getElementById('smTitle').textContent = d.t;
+    document.getElementById('smDesc').textContent = d.d;
+    document.getElementById('smInput').placeholder = d.ph;
+  }
+
+  // ---- SCENE 2: Braun × TE Mechanical Flip-Clock, Stamp & Spiral Pad ----
+  let fSec = 25 * 60, fInt = null;
+  function pulseFlap(id, val) {
+    const el = document.getElementById(id);
+    if (el.textContent !== val) {
+      el.textContent = val;
+      el.classList.remove('flipping'); void el.offsetWidth; el.classList.add('flipping');
+    }
+  }
+  function bumpFlap() {
+    fSec = (Math.floor(fSec / 60) >= 55 ? 5 : Math.floor(fSec / 60) + 5) * 60;
+    pulseFlap('flapM', String(Math.floor(fSec / 60)).padStart(2, '0'));
+    pulseFlap('flapS', '00');
+  }
+  function toggleFlapTimer() {
+    const b = document.getElementById('flapBtn');
+    if (fInt) { clearInterval(fInt); fInt = null; b.textContent = 'RESUME'; }
+    else {
+      b.textContent = 'PAUSE';
+      fInt = setInterval(() => {
+        if (fSec > 0) {
+          fSec--;
+          pulseFlap('flapM', String(Math.floor(fSec / 60)).padStart(2, '0'));
+          pulseFlap('flapS', String(fSec % 60).padStart(2, '0'));
+        }
+      }, 1000);
+    }
+  }
+  function doStamp() {
+    const m = document.getElementById('stampMark');
+    m.classList.remove('stamped'); void m.offsetWidth; m.classList.add('stamped');
+    document.getElementById('teScore').textContent = 'FACTSCORE: 96 ✓';
+    toast('砰！核验印章已落纸 · FActScore 96');
+  }
+  const PAD_WORDS = [
+    ['corroborate', '/kəˈrɒbəreɪt/ · v.', '证实，确证（以独立一手证据支持某论断）。'],
+    ['empirical', '/ɪmˈpɪrɪkəl/ · adj.', '以实验和观测为依据的，实证的。'],
+    ['mitigate', '/ˈmɪtɪɡeɪt/ · v.', '缓解，减轻（风险、误差或幻觉）。']
+  ];
+  let padIdx = 0, padDue = 14;
+  function turnPad() {
+    const p = document.getElementById('padPage');
+    p.classList.add('turning');
+    setTimeout(() => {
+      padIdx = (padIdx + 1) % PAD_WORDS.length;
+      padDue = Math.max(0, padDue - 1);
+      document.getElementById('padWord').textContent = PAD_WORDS[padIdx][0];
+      document.getElementById('padPh').textContent = PAD_WORDS[padIdx][1];
+      document.getElementById('padDef').textContent = PAD_WORDS[padIdx][2];
+      document.getElementById('padLeft').textContent = padDue + ' DUE';
+      p.classList.remove('turning');
+    }, 200);
+  }
+
+  // ---- SCENE 3: Raycast Command OS (Live Fuzzy Filter + Arrow Nav + Interactive Preview) ----
+  const RAY_ITEMS = [
+    { name: '一手检索 · arXiv / PubMed / 官方统计', tag: 'Search', kicker: 'PRIMARY SOURCES · 5 CHANNELS', title: '直连学术与官方一手出处', body: '输入任意论断即返回 Perplexity 顶栏来源卡、行内 [1][2] 引用、Consensus 证据分布条与 7 列 Elicit 对比矩阵导出。', cta: '启动一手检索' },
+    { name: '依据核查 · WMT14_Report.pdf (FActScore 92)', tag: 'Verify', kicker: 'DEEP PAPER AUDIT · DIFF', title: '整篇论文自检与词级修订', body: '已定位 P.8 Table 2：+5.0 BLEU 建议修订为 +2.0 BLEU。同时已生成 AI 审稿总评与 3 道模拟导师答辩追问。', cta: '采纳修订并打开审稿台' },
+    { name: '循证刷题 · 2025.06 四级真题（第 1 套）', tag: '4,675 题', kicker: 'CET-4 ARCHIVE · 76 SETS', title: '2025 年 6 月四级全真卷 #1', body: '当前进度 34 / 57 题，最薄弱章节：长篇阅读匹配。支持希沃白板 50% 缩放全纸草稿网格与错题连对两次消灭。', cta: '继续刷第 35 题' },
+    { name: '英语词卡 · corroborate（14 张到期）', tag: '13,582 词', kicker: 'VOCAB SRS · CET-6 / KAOYAN', title: 'corroborate /kəˈrɒbəreɪt/', body: 'v. 证实，确证（以独立一手证据支持某论断）。例句：“Primary sources corroborate the reported benchmark gain.”', cta: '标记认识并切下一张' },
+    { name: '本周课表 · 14:00 机器学习导论（教三 204）', tag: '第 13 周', kicker: 'TIMETABLE · COURSE SPACE', title: '机器学习导论 · 课程空间', body: '单双周点阵已自动锁定今日课程。该课程关联 6 张复习卡与 1 项截稿倒计时（组会文献综述初稿 · 剩 2 天）。', cta: '打开课程空间' },
+    { name: '辅助学习 · Studio 思维导图与概念实验室', tag: 'Studio', kicker: 'SOCRATIC TUTOR · LABS', title: '苏格拉底式阶梯引导伴学', body: '卡壳时不直接甩答案，而是通过互动思维导图与 3 大交互概念实验室引导你走通推导链条。', cta: '打开概念实验室' }
+  ];
+  let rayFiltered = [...RAY_ITEMS], raySel = 0;
+
+  function renderRayPreview() {
+    const host = document.getElementById('rayPreview');
+    const item = rayFiltered[raySel];
+    if (!item) { host.replaceChildren('无匹配项'); return; }
+    const top = document.createElement('div');
+    const k = document.createElement('div'); k.style.cssText = 'font-family:var(--mono);font-size:10.5px;color:var(--ray);letter-spacing:.1em;margin-bottom:8px'; k.textContent = item.kicker;
+    const h = document.createElement('h2'); h.style.cssText = 'font-size:24px;font-weight:700;letter-spacing:-0.025em;margin-bottom:12px'; h.textContent = item.title;
+    const p = document.createElement('p'); p.style.cssText = 'font-size:14px;color:var(--ink2);line-height:1.75'; p.textContent = item.body;
+    top.append(k, h, p);
+
+    const btn = document.createElement('button');
+    btn.style.cssText = 'height:40px;padding:0 18px;border-radius:11px;background:var(--ray);color:#fff;font-size:13px;font-weight:650;align-self:flex-start';
+    btn.textContent = item.cta + ' ↵';
+    btn.onclick = () => toast('Raycast 已执行：' + item.cta);
+    host.replaceChildren(top, btn);
+  }
+  function renderRayList(q) {
+    rayFiltered = RAY_ITEMS.filter(x => !q || (x.name + x.body).toLowerCase().includes(q.toLowerCase()));
+    raySel = 0;
+    const host = document.getElementById('rayList');
+    host.replaceChildren(...rayFiltered.map((item, idx) => {
+      const b = document.createElement('button');
+      b.className = 'ray-item' + (idx === raySel ? ' active' : '');
+      const s = document.createElement('span'); s.textContent = item.name;
+      const m = document.createElement('small'); m.textContent = item.tag;
+      b.append(s, m);
+      b.onmouseenter = () => { raySel = idx; highlightRay(); };
+      b.onclick = () => toast('Raycast 打开：' + item.name);
+      return b;
+    }));
+    renderRayPreview();
+  }
+  function highlightRay() {
+    document.querySelectorAll('#rayList .ray-item').forEach((el, i) => el.classList.toggle('active', i === raySel));
+    renderRayPreview();
+  }
+  renderRayList('');
+
+  // ---- SCENE 4: Interactive Evidence Knowledge Constellation ----
+  const STARS = [
+    { id:'hub', x:300, y:270, r:42, name:'今日循证', sub:'82% 完成', kicker:'CORE // EVIDENCE HUB', title:'今日循证学习中枢', desc:'连续学习 12 天，今日已打卡 18/20 词卡、刷题 8/10 道、专注 75 分钟。悬停或点击周围星体节点查看各模块实时状态。', m1:'82%', m2:'连续 12 天' },
+    { id:'search', x:300, y:78, r:34, name:'一手检索', sub:'5 通道', kicker:'NODE_01 // SEARCH', title:'一手检索 · Perplexity 旗舰版', desc:'直连 arXiv、PubMed、国家统计局与官方文档，自动生成行内引用胶囊、Consensus 共识分布与 7 列 Elicit 矩阵。', m1:'5 通道', m2:'0 撤稿告警' },
+    { id:'verify', x:476, y:170, r:36, name:'依据核查', sub:'92 分', kicker:'NODE_02 // VERIFY', title:'WMT14_Report.pdf · 整篇自检', desc:'左栏 PDF 原文热力定位，右栏 AI 审稿总评、FActScore 评分、词级红绿 Diff 与 3 道导师模拟答辩追问。', m1:'92 / 100', m2:'1 处待修订' },
+    { id:'learn', x:476, y:370, r:32, name:'辅助学习', sub:'Studio', kicker:'NODE_03 // STUDIO', title:'辅助学习 · 概念实验室', desc:'思维导图 + 3 大交互概念实验室，苏格拉底式阶梯引导提问，不直接甩答案，真正走通推导逻辑。', m1:'3 实验室', m2:'思维导图' },
+    { id:'quiz', x:300, y:462, r:35, name:'循证刷题', sub:'4,675题', kicker:'NODE_04 // QUIZ', title:'76 套四级真题与错题本', desc:'2015–2026 四级全真卷按需懒加载，内置希沃级草稿白板（50% 缩放全纸网格），错题连对两次才移出。', m1:'76 套卷', m2:'6 道待消灭' },
+    { id:'vocab', x:124, y:370, r:33, name:'英语词卡', sub:'14 到期', kicker:'NODE_05 // VOCAB', title:'13,582 词离线间隔重复', desc:'四六级 + 考研词库离线背诵，阅读划词即查。今日已完成 18 / 20，下一张到期词卡：corroborate。', m1:'18 / 20', m2:'14 张到期' },
+    { id:'sched', x:124, y:170, r:33, name:'本周课表', sub:'W13', kicker:'NODE_06 // SCHEDULE', title:'14:00 机器学习导论', desc:'单双周 + 1–20 周点阵 + AI 截图识课表。点击课程直达课程空间（关联 6 张复习卡与 2 天后组会 DDL）。', m1:'2 节今日', m2:'DDL 剩 2 天' }
+  ];
+  (function buildRadar() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const links = document.getElementById('radarLinks');
+    const nodes = document.getElementById('radarNodes');
+    const pairs = [['hub','search'],['hub','verify'],['hub','learn'],['hub','quiz'],['hub','vocab'],['hub','sched'],['search','verify'],['verify','sched'],['quiz','vocab']];
+    const lineEls = [];
+    pairs.forEach(([aId, bId]) => {
+      const a = STARS.find(s => s.id === aId), b = STARS.find(s => s.id === bId);
+      const l = document.createElementNS(ns, 'line');
+      l.setAttribute('x1', a.x); l.setAttribute('y1', a.y); l.setAttribute('x2', b.x); l.setAttribute('y2', b.y);
+      l.setAttribute('class', 'link-ray'); l.dataset.a = aId; l.dataset.b = bId;
+      links.appendChild(l); lineEls.push(l);
+    });
+    STARS.forEach(st => {
+      const g = document.createElementNS(ns, 'g');
+      g.setAttribute('class', 'star-node' + (st.id === 'verify' ? ' active' : ''));
+      const c = document.createElementNS(ns, 'circle');
+      c.setAttribute('cx', st.x); c.setAttribute('cy', st.y); c.setAttribute('r', st.r); c.setAttribute('class', 'outer');
+      const t1 = document.createElementNS(ns, 'text');
+      t1.setAttribute('x', st.x); t1.setAttribute('y', st.y - 2); t1.setAttribute('text-anchor', 'middle'); t1.textContent = st.name;
+      const t2 = document.createElementNS(ns, 'text');
+      t2.setAttribute('x', st.x); t2.setAttribute('y', st.y + 13); t2.setAttribute('text-anchor', 'middle'); t2.setAttribute('class', 'sub'); t2.textContent = st.sub;
+      g.append(c, t1, t2);
+      const activate = () => {
+        nodes.querySelectorAll('.star-node').forEach(n => n.classList.remove('active'));
+        g.classList.add('active');
+        lineEls.forEach(l => l.classList.toggle('lit', l.dataset.a === st.id || l.dataset.b === st.id));
+        document.getElementById('rdKicker').textContent = st.kicker;
+        document.getElementById('rdTitle').textContent = st.title;
+        document.getElementById('rdDesc').textContent = st.desc;
+        document.getElementById('rdM1').textContent = st.m1;
+        document.getElementById('rdM2').textContent = st.m2;
+      };
+      g.addEventListener('mouseenter', activate);
+      g.addEventListener('click', () => { activate(); toast('星图已聚焦：' + st.name); });
+      nodes.appendChild(g);
+    });
+  })();
+
+  // Global keyboard support (including Raycast arrow keys!)
+  document.addEventListener('keydown', e => {
+    if (activeScene === '3' && rayFiltered.length) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); raySel = (raySel + 1) % rayFiltered.length; highlightRay(); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); raySel = (raySel - 1 + rayFiltered.length) % rayFiltered.length; highlightRay(); return; }
+      if (e.key === 'Enter') { e.preventDefault(); toast('Raycast 已执行：' + rayFiltered[raySel].cta); return; }
+    }
+    if (['INPUT','TEXTAREA'].includes(e.target.tagName)) return;
+    if (['1','2','3','4'].includes(e.key)) { lockedTheme = false; switchScene(e.key); }
+    else if (e.key.toLowerCase() === 't') toggleTheme();
+  });
+
+  let toastTimer = null;
+  function toast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+  applyTheme('light');
+</script>
+</body>
+</html>

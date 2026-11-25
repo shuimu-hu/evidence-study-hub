@@ -1,0 +1,877 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>循证学习工作台 · Apple Dynamic Island × Stage Manager</title>
+<style>
+  /* ==========================================================================
+     PRO-1: APPLE CUPERTINO DESIGN LANGUAGE — DYNAMIC ISLAND × STAGE MANAGER
+     Strict Discipline:
+       - ZERO emojis anywhere. Pure 1.5px SF-style monochrome vector icons.
+       - ZERO rainbow neon / AI gradients / card-in-card clutter.
+       - Authentic Apple Porcelain (#F5F5F7) & Pro OLED Obsidian (#0A0A0C).
+       - Elastic iOS Dynamic Island with live animated focus waveform.
+       - True 3D perspective macOS Stage Manager window rail with spatial swap.
+       - Every stage is a serene, focused, real interactive surface.
+     ========================================================================== */
+  :root {
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Helvetica Neue", "Microsoft YaHei UI", sans-serif;
+    --mono: "SFMono-Regular", ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --spring: cubic-bezier(0.32, 1.26, 0.42, 1);
+
+    /* Apple Hardware Light (Signature Cupertino Porcelain) */
+    --bg:           #f5f5f7;
+    --bg-depth:     radial-gradient(ellipse 90% 60% at 50% 0%, #ffffff 0%, #f2f2f5 68%, #e9eaee 100%);
+    --surface:      rgba(255, 255, 255, 0.86);
+    --surface-solid:#ffffff;
+    --surface-2:    #f2f2f7;
+    --surface-3:    rgba(0, 0, 0, 0.04);
+    --hairline:     rgba(0, 0, 0, 0.08);
+    --hairline-2:   rgba(0, 0, 0, 0.14);
+
+    --ink:          #1d1d1f;
+    --ink-2:        #515154;
+    --ink-3:        #86868b;
+
+    --accent:       #0071e3;
+    --accent-soft:  rgba(0, 113, 227, 0.10);
+    --ok:           #1d8348;
+    --ok-soft:      rgba(29, 131, 72, 0.10);
+    --warn:         #b25e09;
+    --warn-soft:    rgba(178, 94, 9, 0.10);
+    --danger:       #c92a2a;
+    --danger-soft:  rgba(201, 42, 42, 0.09);
+
+    --sh-stage:
+      0 0 0 0.5px rgba(0, 0, 0, 0.07),
+      0 2px 6px rgba(0, 0, 0, 0.03),
+      0 28px 68px -20px rgba(0, 0, 0, 0.13);
+    --sh-thumb:
+      0 0 0 0.5px rgba(0, 0, 0, 0.08),
+      0 14px 30px -12px rgba(0, 0, 0, 0.14);
+  }
+
+  body.dark {
+    /* Apple Pro OLED Obsidian */
+    --bg:           #000000;
+    --bg-depth:     radial-gradient(ellipse 85% 55% at 50% 0%, #16161a 0%, #0a0a0c 62%, #000000 100%);
+    --surface:      rgba(28, 28, 32, 0.82);
+    --surface-solid:#1c1c20;
+    --surface-2:    #26262b;
+    --surface-3:    rgba(255, 255, 255, 0.06);
+    --hairline:     rgba(255, 255, 255, 0.10);
+    --hairline-2:   rgba(255, 255, 255, 0.18);
+
+    --ink:          #f5f5f7;
+    --ink-2:        #a1a1a6;
+    --ink-3:        #6e6e73;
+
+    --accent:       #2997ff;
+    --accent-soft:  rgba(41, 151, 255, 0.15);
+    --ok:           #30d158;
+    --ok-soft:      rgba(48, 209, 88, 0.14);
+    --warn:         #ff9f0a;
+    --warn-soft:    rgba(255, 159, 10, 0.14);
+    --danger:       #ff453a;
+    --danger-soft:  rgba(255, 69, 58, 0.14);
+
+    --sh-stage:
+      0 0 0 0.5px rgba(255, 255, 255, 0.12),
+      inset 0 0.5px 0 rgba(255, 255, 255, 0.14),
+      0 34px 90px -20px rgba(0, 0, 0, 0.82);
+    --sh-thumb:
+      0 0 0 0.5px rgba(255, 255, 255, 0.12),
+      inset 0 0.5px 0 rgba(255, 255, 255, 0.10),
+      0 16px 36px -10px rgba(0, 0, 0, 0.7);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.5;
+    background: var(--bg-depth);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: color 240ms var(--ease);
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: 0; }
+  .tnum { font-variant-numeric: tabular-nums; }
+
+  /* ==========================================================================
+     TOP MENU BAR + AUTHENTIC APPLE DYNAMIC ISLAND
+     ========================================================================== */
+  .shell {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .menubar {
+    height: 64px;
+    padding: 0 clamp(20px, 3vw, 40px);
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: start;
+    padding-top: 14px;
+    position: relative;
+    z-index: 40;
+    flex-shrink: 0;
+  }
+
+  .mb-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-top: 6px;
+  }
+  .mb-mark {
+    width: 24px; height: 24px; border-radius: 7px;
+    background: var(--ink); color: var(--surface-solid);
+    display: grid; place-items: center;
+    font-size: 12px; font-weight: 700; letter-spacing: -0.04em;
+  }
+  .mb-left strong { font-size: 13.5px; font-weight: 600; letter-spacing: -0.015em; }
+  .mb-sep { color: var(--ink-3); font-size: 12px; }
+  .mb-date { font-size: 12px; color: var(--ink-3); }
+
+  /* Authentic Sculpted Black Apple Dynamic Island */
+  .island {
+    background: #000000;
+    color: #f5f5f7;
+    border-radius: 999px;
+    width: 296px;
+    padding: 8px 16px;
+    box-shadow:
+      0 0 0 0.5px rgba(255, 255, 255, 0.16),
+      0 14px 36px -8px rgba(0, 0, 0, 0.42);
+    cursor: pointer;
+    overflow: hidden;
+    transition: width 420ms var(--spring), border-radius 420ms var(--spring), padding 340ms var(--ease);
+  }
+  .island:hover:not(.open) { width: 312px; }
+  .island.open {
+    width: min(500px, calc(100vw - 40px));
+    border-radius: 30px;
+    padding: 18px 22px;
+  }
+  .isl-compact {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+  .isl-left { display: flex; align-items: center; gap: 9px; }
+  .isl-right { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 12px; color: #30d158; }
+
+  /* Live Activity Audio-Style Waveform */
+  .wave { display: inline-flex; align-items: center; gap: 2px; height: 12px; }
+  .wave i { width: 2px; border-radius: 2px; background: #30d158; height: 4px; transition: height 160ms; }
+  .wave.active i:nth-child(1) { animation: wv 0.9s ease-in-out infinite alternate; }
+  .wave.active i:nth-child(2) { animation: wv 0.65s ease-in-out 0.15s infinite alternate; }
+  .wave.active i:nth-child(3) { animation: wv 0.8s ease-in-out 0.3s infinite alternate; }
+  @keyframes wv { from { height: 3px; } to { height: 12px; } }
+
+  .isl-expanded {
+    display: none;
+    margin-top: 16px;
+    padding-top: 15px;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    gap: 14px;
+    flex-direction: column;
+  }
+  .island.open .isl-expanded { display: flex; animation: islFade 240ms var(--ease) both; }
+  @keyframes islFade { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+  .isl-grid { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+  .isl-meta strong { display: block; font-size: 14px; font-weight: 600; }
+  .isl-meta span { font-size: 12px; color: #98989d; }
+  .isl-controls { display: flex; align-items: center; gap: 8px; }
+  .isl-pill {
+    height: 32px; padding: 0 15px; border-radius: 999px;
+    font-size: 12px; font-weight: 600; transition: transform 110ms var(--ease), opacity 140ms;
+  }
+  .isl-pill:active { transform: scale(0.95); }
+  .isl-pill.primary { background: #30d158; color: #051409; }
+  .isl-pill.ghost { background: rgba(255, 255, 255, 0.14); color: #f5f5f7; }
+
+  .mb-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+  .mb-btn {
+    height: 30px; padding: 0 11px; border-radius: 999px;
+    background: var(--surface); box-shadow: 0 0 0 0.5px var(--hairline-2);
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; font-weight: 500; color: var(--ink-2);
+    transition: color 140ms, background 140ms, transform 110ms;
+  }
+  .mb-btn:hover { color: var(--ink); background: var(--surface-solid); }
+  .mb-btn:active { transform: scale(0.96); }
+  .mb-btn svg { width: 13px; height: 13px; }
+  .mb-btn kbd { font-family: var(--mono); font-size: 10px; color: var(--ink-3); }
+
+  /* ==========================================================================
+     STAGE MANAGER WORKSPACE (Left 3D Perspective Rail + Serene Center Stage)
+     ========================================================================== */
+  .stage-workspace {
+    flex: 1;
+    min-height: 0;
+    max-width: 1340px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 18px clamp(20px, 3vw, 44px) 34px;
+    display: grid;
+    grid-template-columns: 212px minmax(0, 1fr);
+    gap: 36px;
+    align-items: center;
+  }
+
+  /* Left 3D Perspective Window Stack (Authentic macOS Stage Manager) */
+  .sm-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    perspective: 950px;
+    user-select: none;
+  }
+  .sm-card {
+    padding: 15px 16px;
+    border-radius: 18px;
+    background: var(--surface);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    box-shadow: var(--sh-thumb);
+    text-align: left;
+    transform: rotateY(18deg) scale(0.94);
+    transform-origin: left center;
+    opacity: 0.72;
+    transition: transform 340ms var(--spring), opacity 220ms var(--ease), box-shadow 220ms var(--ease), background 180ms;
+  }
+  .sm-card:hover {
+    transform: rotateY(5deg) translateX(8px) scale(1.0);
+    opacity: 0.96;
+    background: var(--surface-solid);
+  }
+  .sm-card.active {
+    transform: rotateY(0deg) translateX(12px) scale(1.02);
+    opacity: 1;
+    background: var(--surface-solid);
+    box-shadow: 0 0 0 1.5px var(--accent), var(--sh-thumb);
+  }
+  .sm-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    color: var(--ink-3);
+  }
+  .sm-card.active .sm-card-top { color: var(--accent); }
+  .sm-card-top svg { width: 15px; height: 15px; }
+  .sm-card-meta { font-family: var(--mono); font-size: 10px; }
+  .sm-card strong { display: block; font-size: 13.5px; font-weight: 600; letter-spacing: -0.015em; }
+  .sm-card span { display: block; font-size: 11.5px; color: var(--ink-3); margin-top: 2px; }
+
+  /* Center Active Window Stage (ONE Serene, Uncluttered Master Surface) */
+  .main-stage {
+    height: min(630px, calc(100dvh - 122px));
+    border-radius: 28px;
+    background: var(--surface);
+    backdrop-filter: blur(36px) saturate(160%);
+    -webkit-backdrop-filter: blur(36px) saturate(160%);
+    box-shadow: var(--sh-stage);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    animation: stageEnter 360ms var(--spring) both;
+  }
+  @keyframes stageEnter {
+    from { opacity: 0; transform: scale(0.955) translateX(-16px); }
+    to   { opacity: 1; transform: scale(1) translateX(0); }
+  }
+
+  .stage-bar {
+    height: 54px;
+    padding: 0 28px;
+    border-bottom: 1px solid var(--hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .stage-bar-l { display: flex; align-items: center; gap: 10px; }
+  .win-dots { display: flex; gap: 7px; margin-right: 6px; }
+  .win-dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--hairline-2); }
+  .stage-name { font-size: 13px; font-weight: 600; letter-spacing: -0.01em; }
+  .stage-sub { font-size: 12px; color: var(--ink-3); }
+
+  .stage-content {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 36px 42px;
+    display: flex;
+    flex-direction: column;
+  }
+  .stage-content::-webkit-scrollbar { width: 7px; }
+  .stage-content::-webkit-scrollbar-thumb { background: var(--hairline-2); border-radius: 8px; }
+
+  /* ==========================================================================
+     STAGE CONTENT STYLES (Clean, Uncluttered, Apple Editorial Craft)
+     ========================================================================== */
+  .s-eyebrow {
+    font-family: var(--mono); font-size: 11px; color: var(--accent);
+    letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 10px;
+  }
+  .s-h1 {
+    font-size: clamp(26px, 2.8vw, 36px); font-weight: 650;
+    letter-spacing: -0.035em; line-height: 1.16; margin-bottom: 12px;
+  }
+  .s-lead { font-size: 14.5px; color: var(--ink-2); line-height: 1.65; max-width: 580px; }
+
+  /* Apple Pill Search Field */
+  .ap-search {
+    margin: 26px 0 22px;
+    display: flex; align-items: center; gap: 10px;
+    padding: 6px 6px 6px 20px; border-radius: 16px;
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 0.5px var(--hairline-2);
+    transition: box-shadow 180ms var(--ease);
+  }
+  .ap-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--surface-solid); }
+  .ap-search input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 15px; }
+  .ap-search input::placeholder { color: var(--ink-3); }
+  .ap-btn {
+    height: 38px; padding: 0 18px; border-radius: 11px;
+    background: var(--accent); color: #ffffff; font-size: 13px; font-weight: 600;
+    transition: opacity 140ms, transform 110ms var(--ease);
+  }
+  .ap-btn:hover { opacity: 0.9; }
+  .ap-btn:active { transform: scale(0.96); }
+  .ap-btn.secondary { background: var(--surface-2); color: var(--ink); box-shadow: inset 0 0 0 0.5px var(--hairline-2); }
+
+  /* Streaming Evidence Synthesis */
+  .synthesis {
+    padding: 22px 24px; border-radius: 18px; background: var(--surface-2);
+    font-size: 14.5px; line-height: 1.85; color: var(--ink-2);
+  }
+  .synthesis strong { color: var(--ink); font-weight: 600; }
+  .cite-pill {
+    display: inline-flex; align-items: center; justify-content: center;
+    height: 20px; padding: 0 7px; margin: 0 3px; border-radius: 6px;
+    font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    background: var(--accent-soft); color: var(--accent);
+    vertical-align: 1px; transition: all 140ms var(--ease);
+  }
+  .cite-pill:hover { background: var(--accent); color: #fff; }
+  .footnote-bar {
+    margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--hairline);
+    font-size: 12.5px; color: var(--ink-2); display: flex; justify-content: space-between; gap: 16px;
+  }
+
+  /* Verify Split */
+  .verify-grid { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 28px; align-items: start; margin-top: 20px; }
+  .diff-del { color: var(--danger); text-decoration: line-through; background: var(--danger-soft); padding: 1px 6px; border-radius: 5px; margin-right: 4px; }
+  .diff-add { color: var(--ok); background: var(--ok-soft); padding: 1px 6px; border-radius: 5px; font-weight: 600; }
+  .score-ring-wrap {
+    padding: 24px; border-radius: 20px; background: var(--surface-2);
+    display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px;
+  }
+  .score-svg { position: relative; width: 112px; height: 112px; display: grid; place-items: center; }
+  .score-svg svg { width: 112px; height: 112px; transform: rotate(-90deg); }
+  .score-svg circle { transition: stroke-dashoffset 480ms var(--ease), stroke 260ms var(--ease); }
+  .score-svg strong { position: absolute; font-size: 32px; font-weight: 700; letter-spacing: -0.04em; }
+
+  /* Apple Card 3D Vocab Stage */
+  .vocab-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; }
+  .apple-card-arena { position: relative; width: min(440px, 100%); height: 246px; perspective: 1100px; touch-action: none; }
+  .ac-peek { position: absolute; inset: 12px 14px -12px; border-radius: 24px; background: var(--surface-2); opacity: 0.65; pointer-events: none; }
+  .ac-card {
+    position: relative; width: 100%; height: 100%; transform-style: preserve-3d; cursor: grab;
+    transition: transform 340ms var(--ease), opacity 200ms var(--ease);
+  }
+  .ac-card.dragging { cursor: grabbing; transition: none; }
+  .ac-card.flipped .ac-inner { transform: rotateY(180deg); }
+  .ac-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform 440ms var(--ease); }
+  .ac-face {
+    position: absolute; inset: 0; border-radius: 24px; padding: 28px 30px;
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    background: var(--surface-solid);
+    box-shadow: 0 0 0 0.5px var(--hairline-2), 0 24px 50px -16px rgba(0, 0, 0, 0.16);
+    display: flex; flex-direction: column; justify-content: space-between; overflow: hidden;
+  }
+  body.dark .ac-face { background: linear-gradient(155deg, #242429, #18181c); box-shadow: 0 0 0 0.5px rgba(255,255,255,0.14), inset 0 1px 0 rgba(255,255,255,0.1), 0 28px 60px -16px rgba(0,0,0,0.75); }
+  .ac-back { transform: rotateY(180deg); }
+  .ac-stamp { position: absolute; top: 22px; right: 24px; font-family: var(--mono); font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 6px; opacity: 0; pointer-events: none; }
+  .ac-stamp.ok { background: var(--ok-soft); color: var(--ok); }
+  .ac-stamp.no { left: 24px; right: auto; background: var(--warn-soft); color: var(--warn); }
+
+  /* CET-4 Interactive Sheet */
+  .quiz-opt {
+    width: 100%; padding: 14px 16px; border-radius: 13px; background: var(--surface-2);
+    display: flex; align-items: center; gap: 12px; font-size: 14px; text-align: left;
+    margin-bottom: 10px; transition: all 150ms var(--ease);
+    box-shadow: inset 0 0 0 0.5px var(--hairline);
+  }
+  .quiz-opt:hover { background: var(--surface-solid); box-shadow: inset 0 0 0 1px var(--accent); }
+  .quiz-opt.ok { background: var(--ok-soft); color: var(--ok); font-weight: 600; box-shadow: inset 0 0 0 1px var(--ok); }
+  .quiz-opt.err { background: var(--danger-soft); color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
+  .opt-k { width: 24px; height: 24px; border-radius: 7px; background: var(--surface-solid); font-family: var(--mono); font-size: 11.5px; font-weight: 600; display: grid; place-items: center; }
+
+  /* Clean Apple Calendar Timeline */
+  .cal-row {
+    display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 16px; align-items: baseline;
+    padding: 18px 0; border-bottom: 1px solid var(--hairline);
+  }
+  .cal-row:last-child { border-bottom: 0; }
+  .cal-time { font-family: var(--mono); font-size: 13px; color: var(--ink-3); }
+  .cal-row.next .cal-time { color: var(--accent); font-weight: 600; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(8px); z-index: 200;
+    padding: 9px 18px; border-radius: 999px; background: var(--ink); color: var(--surface-solid);
+    font-size: 12.5px; font-weight: 550; opacity: 0; pointer-events: none; transition: all 180ms var(--ease);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 960px) {
+    .stage-workspace { grid-template-columns: 1fr; padding-top: 12px; }
+    .sm-rail { flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
+    .sm-card { transform: none !important; min-width: 150px; }
+    .verify-grid { grid-template-columns: 1fr; }
+    .stage-content { padding: 24px 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <!-- TOP MENU BAR + AUTHENTIC APPLE DYNAMIC ISLAND -->
+  <header class="menubar">
+    <div class="mb-left">
+      <div class="mb-mark">E</div>
+      <strong>循证学习工作台</strong>
+      <span class="mb-sep">/</span>
+      <span class="mb-date tnum">11月25日 · 第 13 周</span>
+    </div>
+
+    <div class="island" id="dynIsland" onclick="this.classList.toggle('open')">
+      <div class="isl-compact">
+        <div class="isl-left">
+          <span class="wave" id="islWave"><i></i><i></i><i></i></span>
+          <span>14:00 机器学习</span>
+        </div>
+        <div class="isl-right tnum" id="islClock">25:00</div>
+      </div>
+      <div class="isl-expanded" onclick="event.stopPropagation()">
+        <div class="isl-grid">
+          <div class="isl-meta">
+            <strong>深度学习专注舱</strong>
+            <span class="tnum" id="islSub">连续 12 天 · 14 张到期词卡 · 综述截稿剩 2 天</span>
+          </div>
+          <div class="isl-controls">
+            <button class="isl-pill primary" id="islToggle" onclick="toggleFocus()">开始</button>
+            <button class="isl-pill ghost" onclick="document.getElementById('dynIsland').classList.remove('open')">收起</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mb-right">
+      <button class="mb-btn" onclick="switchStage(0)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span>检索</span><kbd>1</kbd>
+      </button>
+      <button class="mb-btn" id="themeBtn" onclick="toggleTheme()" title="快捷键 T">深色模式</button>
+    </div>
+  </header>
+
+  <!-- STAGE MANAGER WORKSPACE -->
+  <div class="stage-workspace">
+    <!-- Left 3D Perspective Stage Rail -->
+    <nav class="sm-rail" aria-label="台前调度窗口列">
+      <button class="sm-card active" onclick="switchStage(0)">
+        <div class="sm-card-top">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <span class="sm-card-meta">01</span>
+        </div>
+        <strong>一手检索</strong>
+        <span>直连学术与官方出处</span>
+      </button>
+
+      <button class="sm-card" onclick="switchStage(1)">
+        <div class="sm-card-top">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 4.5 6v5c0 4.5 3 8.2 7.5 10 4.5-1.8 7.5-5.5 7.5-10V6Z"/><path d="m9 11.5 2.2 2.2L15.5 9"/></svg>
+          <span class="sm-card-meta tnum" id="railScore">84</span>
+        </div>
+        <strong>依据核查</strong>
+        <span>WMT14 论文审稿</span>
+      </button>
+
+      <button class="sm-card" onclick="switchStage(2)">
+        <div class="sm-card-top">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 10h10M7 14h6"/></svg>
+          <span class="sm-card-meta tnum" id="railDue">14</span>
+        </div>
+        <strong>英语词卡</strong>
+        <span>3D 拖卡间隔重复</span>
+      </button>
+
+      <button class="sm-card" onclick="switchStage(3)">
+        <div class="sm-card-top">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 11.5 11.2 14 15.5 9.5"/><rect x="4" y="3.5" width="16" height="17" rx="2.5"/></svg>
+          <span class="sm-card-meta">4675</span>
+        </div>
+        <strong>循证刷题</strong>
+        <span>2025.06 四级真题</span>
+      </button>
+
+      <button class="sm-card" onclick="switchStage(4)">
+        <div class="sm-card-top">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5V5.5M16 2.5V5.5"/></svg>
+          <span class="sm-card-meta">W13</span>
+        </div>
+        <strong>今日课表</strong>
+        <span>14:00 机器学习</span>
+      </button>
+    </nav>
+
+    <!-- Active Center Master Stage -->
+    <main class="main-stage" id="mainStage">
+      <div class="stage-bar">
+        <div class="stage-bar-l">
+          <div class="win-dots"><i></i><i></i><i></i></div>
+          <span class="stage-name" id="stageTitle">一手检索</span>
+          <span class="stage-sub" id="stageSub">arXiv · OpenAlex · PubMed · 官方统计</span>
+        </div>
+        <span style="font-family:var(--mono);font-size:11px;color:var(--ink-3)">按 1–5 切台前窗口 · 按 T 切深浅</span>
+      </div>
+      <div class="stage-content" id="stageContent"></div>
+    </main>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+  let currentStage = 0;
+  let verifyFixed = false;
+  let quizChoice = null;
+  let vocabIdx = 0, vocabDue = 14, vocabDone = 18;
+  let focusSec = 25 * 60, focusInt = null;
+
+  const DECK = [
+    { w: 'corroborate', ph: '/kəˈrɒbəreɪt/ · v.', tag: 'CET-6 · 学术实证', def: '证实，确证（以独立一手证据支持论断）', ex: '“Primary datasets corroborate the reported BLEU gain in Section 6.”' },
+    { w: 'empirical',   ph: '/ɪmˈpɪrɪkəl/ · adj.', tag: '考研 · 研究方法', def: '以实验与观测为依据的，实证的', ex: '“Empirical evidence takes precedence over unverified intuition.”' },
+    { w: 'mitigate',    ph: '/ˈmɪtɪɡeɪt/ · v.', tag: '论文写作高频', def: '缓解，减轻（误差、风险或幻觉）', ex: '“Retrieval grounding significantly mitigates citation hallucination.”' }
+  ];
+
+  const STAGE_META = [
+    ['一手检索', 'arXiv · OpenAlex · PubMed · 官方统计'],
+    ['依据核查', 'WMT14_Report.pdf · 整篇论文审稿'],
+    ['英语词卡', '四六级与考研 13,582 词离线库'],
+    ['循证刷题', '76 套四级历年真题（2015–2026）'],
+    ['今日课表', '第 13 教学周 · 课程空间与截稿倒计时']
+  ];
+
+  function el(tag, text = '', cls = '') {
+    const n = document.createElement(tag);
+    if (text) n.textContent = text;
+    if (cls) n.className = cls;
+    return n;
+  }
+
+  function switchStage(idx) {
+    currentStage = idx;
+    document.querySelectorAll('.sm-card').forEach((c, i) => c.classList.toggle('active', i === idx));
+    const stage = document.getElementById('mainStage');
+    stage.style.animation = 'none'; void stage.offsetWidth; stage.style.animation = '';
+    document.getElementById('stageTitle').textContent = STAGE_META[idx][0];
+    document.getElementById('stageSub').textContent = STAGE_META[idx][1];
+    renderStage(idx);
+  }
+
+  function renderStage(idx) {
+    const host = document.getElementById('stageContent');
+    host.replaceChildren();
+
+    if (idx === 0) {
+      host.append(el('div', 'Primary Sources', 's-eyebrow'));
+      host.append(el('h1', '让每一个结论，都有一手出处。', 's-h1'));
+      host.append(el('p', '输入待核实的论文论断、官方数据或 DOI，直接调取原始文献并生成行内引用与共识分布。', 's-lead'));
+
+      const bar = el('div', '', 'ap-search');
+      const inp = el('input'); inp.placeholder = '输入论断，例如：Transformer 在 WMT 2014 英德任务上的 BLEU 分数…';
+      const btn = el('button', '考证出处', 'ap-btn');
+      bar.append(inp, btn);
+
+      const syn = el('div', '', 'synthesis');
+      const foot = el('div', '', 'footnote-bar');
+      const footTxt = el('span', '[1] Vaswani et al. (2017) Section 6.1, P.8 — Transformer (big) achieves 28.4 BLEU.');
+      const footScore = el('strong', 'Consensus 94% 支持'); footScore.style.color = 'var(--ok)';
+      foot.append(footTxt, footScore);
+
+      const CITES = {
+        1: '[1] Vaswani et al. (2017) Section 6.1, P.8 — Transformer (big) achieves 28.4 BLEU on WMT 2014 EN-DE.',
+        2: '[2] Table 2 Benchmark — Outperforms previous best ensembles (26.36 BLEU) by more than 2.0 BLEU.',
+        3: '[3] Scite & Retraction Watch — Active valid citation, 0 retraction flags.'
+      };
+
+      function streamAnswer() {
+        syn.replaceChildren();
+        const segs = [
+          { t: '考证结论：', b: true },
+          { t: '原始论文《Attention Is All You Need》第 8 页实测表明，Transformer (big) 在 WMT 2014 英德翻译任务上取得 ' },
+          { t: '28.4 BLEU', b: true }, { c: 1 },
+          { t: '，较此前最优集成模型提升超过 ' }, { t: '2.0 BLEU', b: true }, { c: 2 },
+          { t: '，且参考文献防造假与撤稿库核验通过 ' }, { c: 3 }, { t: '。' }
+        ];
+        const textWrap = el('div');
+        syn.append(textWrap, foot);
+        let i = 0;
+        const timer = setInterval(() => {
+          if (i >= segs.length) { clearInterval(timer); return; }
+          const s = segs[i++];
+          if (s.c) {
+            const cb = el('button', `[${s.c}]`, 'cite-pill');
+            cb.onmouseenter = () => { footTxt.textContent = CITES[s.c]; };
+            cb.onclick = () => { footTxt.textContent = CITES[s.c]; };
+            textWrap.appendChild(cb);
+          } else if (s.b) textWrap.appendChild(el('strong', s.t));
+          else textWrap.append(s.t);
+        }, 70);
+      }
+
+      btn.onclick = () => { streamAnswer(); toast('正在直连一手学术来源…'); };
+      inp.onkeydown = e => { if (e.key === 'Enter') btn.click(); };
+      host.append(bar, syn);
+      streamAnswer();
+    }
+
+    else if (idx === 1) {
+      host.append(el('div', 'Paper Audit · WMT14_Report.pdf', 's-eyebrow'));
+      host.append(el('h1', '整篇论文逐句核查与词级修订。', 's-h1'));
+
+      const grid = el('div', '', 'verify-grid');
+      const left = el('div');
+      const prose = el('div', '', 'synthesis');
+      prose.style.fontSize = '15.5px';
+      if (verifyFixed) {
+        prose.textContent = '“Transformer (big) 在 WMT 2014 英德任务上达到 28.4 BLEU，较此前最优集成模型提升超过 2.0 BLEU（已与原文 Table 2 完全对齐，0 处撤稿引用）。”';
+      } else {
+        prose.append('“Transformer (big) 在 WMT 2014 英德任务上达到 28.4 BLEU，较此前最优集成模型提升超过 ');
+        prose.append(el('span', '5.0', 'diff-del'), el('span', '2.0 BLEU', 'diff-add'), '。”');
+      }
+
+      const actRow = el('div'); actRow.style.cssText = 'display:flex;gap:10px;margin-top:18px;';
+      const fix = el('button', verifyFixed ? '撤销修订' : '采纳词级修订', 'ap-btn');
+      fix.onclick = () => {
+        verifyFixed = !verifyFixed;
+        document.getElementById('railScore').textContent = verifyFixed ? '96' : '84';
+        toast(verifyFixed ? '已采纳修订，FActScore 升至 96' : '已撤销修订');
+        renderStage(1);
+      };
+      const qBtn = el('button', '查看 3 道答辩追问', 'ap-btn secondary');
+      qBtn.onclick = () => toast('追问 1：为什么无循环架构仍能保持更低训练 FLOPs？');
+      actRow.append(fix, qBtn);
+      left.append(prose, actRow);
+
+      // Animated SVG FActScore Ring
+      const right = el('div', '', 'score-ring-wrap');
+      const score = verifyFixed ? 96 : 84;
+      const circ = 2 * Math.PI * 46;
+      const offset = circ * (1 - score / 100);
+      const ns = 'http://www.w3.org/2000/svg';
+      const ringBox = el('div', '', 'score-svg');
+      const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', '0 0 112 112');
+      const bgC = document.createElementNS(ns, 'circle');
+      bgC.setAttribute('cx','56'); bgC.setAttribute('cy','56'); bgC.setAttribute('r','46');
+      bgC.setAttribute('fill','none'); bgC.setAttribute('stroke','var(--hairline-2)'); bgC.setAttribute('stroke-width','8');
+      const fgC = document.createElementNS(ns, 'circle');
+      fgC.setAttribute('cx','56'); fgC.setAttribute('cy','56'); fgC.setAttribute('r','46');
+      fgC.setAttribute('fill','none'); fgC.setAttribute('stroke', verifyFixed ? 'var(--ok)' : 'var(--warn)');
+      fgC.setAttribute('stroke-width','8'); fgC.setAttribute('stroke-linecap','round');
+      fgC.setAttribute('stroke-dasharray', String(circ)); fgC.setAttribute('stroke-dashoffset', String(offset));
+      svg.append(bgC, fgC);
+      ringBox.append(svg, el('strong', String(score), 'tnum'));
+      right.append(ringBox, el('strong', 'FActScore 依据健康度'), el('span', verifyFixed ? '全部 12 句已对齐原文' : '1 处数值偏差待修订', 'stage-sub'));
+
+      grid.append(left, right);
+      host.append(grid);
+    }
+
+    else if (idx === 2) {
+      const center = el('div', '', 'vocab-center');
+      const v = DECK[vocabIdx];
+      const arena = el('div', '', 'apple-card-arena');
+      arena.append(el('div', '', 'ac-peek'));
+
+      const card = el('div', '', 'ac-card');
+      const inner = el('div', '', 'ac-inner');
+      const front = el('div', '', 'ac-face');
+      const stOk = el('span', '认识', 'ac-stamp ok');
+      const stNo = el('span', '再记', 'ac-stamp no');
+      const topTag = el('span', v.tag, 's-eyebrow'); topTag.style.marginBottom = '0';
+      const mid = el('div');
+      const wEl = el('div', v.w); wEl.style.cssText = 'font-size:34px;font-weight:700;letter-spacing:-0.035em;';
+      const phEl = el('div', v.ph); phEl.style.cssText = 'font-family:var(--mono);font-size:13px;color:var(--ink-3);margin-top:4px;';
+      mid.append(wEl, phEl);
+      const foot = el('div', '点击翻面 · 按住向右拖认识，向左拖再记', 'stage-sub');
+      front.append(stOk, stNo, topTag, mid, foot);
+
+      const back = el('div', '', 'ac-face ac-back');
+      const bTag = el('span', '释义与例句', 's-eyebrow'); bTag.style.marginBottom = '0';
+      const bMid = el('div');
+      const dEl = el('div', v.def); dEl.style.cssText = 'font-size:17px;font-weight:600;margin-bottom:8px;';
+      const exEl = el('div', v.ex); exEl.style.cssText = 'font-size:13.5px;color:var(--ink-2);line-height:1.65;';
+      bMid.append(dEl, exEl);
+      back.append(bTag, bMid, el('div', '点击翻回正面，或左右拖拽切换', 'stage-sub'));
+
+      inner.append(front, back);
+      card.append(inner);
+      arena.append(card);
+
+      let dragging = false, moved = false, sx = 0, dx = 0;
+      card.onpointermove = e => {
+        const r = card.getBoundingClientRect();
+        if (dragging) {
+          dx = e.clientX - sx; if (Math.abs(dx) > 6) moved = true;
+          card.style.transform = `translateX(${dx}px) rotate(${dx * 0.055}deg)`;
+          stOk.style.opacity = String(Math.min(1, Math.max(0, dx / 80)));
+          stNo.style.opacity = String(Math.min(1, Math.max(0, -dx / 80)));
+        } else {
+          const rx = (0.5 - (e.clientY - r.top) / r.height) * 8;
+          const ry = ((e.clientX - r.left) / r.width - 0.5) * 10;
+          card.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+        }
+      };
+      card.onpointerleave = () => { if (!dragging) card.style.transform = ''; };
+      card.onpointerdown = e => { dragging = true; moved = false; sx = e.clientX; dx = 0; card.classList.add('dragging'); card.setPointerCapture(e.pointerId); };
+      card.onpointerup = () => {
+        if (!dragging) return;
+        dragging = false; card.classList.remove('dragging');
+        stOk.style.opacity = '0'; stNo.style.opacity = '0';
+        if (!moved) { card.style.transform = ''; card.classList.toggle('flipped'); }
+        else if (dx > 75) advanceVocab(1); else if (dx < -75) advanceVocab(-1); else card.style.transform = '';
+      };
+
+      function advanceVocab(dir) {
+        card.style.transform = `translateX(${dir * 240}px) rotate(${dir * 14}deg)`; card.style.opacity = '0';
+        setTimeout(() => {
+          vocabIdx = (vocabIdx + 1) % DECK.length;
+          if (dir > 0) {
+            vocabDue = Math.max(0, vocabDue - 1); vocabDone++;
+            document.getElementById('railDue').textContent = String(vocabDue);
+            document.getElementById('islSub').textContent = `连续 12 天 · ${vocabDue} 张到期词卡 · 综述截稿剩 2 天`;
+            toast(`已掌握 · 今日进度 ${vocabDone}/20`);
+          } else toast('已放回本轮复习队列');
+          renderStage(2);
+        }, 190);
+      }
+
+      const acts = el('div'); acts.style.cssText = 'display:flex;gap:12px;';
+      const b1 = el('button', '再记一次', 'ap-btn secondary'); b1.onclick = () => advanceVocab(-1);
+      const b2 = el('button', '认识，下一张', 'ap-btn'); b2.onclick = () => advanceVocab(1);
+      acts.append(b1, b2);
+      center.append(el('div', `今日进度 ${vocabDone} / 20 · 剩余到期 ${vocabDue} 张`, 'stage-sub tnum'), arena, acts);
+      host.append(center);
+    }
+
+    else if (idx === 3) {
+      host.append(el('div', 'CET-4 · 2025.06 Set 1 · Q35', 's-eyebrow'));
+      host.append(el('h1', '循证刷题 · 实机作答', 's-h1'));
+      const stem = el('p', 'Primary empirical studies are essential to ______ claims made in secondary review articles.', 's-lead');
+      stem.style.marginBottom = '22px';
+      host.append(stem);
+
+      const opts = [
+        ['A', 'fabricate — 捏造，伪造', false],
+        ['B', 'corroborate — 证实，确证', true],
+        ['C', 'deteriorate — 恶化，变坏', false],
+        ['D', 'alleviate — 缓解，减轻', false]
+      ];
+      opts.forEach(([k, lbl, isOk]) => {
+        const b = el('button', '', 'quiz-opt');
+        if (quizChoice === k) b.classList.add(isOk ? 'ok' : 'err');
+        else if (quizChoice && isOk) b.classList.add('ok');
+        b.append(el('span', k, 'opt-k'), el('span', lbl));
+        b.onclick = () => { quizChoice = k; toast(isOk ? '回答正确' : '已加入错题本（需连对 2 次消灭）'); renderStage(3); };
+        host.append(b);
+      });
+
+      if (quizChoice) {
+        const exp = el('div', '', 'synthesis');
+        exp.style.marginTop = '14px';
+        exp.append(el('strong', quizChoice === 'B' ? '回答正确。' : '正确答案：B (corroborate)。'));
+        exp.append(' 语境强调用一手实证研究去“证实”二手综述中的论断。本题出自四级高频学术词汇，支持一键收入英语词卡。');
+        host.append(exp);
+      }
+    }
+
+    else if (idx === 4) {
+      host.append(el('div', 'Week 13 · Wednesday', 's-eyebrow'));
+      host.append(el('h1', '今日课表与截稿日。', 's-h1'));
+      const list = el('div'); list.style.marginTop = '12px';
+      const rows = [
+        ['14:00', '机器学习导论', '教三 204 · 关联复习卡 6 张', '下节', true],
+        ['16:00', '学术英语与论文写作', '研楼 B301 · 论文审稿待续', '2 节', false],
+        ['DDL',   '组会文献综述初稿提交', '依据核查待采纳 1 处修订', '剩 2 天', true],
+        ['EXAM',  '2026 四级全真模考', '内置 76 套 2015–2026 真题', '剩 4 天', false]
+      ];
+      rows.forEach(([tm, name, desc, tag, hi]) => {
+        const r = el('div', '', 'cal-row' + (hi ? ' next' : ''));
+        const mid = el('div');
+        mid.append(el('strong', name), el('div', desc, 'stage-sub'));
+        const tg = el('span', tag, 'tnum');
+        tg.style.cssText = `font-family:var(--mono);font-size:12px;color:${hi ? 'var(--accent)' : 'var(--ink-3)'};font-weight:${hi ? '600' : '400'}`;
+        r.append(el('span', tm, 'cal-time tnum'), mid, tg);
+        list.append(r);
+      });
+      host.append(list);
+    }
+  }
+
+  // ---- Dynamic Island Live Timer ----
+  function toggleFocus() {
+    const btn = document.getElementById('islToggle');
+    const wave = document.getElementById('islWave');
+    if (focusInt) {
+      clearInterval(focusInt); focusInt = null;
+      btn.textContent = '继续'; wave.classList.remove('active');
+      toast('灵动岛专注已暂停');
+    } else {
+      btn.textContent = '暂停'; wave.classList.add('active');
+      toast('灵动岛专注已开启');
+      focusInt = setInterval(() => {
+        if (focusSec > 0) {
+          focusSec--;
+          document.getElementById('islClock').textContent = `${String(Math.floor(focusSec/60)).padStart(2,'0')}:${String(focusSec%60).padStart(2,'0')}`;
+        }
+      }, 1000);
+    }
+  }
+
+  function toggleTheme() {
+    const dark = document.body.classList.toggle('dark');
+    document.getElementById('themeBtn').textContent = dark ? '浅色模式' : '深色模式';
+  }
+  document.addEventListener('keydown', e => {
+    if (['INPUT','TEXTAREA'].includes(e.target.tagName)) return;
+    if (['1','2','3','4','5'].includes(e.key)) switchStage(Number(e.key) - 1);
+    else if (e.key.toLowerCase() === 't') toggleTheme();
+  });
+
+  let toastT = null;
+  function toast(msg) {
+    const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  renderStage(0);
+</script>
+</body>
+</html>

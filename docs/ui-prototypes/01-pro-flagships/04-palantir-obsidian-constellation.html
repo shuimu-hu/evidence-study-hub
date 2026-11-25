@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>循证学习工作台 · Palantir × Obsidian 交互式证据星图</title>
+<style>
+  /* ==========================================================================
+     PRO-4: PALANTIR CLEAN × OBSIDIAN GRAPH × ARC INTERACTIVE CONSTELLATION
+     Strict Discipline:
+       - ZERO emojis. Pure precision orbital SVG geometry & mono telemetry.
+       - Drag ANY node in the evidence graph -> 60fps live vector links recalculate!
+       - Hover/click ANY node -> connected evidence chains illuminate, others recede.
+       - Right Precision Glass Drawer provides REAL live interactive controls per node.
+       - Dual Mode: Deep Slate Observatory (Dark) / Architectural Blueprint (Light).
+     ========================================================================== */
+  :root {
+    --sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+    --mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+    --bg:        #070a0f;
+    --grid:      rgba(148, 163, 184, 0.065);
+    --panel:     rgba(14, 18, 27, 0.88);
+    --panel-2:   rgba(255, 255, 255, 0.045);
+    --line:      rgba(148, 163, 184, 0.16);
+    --line-2:    rgba(148, 163, 184, 0.28);
+
+    --ink:       #f1f5f9;
+    --ink-2:     #94a3b8;
+    --ink-3:     #58657a;
+
+    --cyan:      #38bdf8;
+    --cyan-s:    rgba(56, 189, 248, 0.14);
+    --ok:        #34d399;
+    --ok-s:      rgba(52, 211, 153, 0.14);
+    --warn:      #f5b942;
+    --danger:    #f46a7a;
+    --danger-s:  rgba(244, 106, 122, 0.14);
+  }
+
+  body.light {
+    --bg:        #f4f6fa;
+    --grid:      rgba(15, 23, 42, 0.06);
+    --panel:     rgba(255, 255, 255, 0.90);
+    --panel-2:   rgba(15, 23, 42, 0.04);
+    --line:      rgba(15, 23, 42, 0.11);
+    --line-2:    rgba(15, 23, 42, 0.22);
+
+    --ink:       #0f172a;
+    --ink-2:     #475569;
+    --ink-3:     #8290a6;
+
+    --cyan:      #0284c7;
+    --cyan-s:    rgba(2, 132, 199, 0.10);
+    --ok:        #059669;
+    --ok-s:      rgba(5, 150, 105, 0.10);
+    --warn:      #c97b04;
+    --danger:    #dc2626;
+    --danger-s:  rgba(220, 38, 38, 0.09);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: var(--sans); font-size: 13.5px; line-height: 1.5;
+    background-color: var(--bg);
+    background-image:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+    background-size: 40px 40px;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    transition: background-color 220ms var(--ease), color 220ms var(--ease);
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: 0; }
+  .tnum { font-variant-numeric: tabular-nums; }
+
+  .layout {
+    display: grid; grid-template-columns: minmax(0, 1fr) 410px;
+    height: 100dvh; position: relative;
+  }
+
+  /* Top Floating Telemetry HUD */
+  .hud {
+    position: absolute; top: 18px; left: 22px; right: 432px; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    pointer-events: none;
+  }
+  .hud > * { pointer-events: auto; }
+  .hud-pill {
+    padding: 7px 14px; border-radius: 10px; background: var(--panel);
+    border: 1px solid var(--line); backdrop-filter: blur(20px);
+    display: inline-flex; align-items: center; gap: 10px; font-size: 12px;
+  }
+  .hud-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .hud-btn {
+    padding: 7px 12px; border-radius: 10px; background: var(--panel);
+    border: 1px solid var(--line); font-family: var(--mono); font-size: 11px; color: var(--ink-2);
+    backdrop-filter: blur(20px); transition: all 140ms;
+  }
+  .hud-btn:hover { color: var(--ink); border-color: var(--cyan); }
+
+  /* Interactive Orbital Graph Stage */
+  .graph-stage {
+    position: relative; width: 100%; height: 100%; overflow: hidden;
+    display: grid; place-items: center;
+  }
+  .graph-svg { width: 100%; height: 100%; display: block; }
+  .orbit { fill: none; stroke: var(--line); stroke-dasharray: 3 6; opacity: 0.7; }
+  .edge { stroke: var(--line-2); stroke-width: 1.25; transition: stroke 180ms, stroke-width 180ms, opacity 180ms; }
+  .edge.dim { opacity: 0.22; }
+  .edge.lit { stroke: var(--cyan); stroke-width: 2.2; opacity: 1; }
+
+  .gnode { cursor: grab; transition: opacity 180ms; }
+  .gnode:active { cursor: grabbing; }
+  .gnode.dim { opacity: 0.35; }
+  .gnode circle.bg {
+    fill: var(--panel); stroke: var(--line-2); stroke-width: 1.5;
+    transition: stroke 160ms, stroke-width 160ms;
+  }
+  .gnode.active circle.bg, .gnode:hover circle.bg { stroke: var(--cyan); stroke-width: 2.5; }
+  .gnode circle.ring { fill: none; stroke: var(--cyan); stroke-width: 1; opacity: 0; transition: opacity 200ms; }
+  .gnode.active circle.ring { opacity: 0.45; }
+  .gnode text.title { fill: var(--ink); font-size: 12.5px; font-weight: 600; pointer-events: none; }
+  .gnode text.sub { fill: var(--ink-2); font-family: var(--mono); font-size: 9.5px; pointer-events: none; }
+
+  .graph-hint {
+    position: absolute; left: 22px; bottom: 18px;
+    font-family: var(--mono); font-size: 11px; color: var(--ink-3);
+    padding: 6px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line);
+  }
+
+  /* Right Precision Drawer */
+  .drawer {
+    background: var(--panel); border-left: 1px solid var(--line);
+    backdrop-filter: blur(28px); -webkit-backdrop-filter: blur(28px);
+    display: flex; flex-direction: column; height: 100dvh; overflow: hidden;
+  }
+  .dr-top {
+    height: 54px; padding: 0 22px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+  }
+  .dr-kicker { font-family: var(--mono); font-size: 10.5px; color: var(--cyan); letter-spacing: .12em; font-weight: 600; }
+  .dr-body { flex: 1; min-height: 0; overflow-y: auto; padding: 24px 22px; display: flex; flex-direction: column; gap: 18px; }
+  .dr-title { font-size: 21px; font-weight: 650; letter-spacing: -0.025em; line-height: 1.25; }
+  .dr-desc { font-size: 13px; color: var(--ink-2); line-height: 1.7; }
+  .dr-box { padding: 15px 16px; border-radius: 11px; background: var(--panel-2); border: 1px solid var(--line); }
+  .dr-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .dr-m { padding: 12px 14px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); }
+  .dr-m small { display: block; font-family: var(--mono); font-size: 9.5px; color: var(--ink-3); letter-spacing: .08em; margin-bottom: 4px; }
+  .dr-m strong { font-family: var(--mono); font-size: 19px; font-weight: 700; }
+
+  .p-btn {
+    height: 36px; padding: 0 16px; border-radius: 9px; background: var(--cyan); color: #04131d;
+    font-size: 12.5px; font-weight: 700; transition: filter 130ms, transform 100ms;
+  }
+  .p-btn:hover { filter: brightness(1.08); }
+  .p-btn:active { transform: scale(0.96); }
+  .p-btn.ghost { background: var(--panel-2); color: var(--ink); border: 1px solid var(--line-2); font-weight: 550; }
+
+  .diff-del { color: var(--danger); text-decoration: line-through; background: var(--danger-s); padding: 0 4px; border-radius: 4px; margin-right: 4px; }
+  .diff-add { color: var(--ok); background: var(--ok-s); padding: 0 5px; border-radius: 4px; font-weight: 600; }
+
+  .toast {
+    position: fixed; left: 22px; bottom: 56px; z-index: 200;
+    padding: 8px 14px; border-radius: 8px; background: var(--ink); color: var(--bg);
+    font-family: var(--mono); font-size: 11.5px; font-weight: 600;
+    opacity: 0; transform: translateY(6px); pointer-events: none; transition: all 160ms var(--ease);
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  @media (max-width: 960px) {
+    .layout { grid-template-columns: 1fr; overflow-y: auto; }
+    .hud { right: 22px; }
+    .graph-stage { height: 520px; }
+    .drawer { height: auto; border-left: 0; border-top: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <div class="hud">
+    <div class="hud-pill">
+      <i class="hud-dot"></i>
+      <strong>循证学习工作台</strong>
+      <span style="color:var(--ink-3);font-family:var(--mono);font-size:11px">EVIDENCE GRAPH · WK 13</span>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <button class="hud-btn" onclick="resetPositions()">RESET ORBIT</button>
+      <button class="hud-btn" id="themeBtn" onclick="toggleTheme()">LIGHT (T)</button>
+    </div>
+  </div>
+
+  <div class="graph-stage">
+    <svg class="graph-svg" viewBox="0 0 820 680" id="svg">
+      <circle cx="410" cy="340" r="115" class="orbit"/>
+      <circle cx="410" cy="340" r="235" class="orbit"/>
+      <g id="edgeLayer"></g>
+      <g id="nodeLayer"></g>
+    </svg>
+    <div class="graph-hint">DRAG ANY NODE TO REWIRE · CLICK OR HOVER TO INSPECT EVIDENCE CHAIN</div>
+  </div>
+
+  <aside class="drawer">
+    <div class="dr-top">
+      <span class="dr-kicker" id="drKicker">NODE // VERIFY</span>
+      <span class="tnum" style="font-family:var(--mono);font-size:11px;color:var(--ink-3)" id="drMeta">ACTIVE</span>
+    </div>
+    <div class="dr-body" id="drBody"></div>
+  </aside>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+  const INIT_NODES = [
+    { id:'hub',    x:410, y:340, r:46, name:'今日循证', sub:'82% QUOTA' },
+    { id:'search', x:410, y:105, r:38, name:'一手检索', sub:'5 CHANNELS' },
+    { id:'verify', x:614, y:222, r:40, name:'依据核查', sub:'SCORE 84' },
+    { id:'studio', x:614, y:458, r:36, name:'辅助学习', sub:'3 LABS' },
+    { id:'quiz',   x:410, y:575, r:38, name:'循证刷题', sub:'4,675 Q' },
+    { id:'vocab',  x:206, y:458, r:37, name:'英语词卡', sub:'14 DUE' },
+    { id:'sched',  x:206, y:222, r:37, name:'本周课表', sub:'14:00 NEXT' }
+  ];
+  const EDGES = [
+    ['hub','search'],['hub','verify'],['hub','studio'],['hub','quiz'],['hub','vocab'],['hub','sched'],
+    ['search','verify'],['verify','sched'],['quiz','vocab'],['studio','sched']
+  ];
+
+  const nodes = INIT_NODES.map(n => ({ ...n }));
+  let activeId = 'verify';
+  let fixed = false, vIdx = 0, vDue = 14, vFlip = false, pSec = 25 * 60, pInt = null;
+  const WORDS = [
+    ['corroborate', '/kəˈrɒbəreɪt/ · v.', '证实，确证（以独立一手证据支持论断）。'],
+    ['empirical', '/ɪmˈpɪrɪkəl/ · adj.', '实证的，以实验与观测为依据的。'],
+    ['mitigate', '/ˈmɪtɪɡeɪt/ · v.', '缓解，减轻（误差、风险或模型幻觉）。']
+  ];
+
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.getElementById('svg');
+  const edgeLayer = document.getElementById('edgeLayer');
+  const nodeLayer = document.getElementById('nodeLayer');
+
+  function el(t, txt = '', cls = '') { const n = document.createElement(t); if (txt) n.textContent = txt; if (cls) n.className = cls; return n; }
+
+  function connectedTo(id) {
+    const set = new Set([id]);
+    EDGES.forEach(([a, b]) => { if (a === id) set.add(b); if (b === id) set.add(a); });
+    return set;
+  }
+
+  function renderGraph() {
+    const rel = connectedTo(activeId);
+    edgeLayer.replaceChildren();
+    EDGES.forEach(([aId, bId]) => {
+      const a = nodes.find(n => n.id === aId), b = nodes.find(n => n.id === bId);
+      const l = document.createElementNS(ns, 'line');
+      l.setAttribute('x1', a.x); l.setAttribute('y1', a.y); l.setAttribute('x2', b.x); l.setAttribute('y2', b.y);
+      const lit = aId === activeId || bId === activeId;
+      l.setAttribute('class', 'edge ' + (lit ? 'lit' : 'dim'));
+      edgeLayer.appendChild(l);
+    });
+
+    nodeLayer.replaceChildren();
+    nodes.forEach(n => {
+      const g = document.createElementNS(ns, 'g');
+      g.setAttribute('class', 'gnode' + (n.id === activeId ? ' active' : (!rel.has(n.id) ? ' dim' : '')));
+      const ring = document.createElementNS(ns, 'circle');
+      ring.setAttribute('cx', n.x); ring.setAttribute('cy', n.y); ring.setAttribute('r', n.r + 8); ring.setAttribute('class', 'ring');
+      const c = document.createElementNS(ns, 'circle');
+      c.setAttribute('cx', n.x); c.setAttribute('cy', n.y); c.setAttribute('r', n.r); c.setAttribute('class', 'bg');
+      const t1 = document.createElementNS(ns, 'text');
+      t1.setAttribute('x', n.x); t1.setAttribute('y', n.y - 2); t1.setAttribute('text-anchor', 'middle'); t1.setAttribute('class', 'title'); t1.textContent = n.name;
+      const t2 = document.createElementNS(ns, 'text');
+      t2.setAttribute('x', n.x); t2.setAttribute('y', n.y + 14); t2.setAttribute('text-anchor', 'middle'); t2.setAttribute('class', 'sub'); t2.textContent = n.sub;
+      g.append(ring, c, t1, t2);
+
+      g.addEventListener('pointerdown', e => startDrag(e, n));
+      g.addEventListener('mouseenter', () => { if (!dragNode && activeId !== n.id) { activeId = n.id; renderGraph(); renderDrawer(); } });
+      nodeLayer.appendChild(g);
+    });
+  }
+
+  // Real 60fps SVG Node Dragging
+  let dragNode = null;
+  function svgPt(e) {
+    const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+    return pt.matrixTransform(svg.getScreenCTM().inverse());
+  }
+  function startDrag(e, n) {
+    e.stopPropagation();
+    dragNode = n; activeId = n.id;
+    renderGraph(); renderDrawer();
+  }
+  window.addEventListener('pointermove', e => {
+    if (!dragNode) return;
+    const p = svgPt(e);
+    dragNode.x = Math.max(55, Math.min(765, p.x));
+    dragNode.y = Math.max(55, Math.min(625, p.y));
+    renderGraph();
+  });
+  window.addEventListener('pointerup', () => { dragNode = null; });
+
+  function resetPositions() {
+    INIT_NODES.forEach((orig, i) => { nodes[i].x = orig.x; nodes[i].y = orig.y; });
+    renderGraph();
+    toast('ORBIT_RESET');
+  }
+
+  function renderDrawer() {
+    const host = document.getElementById('drBody');
+    document.getElementById('drKicker').textContent = 'NODE // ' + activeId.toUpperCase();
+    host.replaceChildren();
+
+    if (activeId === 'verify') {
+      host.append(el('h2', 'WMT14_Report.pdf · 依据核查', 'dr-title'));
+      host.append(el('p', '关联链路：一手检索 → 依据核查 → 本周课表。支持直接在此抽屉一键采纳词级修订。', 'dr-desc'));
+      const m = el('div', '', 'dr-metrics');
+      const m1 = el('div', '', 'dr-m'); m1.append(el('small', 'FACTSCORE'), el('strong', fixed ? '96 / 100' : '84 / 100', 'tnum'));
+      const m2 = el('div', '', 'dr-m'); m2.append(el('small', 'SCITE CHECK'), el('strong', '0 ALERTS'));
+      m.append(m1, m2);
+
+      const box = el('div', '', 'dr-box');
+      if (fixed) box.textContent = '“Transformer (big) 在 WMT 2014 英德任务达到 28.4 BLEU，较前序最优集成模型提升超过 2.0 BLEU（已对齐原文 Table 2）。”';
+      else { box.append('“Transformer (big) 在 WMT 2014 英德任务达到 28.4 BLEU，较前序最优集成模型提升超过 '); box.append(el('span', '5.0', 'diff-del'), el('span', '2.0 BLEU', 'diff-add'), '。”'); }
+
+      const btn = el('button', fixed ? '撤销修订' : '采纳词级修订 (FActScore → 96)', 'p-btn');
+      btn.onclick = () => {
+        fixed = !fixed;
+        nodes.find(n => n.id === 'verify').sub = fixed ? 'SCORE 96' : 'SCORE 84';
+        toast(fixed ? 'DIFF_APPLIED // SCORE 96' : 'DIFF_REVERTED');
+        renderGraph(); renderDrawer();
+      };
+      host.append(m, box, btn);
+    }
+    else if (activeId === 'vocab') {
+      const [w, ph, def] = WORDS[vIdx];
+      host.append(el('h2', '英语词卡 · 离线间隔重复', 'dr-title'));
+      const box = el('div', '', 'dr-box'); box.style.cursor = 'pointer';
+      box.onclick = () => { vFlip = !vFlip; renderDrawer(); };
+      const wt = el('div', w); wt.style.cssText = 'font-size:26px;font-weight:700;letter-spacing:-0.03em;';
+      const pt = el('div', ph); pt.style.cssText = 'font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin:4px 0 10px;';
+      box.append(wt, pt, el('p', vFlip ? def : '点击此卡片查看释义与用法', 'dr-desc'));
+      const row = el('div'); row.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;';
+      const b1 = el('button', '再记一次', 'p-btn ghost'); b1.onclick = () => { vIdx = (vIdx + 1) % WORDS.length; vFlip = false; renderDrawer(); };
+      const b2 = el('button', '认识，下一张', 'p-btn');
+      b2.onclick = () => { vIdx = (vIdx + 1) % WORDS.length; vFlip = false; vDue = Math.max(0, vDue - 1); nodes.find(n => n.id === 'vocab').sub = vDue + ' DUE'; renderGraph(); renderDrawer(); toast('VOCAB_KNOWN'); };
+      row.append(b1, b2);
+      host.append(box, row);
+    }
+    else if (activeId === 'sched') {
+      host.append(el('h2', '14:00 机器学习导论', 'dr-title'));
+      host.append(el('p', '教三 204 · 第 13 教学周（单周）· 关联 6 张复习卡与 2 天后组会综述截稿日。', 'dr-desc'));
+      const box = el('div', '', 'dr-box');
+      const tm = el('div', fmt(pSec), 'tnum'); tm.id = 'cPomo'; tm.style.cssText = 'font-family:var(--mono);font-size:34px;font-weight:700;margin-bottom:10px;';
+      const b = el('button', pInt ? '暂停专注' : '启动 25 分钟番茄专注', 'p-btn');
+      b.onclick = () => {
+        if (pInt) { clearInterval(pInt); pInt = null; toast('FOCUS_PAUSED'); }
+        else {
+          toast('FOCUS_STARTED');
+          pInt = setInterval(() => { if (pSec > 0) { pSec--; const t = document.getElementById('cPomo'); if (t) t.textContent = fmt(pSec); } }, 1000);
+        }
+        renderDrawer();
+      };
+      box.append(tm, b);
+      host.append(box);
+    }
+    else {
+      const MAP = {
+        hub:    ['今日循证中枢', '连续循证学习 12 天，已完成今日目标 82%。拖动左侧星图中的任意节点可自由编排个人科研视图。', '82%', '12 DAYS'],
+        search: ['一手检索 · 5 通道直连', '实时直连 arXiv、OpenAlex、PubMed、国家统计局与官方技术文档，自动生成行内引用胶囊、Consensus 共识分布与 7 列 Elicit 矩阵。', '5 SOURCES', '94% CONSENSUS'],
+        studio: ['辅助学习 · Studio 实验室', '内置交互式思维导图与 3 大概念可视化实验室，苏格拉底式阶梯追问，不直接甩答案。', '3 LABS', 'MINDMAP'],
+        quiz:   ['循证刷题 · 76 套四级真题', '2015–2026 四级历年全真卷按需懒加载（全站 4,675 题），配备希沃白板 50% 缩放全纸网格与错题连对消灭。', '4,675 Q', '6 MISTAKES']
+      };
+      const [t, d, k1, k2] = MAP[activeId];
+      host.append(el('h2', t, 'dr-title'), el('p', d, 'dr-desc'));
+      const m = el('div', '', 'dr-metrics');
+      const m1 = el('div', '', 'dr-m'); m1.append(el('small', 'METRIC A'), el('strong', k1));
+      const m2 = el('div', '', 'dr-m'); m2.append(el('small', 'METRIC B'), el('strong', k2));
+      m.append(m1, m2);
+      const go = el('button', '进入该模块完整视图 →', 'p-btn');
+      go.onclick = () => toast('OPEN_VIEW // ' + activeId.toUpperCase());
+      host.append(m, go);
+    }
+  }
+
+  function fmt(s) { return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; }
+  function toggleTheme() {
+    const l = document.body.classList.toggle('light');
+    document.getElementById('themeBtn').textContent = l ? 'DARK (T)' : 'LIGHT (T)';
+  }
+  document.addEventListener('keydown', e => {
+    if (!['INPUT','TEXTAREA'].includes(e.target.tagName) && e.key.toLowerCase() === 't') toggleTheme();
+  });
+
+  let tt = null;
+  function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2000); }
+
+  renderGraph();
+  renderDrawer();
+</script>
+</body>
+</html>
