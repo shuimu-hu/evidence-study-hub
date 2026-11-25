@@ -56,6 +56,11 @@ export function buildEvidence(matches, atoms) {
       access: doc.access,
       supports,
       matched: matched || null,
+      cited_by: Number.isFinite(doc.citedBy) ? doc.citedBy : null,
+      venue: doc.venue || null,
+      is_oa: !!doc.isOa,
+      pdf_url: /^https?:\/\//i.test(String(doc.pdfUrl || '')) ? doc.pdfUrl : null,
+      retracted: !!doc.retracted,
     });
     return true;
   };

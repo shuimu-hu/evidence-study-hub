@@ -27,6 +27,7 @@ export const EXAMPLES = [
 ];
 
 const TYPE_LABEL = { paper: '论文', statistics: '统计', regulation: '法规', news: '新闻出处', tech: '技术文档', general: '综合' };
+const SCOPE_LABEL = { all: '综合', paper: '学术论文', statistics: '官方统计', pubmed: '生物医学', tech: '技术文档' };
 const WL_ICON = { ok: '✓', fail: '✗', warn: '!', skip: '–', run: '▸', info: '·' };
 const VERDICT_CLASS = { '已证实': 'v-verified', '部分证实': 'v-partial', '未证实': 'v-unverified', '来源冲突': 'v-conflict' };
 const ACCESS_LABEL = { full_text: '全文已读', abstract_only: '仅核对摘要', toc_only: '仅目录层', failed: '访问失败' };
@@ -43,7 +44,7 @@ function stepText(e) {
   if (e.type === 'phase') {
     if (e.phase === 'route') {
       const r = e.route || {};
-      return { status: 'info', text: `识别为「${TYPE_LABEL[r.type] || r.type}」问题｜语言 ${r.language}${r.bilingual ? '｜中英双搜' : ''}${r.agencies?.length ? '｜优先机构：' + r.agencies.join('、') : ''}${r.pubmed ? '｜PubMed 通道' : ''}${r.doc_sites?.length ? '｜官方文档：' + r.doc_sites.join('、') : ''}` };
+      return { status: 'info', text: `识别为「${TYPE_LABEL[r.type] || r.type}」问题｜语言 ${r.language}${r.bilingual ? '｜中英双搜' : ''}${r.scope && r.scope !== 'all' ? '｜通道筛选：' + (SCOPE_LABEL[r.scope] || r.scope) : ''}${r.date_from ? '｜年份下限：' + r.date_from : ''}${r.agencies?.length ? '｜优先机构：' + r.agencies.join('、') : ''}${r.pubmed ? '｜PubMed 通道' : ''}${r.doc_sites?.length ? '｜官方文档：' + r.doc_sites.join('、') : ''}` };
     }
     if (e.phase === 'selected') return { status: 'info', text: `选定 ${e.sources?.length || 0} 个候选来源，开始实际抓取原文` };
     if (e.phase === 'verdict') return { status: e.verdict === '已证实' ? 'ok' : 'warn', text: `${e.round ? '补搜后判定' : '初步判定'}：${e.verdict}（证据 ${e.evidence} 条）` };
@@ -175,6 +176,69 @@ async function copyText(text) {
   }
 }
 
+// ---- 科研引擎工具函数（纯 DOM 构建，外链仅 http(s)） ----
+function fmtCited(n) {
+  if (!Number.isFinite(n)) return '–';
+  if (n >= 1000) return (Math.round(n / 100) / 10) + 'k';
+  return String(n);
+}
+
+function pulseNode(node) {
+  if (!node) return;
+  node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  node.classList.remove('pulse-highlight');
+  void node.offsetWidth;
+  node.classList.add('pulse-highlight');
+  setTimeout(() => node.classList.remove('pulse-highlight'), 1900);
+}
+
+function downloadText(content, mime, filename) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = el('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+// CSV 公式注入防护：= + - @ \t \r 开头的单元格前置 '
+function csvCell(v) {
+  let s = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+
+// AI 回答行内 [1][2] / [1, 3] 引用胶囊：文本一律 createTextNode，越界编号保持普通文本
+function renderCitedText(container, text, evidenceList, onCiteClick) {
+  container.replaceChildren();
+  const src = String(text || '');
+  const list = Array.isArray(evidenceList) ? evidenceList : [];
+  const re = /\[(\d+(?:\s*[,，]\s*\d+)*)\]/g;
+  let last = 0, m;
+  while ((m = re.exec(src))) {
+    if (m.index > last) container.appendChild(document.createTextNode(src.slice(last, m.index)));
+    const nums = m[1].split(/[,，]/).map(s => s.trim()).filter(Boolean);
+    nums.forEach((nStr, k) => {
+      const n = Number(nStr);
+      if (n >= 1 && n <= list.length) {
+        const e = list[n - 1];
+        const b = el('button', `[${n}]`, 'inline-cite');
+        b.type = 'button';
+        b.title = `${e.title || hostOf(e.url) || '来源'} · ${e.venue || e.author_or_issuer || hostOf(e.url) || ''} · ${String(e.quote || '').slice(0, 80)}`;
+        b.setAttribute('aria-label', `查看证据 ${n}`);
+        b.addEventListener('click', () => onCiteClick(n - 1));
+        container.appendChild(b);
+      } else {
+        container.appendChild(document.createTextNode(`[${nStr}]`));
+      }
+      if (k < nums.length - 1) container.appendChild(document.createTextNode(' '));
+    });
+    last = m.index + m[0].length;
+  }
+  if (last < src.length) container.appendChild(document.createTextNode(src.slice(last)));
+}
+
 let toastTimer = null;
 function searchToast(msg, kind = 'ok') {
   let t = document.querySelector('.search-toast');
@@ -204,6 +268,31 @@ export function initSearch(hub) {
   let activeStream = null;   // { ctrl, chat, bubble, wl, steps, stopReason }
   const current = () => chats.find(c => c.id === currentId);
   const save = () => store.saveChats();
+
+  // ---- 检索通道 / 年份快筛（直连与 AI 对话共用） ----
+  let filterScope = 'all';
+  let filterYears = 0;
+  function filterParams() {
+    const p = {};
+    if (filterScope !== 'all') p.scope = filterScope;
+    if (filterYears > 0) {
+      const d = new Date();
+      d.setFullYear(d.getFullYear() - filterYears);
+      p.date_from = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    return p;
+  }
+  function wireFilterBar(barId, attr, onPick) {
+    const bar = byId(barId);
+    bar.querySelectorAll('button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        onPick(btn.dataset[attr]);
+        bar.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      });
+    });
+  }
+  wireFilterBar('searchScopeBar', 'scope', v => { filterScope = v; });
+  wireFilterBar('searchYearBar', 'years', v => { filterYears = Number(v) || 0; });
 
   // ---- 停止生成 / 中途插话打断 ----
   function syncStopBtn() {
@@ -298,10 +387,7 @@ export function initSearch(hub) {
         const bubble = addBubble(m.role, '');
         bubble.classList.add('evidence-wrap');
         if (m.steps?.length) bubble.appendChild(renderWorkLogStatic(m.steps));
-        const ans = el('div', m.text || '');
-        ans.style.whiteSpace = 'pre-wrap';
-        bubble.appendChild(ans);
-        (m.toolResults || []).forEach(tr => renderEvidence(bubble, tr, lastUserText));
+        renderLlmAnswer(bubble, m.text || '', m.toolResults, lastUserText);
         const badgeText = tokenBadgeText(m.usage);
         if (badgeText) bubble.appendChild(el('div', badgeText, 'token-badge'));
       } else if (m.kind === 'stopped') {
@@ -481,8 +567,112 @@ export function initSearch(hub) {
     return log;
   }
 
-  // ---- 证据卡片 ----
+  // ---- 证据卡片（Perplexity 来源速览 + Consensus 共识仪表 + Elicit 对比矩阵） ----
+  const SUPPORT_LABEL = { direct: '直接原始支持', partial: '部分支持', indirect: '间接线索' };
+
+  function saveEvidenceMaterial(e, r, i) {
+    const text = [
+      e.quote || e.title || '（本条无引文）',
+      e.locator ? `位置：${e.locator}` : '',
+      `出处：${e.url || '（无链接）'}`,
+      e.doi ? `DOI: ${e.doi}` : '',
+      r?.verdict ? `一手检索判定：${r.verdict}` : '',
+    ].filter(Boolean).join('\n');
+    const res = store.addMaterial({
+      title: (e.title || shortUrl(e.url) || '一手检索证据').slice(0, 80),
+      fileType: 'paste',
+      paragraphs: [{ id: `ev-${i + 1}`, page: e.locator || '', text }],
+    });
+    if (res.error) searchToast(res.error, 'warn');
+    else searchToast('已存入本地材料库，可在「依据核查」左栏随时复用 ✓');
+  }
+
+  function sendAllToVerify(r, question) {
+    const paragraphs = (r.evidence || [])
+      .map((ev, i) => ({ ev, i }))
+      .filter(({ ev }) => ev.quote)
+      .map(({ ev, i }) => ({ id: `ev-${i + 1}`, label: `证据 ${i + 1} · ${ev.title || shortUrl(ev.url)}${ev.locator ? ' · ' + ev.locator : ''}`, text: ev.quote }));
+    if (!paragraphs.length) {
+      searchToast('该报告没有可携带的原文引文，无法送进核查', 'warn');
+      return;
+    }
+    sendToVerify({
+      claim: question || r.conclusion || '',
+      paragraphs,
+      note: `来自一手检索 · ${r.verdict || '未知'} · ${paragraphs.length} 段证据原文`,
+    });
+  }
+
+  function exportEvidenceCsv(r, question) {
+    const header = ['#', '标题', '作者/发布方', '日期', '期刊/会议', '被引量', '开放获取', 'OA PDF', '已撤稿', '支持强度', '核验访问', '位置', '原文引文', '链接', 'DOI'];
+    const rows = (r.evidence || []).map((e, i) => [
+      i + 1, e.title || '', e.author_or_issuer || '', e.date || '', e.venue || '',
+      Number.isFinite(e.cited_by) ? e.cited_by : '', e.is_oa ? '是' : '否', e.pdf_url || '',
+      e.retracted ? '是' : '否', SUPPORT_LABEL[e.supports] || e.supports || '', ACCESS_LABEL[e.access] || e.access || '',
+      e.locator || '', e.quote || '', e.url || '', e.doi || '',
+    ]);
+    const meta = [['问题', question || r.question || ''], ['判定', r.verdict || ''], ['结论', r.conclusion || '']];
+    const csv = '\uFEFF' + [...meta, [], header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
+    downloadText(csv, 'text/csv;charset=utf-8', `一手检索证据-${citeDate()}.csv`);
+    searchToast('已导出 CSV（UTF-8 BOM，Excel 中文不乱码）✓');
+  }
+
+  function exportEvidenceMarkdown(r, question) {
+    const esc = s => String(s ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+    const ev = r.evidence || [];
+    const lines = [
+      '# 一手检索 · 证据对比综述表', '',
+      `- **问题**：${question || r.question || ''}`,
+      `- **判定**：${r.verdict || '未知'}`,
+      `- **结论**：${r.conclusion || ''}`,
+      `- **导出时间**：${new Date().toLocaleString('zh-CN')}`,
+      '', '## 对比矩阵', '',
+      '| # | 标题 | 年份 | 期刊/出处 | 被引量 | OA | 支持强度 | 核验访问 | 链接 |',
+      '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    ];
+    ev.forEach((e, i) => {
+      lines.push(`| ${i + 1} | ${esc(e.title)} | ${yearOf(e.date) || '–'} | ${esc(e.venue || e.author_or_issuer)} | ${fmtCited(e.cited_by)} | ${e.pdf_url ? `[PDF](${e.pdf_url})` : e.is_oa ? 'OA' : '–'} | ${SUPPORT_LABEL[e.supports] || '–'} | ${ACCESS_LABEL[e.access] || '–'} | ${e.url || '–'} |`);
+    });
+    lines.push('', '## 参考文献（GB/T 7714）', '');
+    ev.forEach((e, i) => lines.push(`${i + 1}. ${buildCitations(e)['GB/T 7714']}`));
+    downloadText(lines.join('\n'), 'text/markdown;charset=utf-8', `一手检索综述表-${citeDate()}.md`);
+    searchToast('已导出 Markdown 综述表 + GB/T 7714 参考文献 ✓');
+  }
+
+  function buildConsensusMeter(r) {
+    const ev = r.evidence || [];
+    if (!ev.length) return null;
+    const counts = { direct: 0, partial: 0, indirect: 0 };
+    ev.forEach(e => { if (counts[e.supports] !== undefined) counts[e.supports]++; });
+    const wrap = el('div', undefined, 'consensus-meter');
+    const left = el('div', undefined, 'cm-left');
+    const bar = el('div', undefined, 'cm-bar');
+    bar.setAttribute('role', 'img');
+    bar.setAttribute('aria-label', `证据强度分布：直接 ${counts.direct}，部分 ${counts.partial}，间接 ${counts.indirect}`);
+    const legend = el('div', undefined, 'cm-legend');
+    [['direct', 'cm-direct'], ['partial', 'cm-partial'], ['indirect', 'cm-indirect']].forEach(([k, cls]) => {
+      if (counts[k]) {
+        const seg = el('div', undefined, 'cm-seg ' + cls);
+        seg.style.flexGrow = String(counts[k]);
+        seg.title = `${SUPPORT_LABEL[k]} ${counts[k]} 条`;
+        bar.appendChild(seg);
+      }
+      const item = el('span', undefined, 'cm-legend-item');
+      item.append(el('i', undefined, 'cm-dot ' + cls), el('span', `${SUPPORT_LABEL[k]} ${counts[k]}`));
+      legend.appendChild(item);
+    });
+    if (r.verdict === '来源冲突') legend.appendChild(el('span', '⚠ 来源冲突', 'cm-conflict'));
+    left.append(bar, legend);
+    const metrics = el('div', undefined, 'cm-metrics');
+    const primary = ev.filter(e => e.source_kind === 'primary').length;
+    metrics.appendChild(el('span', `原始来源占比 ${Math.round(primary / ev.length * 100)}%`, 'cm-metric'));
+    if (r.access) metrics.appendChild(el('span', `全文已读 ${r.access.full_text} / ${r.access.pages_read} 页`, 'cm-metric'));
+    wrap.append(left, metrics);
+    return wrap;
+  }
+
   function renderEvidence(container, r, question) {
+    const ev = r.evidence || [];
     const card = el('div', undefined, 'evidence-card');
     const head = el('div', undefined, 'ev-head');
     head.appendChild(el('span', r.verdict || '未知', 'verdict ' + (VERDICT_CLASS[r.verdict] || 'v-unverified')));
@@ -490,12 +680,59 @@ export function initSearch(hub) {
       head.appendChild(el('span', `类型 ${TYPE_LABEL[r.route.type] || r.route.type}｜${r.route.language}${r.route.bilingual_search ? '｜中英双语' : ''}｜${Math.round((r.elapsed_ms || 0) / 100) / 10}s`, 'ev-route'));
     }
     card.appendChild(head);
+    if (ev.some(e => e.retracted)) {
+      card.appendChild(el('div', '⚠ 检测到已撤稿文献，请谨慎引用', 'ev-retract-banner'));
+    }
     card.appendChild(el('div', r.conclusion || '', 'ev-conclusion'));
+    const meter = buildConsensusMeter(r);
+    if (meter) card.appendChild(meter);
     if (r.verdict_notes && r.verdict_notes.length) {
       card.appendChild(el('div', r.verdict_notes.join(' '), 'ev-notes'));
     }
-    (r.evidence || []).forEach((e, i) => {
+
+    let viewMode = 'cards';
+    let sortMode = 'default';
+    const focusEvidence = (i) => {
+      const node = viewMode === 'matrix'
+        ? card.querySelector(`.ev-matrix tr[data-ev-index="${i}"]`)
+        : card.querySelector(`.ev-item[data-ev-index="${i}"]`);
+      pulseNode(node);
+    };
+    const ordered = () => {
+      const arr = ev.map((e, i) => ({ e, i }));
+      if (sortMode === 'cited') arr.sort((a, b) => (b.e.cited_by ?? -1) - (a.e.cited_by ?? -1));
+      else if (sortMode === 'year') arr.sort((a, b) => String(b.e.date || '').localeCompare(String(a.e.date || '')));
+      return arr;
+    };
+
+    // Perplexity 顶栏横向来源速览
+    if (ev.length) {
+      const strip = el('div', undefined, 'source-strip');
+      strip.setAttribute('aria-label', '来源速览');
+      ev.forEach((e, i) => {
+        const mini = el('button', undefined, 'source-mini');
+        mini.type = 'button';
+        mini.dataset.evIndex = String(i);
+        const top = el('div', undefined, 'sm-top');
+        top.append(el('span', `[${i + 1}]`, 'sm-num'), el('i', undefined, 'sm-dot ' + (e.source_kind === 'primary' ? 'sm-primary' : 'sm-secondary')));
+        mini.appendChild(top);
+        mini.appendChild(el('div', e.title || shortUrl(e.url), 'sm-title'));
+        mini.appendChild(el('div', hostOf(e.url), 'sm-host'));
+        const badges = el('div', undefined, 'sm-badges');
+        if (Number.isFinite(e.cited_by)) badges.appendChild(el('span', `Cited ${fmtCited(e.cited_by)}`, 'sm-badge'));
+        if (e.pdf_url) badges.appendChild(el('span', 'OA PDF', 'sm-badge sm-oa'));
+        if (e.retracted) badges.appendChild(el('span', '⚠ 已撤稿', 'sm-badge sm-retracted'));
+        if (badges.childNodes.length) mini.appendChild(badges);
+        mini.title = `${e.title || ''}${e.venue ? ' · ' + e.venue : ''}`;
+        mini.addEventListener('click', () => focusEvidence(i));
+        strip.appendChild(mini);
+      });
+      card.appendChild(strip);
+    }
+
+    function buildEvItem(e, i) {
       const item = el('div', undefined, 'ev-item');
+      item.dataset.evIndex = String(i);
       item.appendChild(el('div', `${i + 1}. ${e.title || e.url}`, 'ev-item-title'));
       const meta = el('div', undefined, 'ev-meta');
       const chips = [e.author_or_issuer, e.date, e.version, e.doi, e.source_kind === 'primary' ? '原始来源' : '二手来源', e.supports === 'indirect' ? '间接证据（未直接支持说法）' : null];
@@ -503,7 +740,12 @@ export function initSearch(hub) {
         if (!c) continue;
         meta.appendChild(el('span', c, 'chip'));
       }
+      if (e.venue) meta.appendChild(el('span', e.venue, 'chip chip-venue'));
+      if (Number.isFinite(e.cited_by)) meta.appendChild(el('span', `Cited ${fmtCited(e.cited_by)}`, 'chip chip-cited'));
       meta.appendChild(el('span', ACCESS_LABEL[e.access] || e.access || '未知', 'chip ' + (e.access === 'full_text' ? 'access-full' : 'access-partial')));
+      if (e.retracted) meta.appendChild(el('span', '⚠ 已撤稿', 'chip chip-retracted'));
+      const oaLink = safeLink(e.pdf_url, 'OA PDF 全文', 'ev-oa-link');
+      if (oaLink) meta.appendChild(oaLink);
       item.appendChild(meta);
       if (e.locator) item.appendChild(el('div', '位置：' + e.locator, 'ev-locator'));
       if (e.quote) item.appendChild(el('div', e.quote, 'ev-quote'));
@@ -526,8 +768,12 @@ export function initSearch(hub) {
       }
       item.appendChild(citeBar);
 
-      // 学习闭环：存入复习卡 / 送进依据核查
+      // 学习闭环：存材料库 / 存入复习卡 / 送进依据核查 / 带去辅助学习
       const actions = el('div', undefined, 'ev-actions');
+      const matBtn = el('button', '💾 存材料库', 'ev-act-btn');
+      matBtn.type = 'button';
+      matBtn.title = '将该条证据原文存入本地材料库，在「依据核查」里随时复用';
+      matBtn.addEventListener('click', () => saveEvidenceMaterial(e, r, i));
       const saveBtn = el('button', '📇 存入复习卡', 'ev-act-btn');
       saveBtn.type = 'button';
       saveBtn.addEventListener('click', () => {
@@ -545,27 +791,13 @@ export function initSearch(hub) {
       const toVerifyBtn = el('button', '→ 送进依据核查', 'ev-act-btn primary');
       toVerifyBtn.type = 'button';
       toVerifyBtn.title = '携带当前问题与证据原文，跳转依据核查逐句深核';
-      toVerifyBtn.addEventListener('click', () => {
-        const paragraphs = (r.evidence || [])
-          .map((ev, i) => ({ ev, i }))
-          .filter(({ ev }) => ev.quote)
-          .map(({ ev, i }) => ({ id: `ev-${i + 1}`, label: `证据 ${i + 1} · ${ev.title || shortUrl(ev.url)}${ev.locator ? ' · ' + ev.locator : ''}`, text: ev.quote }));
-        if (!paragraphs.length) {
-          searchToast('该报告没有可携带的原文引文，无法送进核查', 'warn');
-          return;
-        }
-        sendToVerify({
-          claim: question || r.conclusion || '',
-          paragraphs,
-          note: `来自一手检索 · ${r.verdict || '未知'} · ${paragraphs.length} 段证据原文`,
-        });
-      });
+      toVerifyBtn.addEventListener('click', () => sendAllToVerify(r, question));
       const toTutorBtn = el('button', '◈ 带去辅助学习', 'ev-act-btn');
       toTutorBtn.type = 'button';
       toTutorBtn.title = '携带该条结论、逐字引文与来源，直接唤起辅助学习深入拆解';
       toTutorBtn.addEventListener('click', () => {
-        const quotes = (r.evidence || []).filter(ev => ev.quote)
-          .map((ev, i) => `[证据 ${i + 1}] ${ev.title || shortUrl(ev.url)}\n${ev.quote}\n来源：${ev.url || '（无链接）'}`);
+        const quotes = (r.evidence || []).filter(evx => evx.quote)
+          .map((evx, j) => `[证据 ${j + 1}] ${evx.title || shortUrl(evx.url)}\n${evx.quote}\n来源：${evx.url || '（无链接）'}`);
         askTutor({
           sourceModule: 'search',
           title: `证据研读：${(e.title || shortUrl(e.url) || '一手检索').slice(0, 24)}`,
@@ -576,10 +808,124 @@ export function initSearch(hub) {
         });
         searchToast('已携带结论与引文唤起辅助学习 ✓');
       });
-      actions.append(saveBtn, toVerifyBtn, toTutorBtn);
+      actions.append(matBtn, saveBtn, toVerifyBtn, toTutorBtn);
       item.appendChild(actions);
-      card.appendChild(item);
-    });
+      return item;
+    }
+
+    // Elicit 结构化对比矩阵
+    function buildMatrix() {
+      const wrap = el('div', undefined, 'ev-matrix-wrap');
+      const table = el('table', undefined, 'ev-matrix');
+      const thead = el('thead');
+      const hr = el('tr');
+      ['#', '标题与来源', '年份 / 期刊', '被引量 / 开放获取', '核心引文与定位', '核验等级', '操作'].forEach(h => hr.appendChild(el('th', h)));
+      thead.appendChild(hr);
+      table.appendChild(thead);
+      const tbody = el('tbody');
+      ordered().forEach(({ e, i }) => {
+        const tr = el('tr');
+        tr.dataset.evIndex = String(i);
+        if (e.retracted) tr.classList.add('ev-mx-retracted');
+        tr.appendChild(el('td', `[${i + 1}]`, 'ev-mx-num'));
+        const tdTitle = el('td', undefined, 'ev-mx-title-cell');
+        const link = safeLink(e.url, e.title || shortUrl(e.url), 'ev-mx-title');
+        tdTitle.appendChild(link || el('span', e.title || '未知来源'));
+        tdTitle.appendChild(el('div', `${e.author_or_issuer ? e.author_or_issuer + ' · ' : ''}${hostOf(e.url)}`, 'ev-mx-src'));
+        tr.appendChild(tdTitle);
+        const tdYear = el('td');
+        tdYear.append(el('div', yearOf(e.date) || '–', 'ev-mx-year'), el('div', e.venue || '–', 'ev-mx-venue'));
+        tr.appendChild(tdYear);
+        const tdCite = el('td', undefined, 'ev-mx-cite-cell');
+        tdCite.appendChild(el('div', `Cited ${fmtCited(e.cited_by)}`, 'ev-mx-cited'));
+        const oa = safeLink(e.pdf_url, 'OA PDF', 'ev-oa-btn');
+        if (oa) tdCite.appendChild(oa);
+        else if (e.is_oa) tdCite.appendChild(el('span', 'OA', 'chip'));
+        if (e.retracted) tdCite.appendChild(el('div', '⚠ 已撤稿', 'ev-mx-retract'));
+        tr.appendChild(tdCite);
+        const tdQuote = el('td', undefined, 'ev-mx-quote-cell');
+        if (e.quote) tdQuote.appendChild(el('div', e.quote, 'ev-mx-quote'));
+        if (e.locator) tdQuote.appendChild(el('div', e.locator, 'ev-mx-locator'));
+        tr.appendChild(tdQuote);
+        const tdLevel = el('td');
+        tdLevel.appendChild(el('span', SUPPORT_LABEL[e.supports] || e.supports || '–', 'chip cm-level-' + (e.supports || 'indirect')));
+        tdLevel.appendChild(el('div', ACCESS_LABEL[e.access] || e.access || '', 'ev-mx-access'));
+        tr.appendChild(tdLevel);
+        const tdOps = el('td', undefined, 'ev-mx-ops');
+        const bib = el('button', '复制 BibTeX', 'ev-cite-btn');
+        bib.type = 'button';
+        bib.addEventListener('click', async () => {
+          const ok = await copyText(buildCitations(e).BibTeX);
+          searchToast(ok ? '已复制 BibTeX 引用 ✓' : '复制失败，请手动复制', ok ? 'ok' : 'warn');
+        });
+        const save = el('button', '💾 存材料库', 'ev-cite-btn');
+        save.type = 'button';
+        save.addEventListener('click', () => saveEvidenceMaterial(e, r, i));
+        const verify = el('button', '→ 核查', 'ev-cite-btn');
+        verify.type = 'button';
+        verify.addEventListener('click', () => {
+          if (!e.quote) { searchToast('该条证据没有原文引文，无法送进核查', 'warn'); return; }
+          sendToVerify({
+            claim: question || r.conclusion || '',
+            paragraphs: [{ id: `ev-${i + 1}`, label: `证据 ${i + 1} · ${e.title || shortUrl(e.url)}${e.locator ? ' · ' + e.locator : ''}`, text: e.quote }],
+            note: `来自一手检索 · ${r.verdict || '未知'}`,
+          });
+        });
+        tdOps.append(bib, save, verify);
+        tr.appendChild(tdOps);
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      return wrap;
+    }
+
+    const body = el('div', undefined, 'ev-body');
+    function renderBody() {
+      body.replaceChildren();
+      if (!ev.length) return;
+      if (viewMode === 'matrix') body.appendChild(buildMatrix());
+      else ordered().forEach(({ e, i }) => body.appendChild(buildEvItem(e, i)));
+    }
+
+    if (ev.length) {
+      const toolbar = el('div', undefined, 'ev-toolbar');
+      const viewSwitch = el('div', undefined, 'ev-view-switch');
+      viewSwitch.setAttribute('role', 'group');
+      viewSwitch.setAttribute('aria-label', '证据视图切换');
+      const cardsBtn = el('button', '🗂 卡片视图', 'ev-view-btn');
+      const matrixBtn = el('button', '📊 对比矩阵', 'ev-view-btn');
+      cardsBtn.type = matrixBtn.type = 'button';
+      const syncView = () => {
+        cardsBtn.setAttribute('aria-pressed', String(viewMode === 'cards'));
+        matrixBtn.setAttribute('aria-pressed', String(viewMode === 'matrix'));
+      };
+      cardsBtn.addEventListener('click', () => { viewMode = 'cards'; syncView(); renderBody(); });
+      matrixBtn.addEventListener('click', () => { viewMode = 'matrix'; syncView(); renderBody(); });
+      syncView();
+      viewSwitch.append(cardsBtn, matrixBtn);
+      const sort = el('select', undefined, 'ev-sort');
+      sort.setAttribute('aria-label', '证据排序');
+      [['default', '默认相关度'], ['cited', '按被引量降序'], ['year', '按年份最新']].forEach(([v, label]) => {
+        const opt = el('option', label);
+        opt.value = v;
+        sort.appendChild(opt);
+      });
+      sort.addEventListener('change', () => { sortMode = sort.value; renderBody(); });
+      const csvBtn = el('button', '⬇ 导出 CSV', 'ev-act-btn');
+      csvBtn.type = 'button';
+      csvBtn.addEventListener('click', () => exportEvidenceCsv(r, question));
+      const mdBtn = el('button', '⬇ 导出 MD 综述表', 'ev-act-btn');
+      mdBtn.type = 'button';
+      mdBtn.addEventListener('click', () => exportEvidenceMarkdown(r, question));
+      const verifyAllBtn = el('button', '→ 全部送进依据核查', 'ev-act-btn primary');
+      verifyAllBtn.type = 'button';
+      verifyAllBtn.addEventListener('click', () => sendAllToVerify(r, question));
+      toolbar.append(viewSwitch, sort, csvBtn, mdBtn, verifyAllBtn);
+      card.appendChild(toolbar);
+    }
+    renderBody();
+    card.appendChild(body);
     if (r.gaps && r.gaps.length) {
       const d = el('details', undefined, 'ev-section');
       d.appendChild(el('summary', `访问范围与缺口（${r.gaps.length}）`));
@@ -598,6 +944,27 @@ export function initSearch(hub) {
       card.appendChild(el('div', `实际读取 ${r.access.pages_read} 个页面：全文 ${r.access.full_text}｜摘要 ${r.access.abstract_only}｜目录 ${r.access.toc_only}｜失败 ${r.access.failed}。${r.access.note || ''}`, 'ev-access'));
     }
     container.appendChild(card);
+    return { focus: focusEvidence, count: ev.length };
+  }
+
+  // AI 回答 + 行内 [n] 引用胶囊 → 定位下方对应证据卡
+  function renderLlmAnswer(bubble, text, toolResults, lastUser) {
+    const ans = el('div');
+    ans.style.whiteSpace = 'pre-wrap';
+    bubble.appendChild(ans);
+    const handles = [];
+    const allEv = [];
+    (toolResults || []).forEach(tr => {
+      const h = renderEvidence(bubble, tr, lastUser);
+      handles.push({ h, base: allEv.length });
+      allEv.push(...(tr.evidence || []));
+    });
+    renderCitedText(ans, text, allEv, idx => {
+      for (const { h, base } of handles) {
+        if (idx >= base && idx < base + h.count) { h.focus(idx - base); return; }
+      }
+    });
+    return ans;
   }
 
   // ---- 请求执行 ----
@@ -629,7 +996,7 @@ export function initSearch(hub) {
     const steps = run.steps;
     let report = null;
     try {
-      await streamPost('/api/primary-sources/stream', { question, tavilyKey: store.getTavilyKey() || undefined }, (ev, data) => {
+      await streamPost('/api/primary-sources/stream', { question, ...filterParams(), tavilyKey: store.getTavilyKey() || undefined }, (ev, data) => {
         if (ev === 'step') { steps.push(data); const s = stepText(data); wl.add(s.status, s.text, data); }
         else if (ev === 'report') report = data;
         else if (ev === 'error') throw new Error(data.error);
@@ -673,17 +1040,14 @@ export function initSearch(hub) {
         role: m.role,
         content: m.kind === 'evidence' ? (m.report?.text || m.text || '') : (m.text || ''),
       }));
-      await streamPost('/api/chat/stream', { messages, llm: store.profileForTask('fast'), enableTools: true, tavilyKey: store.getTavilyKey() || undefined }, (ev, data) => {
+      await streamPost('/api/chat/stream', { messages, llm: store.profileForTask('fast'), enableTools: true, ...filterParams(), tavilyKey: store.getTavilyKey() || undefined }, (ev, data) => {
         if (ev === 'step') { steps.push(data); const s = stepText(data); wl.add(s.status, s.text, data); }
         else if (ev === 'answer') out = data;
         else if (ev === 'error') throw new Error(data.error);
       }, { signal: ctrl.signal });
       if (!out) throw new Error('服务未返回回答');
       wl.finish();
-      const ans = el('div', out.answer || '（模型未返回内容）');
-      ans.style.whiteSpace = 'pre-wrap';
-      bubble.appendChild(ans);
-      (out.toolResults || []).forEach(tr => renderEvidence(bubble, tr, lastUser));
+      renderLlmAnswer(bubble, out.answer || '（模型未返回内容）', out.toolResults, lastUser);
       const badgeText = tokenBadgeText(out.usage);
       if (badgeText) bubble.appendChild(el('div', badgeText, 'token-badge'));
       pushAssistant(chat, { role: 'assistant', kind: 'llm', text: out.answer || '', toolResults: out.toolResults || [], steps, usage: out.usage || null });

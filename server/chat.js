@@ -11,6 +11,7 @@ const OPENAI_TOOL = {
       properties: {
         question: { type: 'string', description: '自然语言问题或待核实的说法' },
         language: { type: 'string', enum: ['zh', 'en'], description: '优先语言' },
+        scope: { type: 'string', enum: ['all', 'paper', 'statistics', 'pubmed', 'tech'], description: '检索通道：综合/学术论文/官方统计/生物医学/技术文档' },
         date_from: { type: 'string', description: '来源日期下限 YYYY-MM-DD' },
         date_to: { type: 'string', description: '来源日期上限 YYYY-MM-DD' },
         max_sources: { type: 'integer', minimum: 2, maximum: 10 },
@@ -20,7 +21,7 @@ const OPENAI_TOOL = {
   },
 };
 
-const SYSTEM_PROMPT = '你是一个带「原始资料检索」工具（search_primary_sources）的助手。该工具用于核实具体说法与事实问题：统计数字、论文实验结果、法规条款、引语出处、技术文档版本等。仅当用户消息包含值得核实的具体内容时才调用工具；寒暄、无意义输入、纯创作或闲聊直接回答，不要调用工具，也不要自行编造宽泛查询。调用工具后严格依据返回的证据作答：引用原文时给出来源链接与位置；判定为未证实/部分证实时如实说明，不得把二手转述当作原始出处。';
+const SYSTEM_PROMPT = '你是一个带「原始资料检索」工具（search_primary_sources）的助手。该工具用于核实具体说法与事实问题：统计数字、论文实验结果、法规条款、引语出处、技术文档版本等。仅当用户消息包含值得核实的具体内容时才调用工具；寒暄、无意义输入、纯创作或闲聊直接回答，不要调用工具，也不要自行编造宽泛查询。调用工具后严格依据返回的证据作答：引用原文时给出来源链接与位置；判定为未证实/部分证实时如实说明，不得把二手转述当作原始出处。当工具返回证据列表 evidence 后，在回答正文中引用具体事实时，请在对应句末使用从 1 开始的方括号序号标记（如 [1]、[2]，对应返回 evidence 数组的第 1、2 条），不得编造不存在的编号。';
 
 function compactReport(r) {
   const { text, search_log, merged_sources, ...rest } = r;
@@ -54,7 +55,7 @@ export function sseInit(res) {
   };
 }
 
-async function llmChatLoop({ messages, llm, enableTools, onEvent, tavilyKey }) {
+async function llmChatLoop({ messages, llm, enableTools, onEvent, tavilyKey, toolDefaults = {} }) {
   const emit = (ev) => { if (onEvent) onEvent(ev); };
   const base = String(llm.baseUrl || '').trim().replace(/\/+$/, '');
   if (!/^https?:\/\//.test(base)) throw new Error('LLM baseUrl 必须是 http(s) 地址');
@@ -112,6 +113,11 @@ async function llmChatLoop({ messages, llm, enableTools, onEvent, tavilyKey }) {
       for (const tc of msg.tool_calls) {
         let args = {};
         try { args = JSON.parse(tc.function?.arguments || '{}'); } catch { /* keep empty */ }
+        // 用户在前端选中的检索通道 / 年份下限作为工具默认过滤条件（模型显式传入的优先）
+        if (tc.function?.name === TOOL_NAME) {
+          if (args.scope === undefined && toolDefaults.scope) args.scope = toolDefaults.scope;
+          if (args.date_from === undefined && toolDefaults.date_from) args.date_from = toolDefaults.date_from;
+        }
         process.stderr.write(`[chat] LLM 调用工具 ${tc.function?.name} ${JSON.stringify(args).slice(0, 120)}\n`);
         emit({ type: 'llm', phase: 'tool_call', name: tc.function?.name, args });
         const report = await searchPrimarySources(args, { onEvent, tavilyKey });
@@ -157,7 +163,7 @@ export function mountChatRoutes(app) {
   });
 
   app.post('/api/chat', async (req, res) => {
-    const { messages, llm, enableTools = true, tavilyKey } = req.body || {};
+    const { messages, llm, enableTools = true, tavilyKey, scope, date_from } = req.body || {};
     if (!validChatBody(req.body)) {
       return res.status(400).json({ error: '需要 messages 与 llm:{baseUrl,apiKey,model}' });
     }
@@ -165,7 +171,7 @@ export function mountChatRoutes(app) {
       return res.status(e.status || 400).json({ error: e.message });
     }
     try {
-      const out = await llmChatLoop({ messages, llm, enableTools, tavilyKey });
+      const out = await llmChatLoop({ messages, llm, enableTools, tavilyKey, toolDefaults: { scope, date_from } });
       res.json(out);
     } catch (e) {
       res.status(502).json({ error: String(e.message || e) });
@@ -176,7 +182,7 @@ export function mountChatRoutes(app) {
     if (!checkSameOrigin(req)) {
       return res.status(403).json({ error: '请从本工作台发起对话。' });
     }
-    const { messages, llm, enableTools = true, tavilyKey } = req.body || {};
+    const { messages, llm, enableTools = true, tavilyKey, scope, date_from } = req.body || {};
     if (!validChatBody(req.body)) {
       return res.status(400).json({ error: '需要 messages 与 llm:{baseUrl,apiKey,model}' });
     }
@@ -185,7 +191,7 @@ export function mountChatRoutes(app) {
     }
     const send = sseInit(res);
     try {
-      const out = await llmChatLoop({ messages, llm, enableTools, onEvent: ev => send('step', ev), tavilyKey });
+      const out = await llmChatLoop({ messages, llm, enableTools, onEvent: ev => send('step', ev), tavilyKey, toolDefaults: { scope, date_from } });
       send('answer', out);
     } catch (e) {
       send('error', { error: String(e.message || e) });

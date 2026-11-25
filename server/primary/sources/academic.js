@@ -44,6 +44,7 @@ export async function searchOpenAlex(query, { dateFrom, dateTo, perPage = 5 } = 
       version: l.version || null, source: l.source?.display_name || null,
     })),
     citedBy: w.cited_by_count,
+    retracted: Boolean(w.is_retracted),
   }));
 }
 
@@ -105,6 +106,7 @@ export async function searchCrossref(query, { rows = 5 } = {}) {
     isOa: false,
     abstract: normText((m.abstract || '').replace(/<[^>]+>/g, ' ')) || null,
     citedBy: m['is-referenced-by-count'] || 0,
+    retracted: (m['update-to'] || []).some(u => /retract/i.test(u.type || '')),
   })).filter(w => w.title && w.doi);
 }
 
@@ -177,6 +179,8 @@ export async function academicCandidates(question, route, { dateFrom, dateTo, lo
       prev.origins = [...new Set([...(prev.origins || [prev.origin]), w.origin])];
       if (!prev.pdfUrl && w.pdfUrl) prev.pdfUrl = w.pdfUrl;
       if (!prev.abstract && w.abstract) prev.abstract = w.abstract;
+      if (w.retracted) prev.retracted = true;
+      if ((w.citedBy || 0) > (prev.citedBy || 0)) prev.citedBy = w.citedBy;
       if (w.origin === 'arxiv') prev.arxiv = w;
       return;
     }

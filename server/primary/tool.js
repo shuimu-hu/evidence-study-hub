@@ -87,6 +87,11 @@ async function fetchPaper(c, route, log) {
     title: c.title, authors: c.authors, date: c.date, doi: c.doi,
     version: c.version || (c.arxiv ? `arXiv ${c.arxiv.arxivId}` : null),
     sourceKind: 'primary', issuer: c.venue || null,
+    citedBy: Number.isFinite(c.citedBy) ? c.citedBy : null,
+    venue: c.venue || null,
+    isOa: !!c.isOa,
+    pdfUrl: c.pdfUrl || null,
+    retracted: !!c.retracted,
   };
   const tried = [];
   if (c.pdfUrl) tried.push(c.pdfUrl);
@@ -130,6 +135,13 @@ export async function searchPrimarySources(input = {}, { onEvent, tavilyKey } = 
   const maxSources = Math.min(Math.max(Number(input.max_sources) || 6, 2), 10);
   const route = classify(question);
   if (input.language === 'zh' || input.language === 'en') route.lang = input.language;
+  const scope = ['paper', 'statistics', 'pubmed', 'tech'].includes(input.scope) ? input.scope : 'all';
+  const dateFrom = /^\d{4}-\d{2}-\d{2}$/.test(String(input.date_from || '')) ? input.date_from : null;
+  if (scope !== 'all') {
+    route.type = scope === 'statistics' ? 'statistics' : scope === 'tech' ? 'tech' : 'paper';
+    route.pubmed = scope === 'pubmed';
+    route.bilingual = route.lang === 'zh' && (route.type === 'paper' || route.type === 'tech');
+  }
   const atoms = extractAtoms(question);
   const log = [];
   const emit = (ev) => { if (onEvent) onEvent(ev); };
@@ -139,12 +151,12 @@ export async function searchPrimarySources(input = {}, { onEvent, tavilyKey } = 
   }
   const crossrefInfo = {};
   const started = Date.now();
-  emit({ type: 'phase', phase: 'route', route: { type: route.type, language: route.lang, bilingual: route.bilingual, agencies: route.agencies.map(a => a.name), pubmed: route.pubmed, doc_sites: (route.docSites || []).map(d => d.name) } });
+  emit({ type: 'phase', phase: 'route', route: { type: route.type, language: route.lang, bilingual: route.bilingual, agencies: route.agencies.map(a => a.name), pubmed: route.pubmed, doc_sites: (route.docSites || []).map(d => d.name), scope, date_from: dateFrom } });
 
   let candidates = [];
   if (route.type === 'paper' || (route.type === 'general' && /[A-Za-z]{4,}/.test(question) && /论文|paper|研究|模型|实验/i.test(question))) {
     try {
-      candidates = await academicCandidates(question, route, { dateFrom: input.date_from, dateTo: input.date_to, log });
+      candidates = await academicCandidates(question, route, { dateFrom, dateTo: input.date_to, log });
     } catch (e) {
       log.push({ step: 'academic', error: String(e.message || e) });
     }
@@ -201,6 +213,9 @@ export async function searchPrimarySources(input = {}, { onEvent, tavilyKey } = 
     seenUrl.add(c.url);
     candidates.push(c);
   }
+  if (dateFrom) {
+    candidates = candidates.filter(c => !/^\d{4}-\d{2}/.test(String(c.date || '')) || String(c.date).slice(0, 10) >= dateFrom);
+  }
   candidates.forEach(c => scoreCandidate(c, route));
   candidates.sort((a, b) => (b.score ?? b.relevance ?? 0) - (a.score ?? a.relevance ?? 0));
 
@@ -233,6 +248,9 @@ export async function searchPrimarySources(input = {}, { onEvent, tavilyKey } = 
   await mapLimit(dois, 2, async doi => {
     const info = await crossrefCheck(doi);
     crossrefInfo[doi] = info;
+    if (info.retracted) {
+      for (const d of docs) if (normalizeDoi(d.doi) === doi) d.retracted = true;
+    }
     log.push({ step: 'crossref', doi, found: info.found, updates: info.updates?.length || 0 });
   });
 
@@ -272,7 +290,7 @@ export async function searchPrimarySources(input = {}, { onEvent, tavilyKey } = 
 
   const report = {
     question,
-    route: { type: route.type, language: route.lang, bilingual_search: route.bilingual, agencies: route.agencies.map(a => a.name) },
+    route: { type: route.type, language: route.lang, bilingual_search: route.bilingual, agencies: route.agencies.map(a => a.name), scope, date_from: dateFrom },
     conclusion: analysis.conclusion,
     verdict: analysis.verdict,
     verdict_notes: analysis.notes,

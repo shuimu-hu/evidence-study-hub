@@ -1,6 +1,6 @@
 // 循证学习工作台 Service Worker：仅缓存同源静态资源与离线题库/词库/KaTeX。
 // /api/*（含 SSE）与非 GET 请求一律直接交给网络，绝不拦截缓存。
-const VERSION = 'w611-v1';
+const VERSION = 'w612a-v1';
 const SHELL_CACHE = 'esh-shell-' + VERSION;
 const RUNTIME_CACHE = 'esh-runtime-' + VERSION;
 

@@ -67,6 +67,11 @@ export async function fetchDocument(url, { route, meta = {} } = {}) {
     url, finalUrl: url, kind: 'html', access: 'failed', sourceKind: meta.sourceKind || 'unknown',
     title: meta.title || null, authors: meta.authors || null, issuer: meta.issuer || null,
     date: meta.date || null, version: meta.version || null, doi: meta.doi || null,
+    citedBy: Number.isFinite(meta.citedBy) ? meta.citedBy : null,
+    venue: meta.venue || null,
+    isOa: !!meta.isOa,
+    pdfUrl: /^https?:\/\//i.test(String(meta.pdfUrl || '')) ? meta.pdfUrl : null,
+    retracted: !!meta.retracted,
     windows: [], tables: [], text: '', error: null, paywall: false,
   };
   try {

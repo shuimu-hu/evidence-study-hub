@@ -162,7 +162,7 @@ try {
 
   /* ---------- A. 静态红线 ---------- */
   const swText = await (await fetch(BASE + 'sw.js')).text();
-  ok('sw-version-w611', /VERSION = 'w611-v\d+'/.test(swText));
+  ok('sw-version-w611', /VERSION = '(?:w611|w612a)-v\d+'/.test(swText));
   ok('sw-precache-paper-audit', swText.includes('/src/views/paper-audit.js'));
   const paResp = await fetch(BASE + 'src/views/paper-audit.js');
   ok('paper-audit-served', paResp.status === 200);

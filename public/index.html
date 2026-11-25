@@ -119,6 +119,21 @@
           </section>
         </div>
         <footer class="composer-wrap">
+          <div class="search-filter-bar" id="searchFilterBar">
+            <div class="filter-pills" id="searchScopeBar" role="group" aria-label="检索通道">
+              <button type="button" data-scope="all" aria-pressed="true">综合</button>
+              <button type="button" data-scope="paper" aria-pressed="false">学术论文</button>
+              <button type="button" data-scope="statistics" aria-pressed="false">官方统计</button>
+              <button type="button" data-scope="pubmed" aria-pressed="false">生物医学</button>
+              <button type="button" data-scope="tech" aria-pressed="false">技术文档</button>
+            </div>
+            <div class="filter-pills" id="searchYearBar" role="group" aria-label="年份快筛">
+              <button type="button" data-years="0" aria-pressed="true">不限年份</button>
+              <button type="button" data-years="1" aria-pressed="false">近 1 年</button>
+              <button type="button" data-years="3" aria-pressed="false">近 3 年</button>
+              <button type="button" data-years="5" aria-pressed="false">近 5 年</button>
+            </div>
+          </div>
           <div class="composer" id="composer">
             <div class="composer-tools">
               <div class="mode-switch" role="group" aria-label="检索模式">

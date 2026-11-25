@@ -43,7 +43,7 @@ try {
   const one = await (await fetch(BASE + 'modules/quiz/assets/cet4-archive/cet4-2025-12-1.json')).json();
   ok('set-2025-12-1-57q', one.questions.length === 57, one.questions.length);
   const swText = await (await fetch(BASE + 'sw.js')).text();
-  ok('sw-version-current', /VERSION = 'w61[01]-v\d+'/.test(swText));
+  ok('sw-version-current', /VERSION = '(?:w61[01]|w612a)-v\d+'/.test(swText));
   ok('sw-no-archive-precache', !swText.includes('cet4-archive/cet4-') && !swText.includes('cet4-essays.json'));
   const cet = await (await fetch(BASE + 'modules/quiz/assets/cet-english.json')).json();
   ok('cet-english-untouched-60', cet.questions.length === 60);
