@@ -1,107 +1,164 @@
+<div align="center">
+
 # 循证学习工作台 · Evidence Study Hub
 
-> 让每个结论，都有据可查。面向大学生的一站式循证学习工作台：从一手检索、依据核查到辅助学习、循证刷题，8 大模块形成「检索 → 核查 → 理解 → 练习 → 复习」完整闭环。免 API Key 即可使用核心功能；配置任意 OpenAI 兼容模型后全面增强。
+**让每个结论都有据可查，让每次学习形成闭环。**
 
-## 产品亮点
+面向大学生与科研学习者的一站式 **AI 循证科研与学习工作台**：整合「一手检索 → 依据核查 → 辅助学习 → 循证刷题 → 英语词卡作文 → 本周课表 → 统一复习中心」全链路，支持本地优先隐私存储、PWA 离线安装、WebDAV 跨设备同步与标准 MCP Server 接入。
 
-- **一手检索（免 Key）**：直连论文原文（OpenAlex / arXiv / Crossref）、政府统计原表、法规全文、引语考证页；新增 **PubMed 免费通道**（生物医学 / 临床 / 药物问题自动召回）与 **官方技术文档直达**（MDN / Python / PyTorch，过滤二手博客）。输出判定 + 逐字引文 + GB/T 7714 / BibTeX 引用。
-- **依据核查**：汇报句逐条对照原文，支持 / 证据不足 / 矛盾三态判定与引文逐字校验；本地 BM25 智能召回；整篇批量体检看板；**PDF 原页 Canvas 视觉对照**（核查结论 ↔ 真实原页面）；`.pdf / .docx / .pptx / .md / .txt` 全格式导入（Word / PPT 为零依赖原生解析）。
-- **辅助学习（NotebookLM 级 Studio）**：苏格拉底式导师、费曼角色互换演练、防泄题护栏、手写草稿识图批改；**Studio 一键多形态转化**——可折叠 / 缩放 / 导出 SVG 的知识思维导图、3 道验收题直通刷题、Markdown 笔记导出；**3 套「先预测 → 滑块实验 → 结论对照」交互式概念实验室**（拉格朗日中值定理 / 过拟合与正则化 / 置信区间与样本量）。
-- **循证刷题**：考研数学一 / 二、考研英语、四六级、科研方法等内置题库；**智能切题导入**（.docx / 粘贴整卷，按题号 / 选项 / 答案自动切分）；限时闭卷模考、错题连对出库、阅读理解分栏荧光标黄、多页手写草稿纸 + 迷你希沃白板、可打印错题复盘单。
-- **英语词卡**：四六级 + 考研词库、SM-2 间隔重复、划词查词、长难句精读、14 档作文 AI 精批。
-- **本周课表 / 今日总览 / 复习中心**：课程空间联动、DDL 红黄预警、番茄钟、8 指标学情画像 + 雷达图 + 热力图、全模块统一复习卡。
-- **PWA 离线 + 跨设备同步**：Service Worker 离线可用；学习档案一键导出 / 导入（不含任何密钥）；WebDAV 云同步（坚果云 / Nextcloud）。
-- **标准 MCP Server**：`search_primary_sources` 与 `verify_claim` 两个工具，可接入 Claude Desktop 等任意 MCP 客户端。
+[![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.13-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-1A6B40.svg)](./LICENSE)
+[![MCP Server](https://img.shields.io/badge/MCP-JSON--RPC%202.0-4B5563)](./mcp-server.mjs)
+[![PWA Ready](https://img.shields.io/badge/PWA-Offline%20Ready-0F766E)](./public/manifest.webmanifest)
 
-## 1 分钟本地启动
+[快速开始](#-1-分钟启动) · [核心功能](#-核心模块) · [界面预览](#-界面预览) · [架构文档](./docs/ARCHITECTURE.md) · [部署指南](./docs/DEPLOYMENT.md) · [更新日志](./CHANGELOG.md)
+
+</div>
+
+---
+
+## ✨ 界面预览
+
+<table>
+  <tr>
+    <td width="50%">
+      <strong>一手检索 · Perplexity 来源速览 + Consensus 共识条 + Elicit 对比矩阵</strong><br><br>
+      <img src="./docs/images/search-matrix.png" alt="一手检索对比矩阵" width="100%">
+    </td>
+    <td width="50%">
+      <strong>依据核查 · AI 深度审稿 + 词级 Diff + Scite 参考文献防造假 + 热力染色</strong><br><br>
+      <img src="./docs/images/verify-audit.png" alt="依据核查单篇论文自检与参考文献核验" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <strong>循证刷题 · 76 套四级历年真题 + 希沃级无限草稿白板</strong><br><br>
+      <img src="./docs/images/quiz-seewo.png" alt="循证刷题与希沃白板" width="100%">
+    </td>
+    <td width="50%">
+      <strong>本周课表 · 单双周 1–20 周点阵 + AI 截图识课表</strong><br><br>
+      <img src="./docs/images/schedule-cron.png" alt="本周课表" width="100%">
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🚀 核心模块
+
+### 1. 一手检索（Primary Sources Research）
+- **多源学术与官方通道**：直连 OpenAlex、arXiv、Crossref、PubMed（生物医学）、政府统计公报与官方技术文档（MDN / Python / PyTorch），支持范围（综合 / 学术论文 / 官方统计 / 生物医学 / 技术文档）与年份（近 1 / 3 / 5 年）真实过滤。
+- **Perplexity × Consensus × Elicit 体验**：顶部横向来源速览卡、AI 对话正文行内可点击 `[1][2]` 引用胶囊、Consensus 证据分布条、Crossref/OpenAlex **已撤稿文献红标警示**。
+- **结构化对比矩阵与导出**：一键切换 7 列科研对比表（支持按被引量 / 年份排序、OA PDF 直达），支持导出带 BOM 与公式注入防护的 **CSV**、**Markdown 综述表 + GB/T 7714 / BibTeX 引用**，以及一键存入本地材料库。
+
+### 2. 依据核查（Deep AI Evidence Audit）
+- **单篇论文一键自检 & 跨文档核查**：原生零依赖解析 `.pdf / .docx / .pptx / .md / .txt`；上传单篇论文可自动识别「摘要/结论 vs 方法/结果」章节分流，支持 **PDF 原页 Canvas 视觉对照**。
+- **顶会审稿人级 AI 深度审稿**：AI 智能提炼论文核心科学论断（附风险归因与“为何必查”提示）；核查后输出 **FActScore 0–100 环形健康度仪表盘**、**AI 审稿总评与 3 大组会/答辩尖锐追问预演**。
+- **Grammarly 词级红绿 Diff & Scite 参考文献防造假**：原句与建议改稿词级红删绿增对比；自动核验文末参考文献的真实性与撤稿状态（识别 🟢已核实 / 🔴已撤稿 / 🟡疑似 AI 编造）；左栏原文段落自动热力染色，支持对「证据不足」争点原地检索外部一手证据补证复核。
+
+### 3. 辅助学习（Guided Tutor Studio）
+- 同辈助教式直击点拨 + 费曼角色互换演练；支持将刷题手写草稿 PNG 直接发给多模态模型批改。
+- Studio 知识转化：可折叠 / 缩放 / 导出 SVG 的知识思维导图、3 道验收题直通刷题、Markdown 笔记导出、3 套「先预测 → 滑块实验 → 结论对照」交互式概念实验室。
+
+### 4. 循证刷题 & 希沃级草稿白板（4,675 题）
+- 内置全国大学生数学竞赛、科研方法、考研数学一/二、考研英语，以及按需懒加载的 **76 套大学英语四级历年真题（2015–2026，4,332 题）**；支持 `.docx` / 文本智能切题导入、错题连对两次出库与可打印错题复盘单。
+- 内置**迷你希沃白板**：矢量单笔橡皮、几何图形/箭头、自动渐隐激光笔、缩放漫游（全纸网格与坐标轴）与一键全屏，草稿可带入 AI 解析。
+
+### 5. 英语词卡与真题作文（13,582 词 · 76 篇真题范文）
+- 四六级 + 考研词库离线 SM-2 间隔重复、划词查词与跳回原题、听力听写与长难句精读。
+- 内置 **76 篇四级历年真题作文**，支持 Directions 审题、高分连接词挖空背诵、120–180 词长度体检与 AI 红绿精批。
+
+### 6. 本周课表 · 课程空间 · 统一复习中心
+- Notion Calendar / WakeUp 风格周课表：一门课支持多时间段 + 独立单双周 / `1–20` 周点阵、同槽冲突并排显示、空白格拖拽建课、**AI 截图 / Ctrl+V 识课表**、`.ics` 双向导入导出与今日课程倒计时胶囊。
+- 点击任意课程进入「课程空间」，联通材料库、DDL 红黄预警、番茄钟与全站统一 SM-2 复习中心（含五维 SVG 雷达图与 84 天活跃热力图、`Ctrl+K` 全局命令面板）。
+
+---
+
+## 📦 仓库结构
+
+```text
+evidence-study-hub/
+├── server.mjs                  # Express 服务入口与静态/PDF.js 挂载
+├── mcp-server.mjs              # 标准 MCP Server（JSON-RPC 2.0 over stdio）
+├── server/
+│   ├── net-guard.js            # 统一同源校验（兼容反代）与 SSRF 守卫
+│   ├── chat.js                 # 一手检索流式对话与工具调用
+│   ├── analyze.js              # 依据核查、AI 抽句、审稿总评、参考文献核验
+│   ├── analyze-core.mjs        # 原子断言拆解与逐句证据校验引擎
+│   ├── modules-api.js          # 辅助学习 SSE、草稿识图、课表截图 OCR、作文精批
+│   ├── webdav.js               # WebDAV 云同步代理
+│   └── primary/                # 多源学术/统计/官方文档路由与原文解析器
+├── public/
+│   ├── index.html              # 主工作台壳与响应式布局
+│   ├── sw.js                   # PWA Service Worker（JS/CSS Network-First）
+│   ├── src/                    # 核心视图与零依赖 PDF/Word/PPT/论文解析模块
+│   ├── styles/                 # 语义 Token 样式体系（深浅双主题）
+│   └── modules/                # 刷题、辅助学习、词卡子模块与懒加载题库
+├── scripts/
+│   └── import-cet4-archive.mjs # 四级历年真题与作文离线构建脚本
+├── tests/
+│   ├── regress.mjs             # 全站冒烟回归套件
+│   ├── validate-banks.mjs      # 题库结构与 KaTeX 公式校验（1,112 表达式）
+│   └── e2e/                    # 按功能模块归类的端到端自动化验收套件
+├── docs/
+│   ├── ARCHITECTURE.md         # 系统架构与安全隐私模型
+│   ├── DEPLOYMENT.md           # 本地开发与公网部署指南
+│   └── images/                 # README 高清实机预览图
+├── CHANGELOG.md
+└── LICENSE
+```
+
+---
+
+## ⚡ 1 分钟启动
 
 ```bash
-# 需要 Node.js ≥ 22.13
+# 环境要求：Node.js >= 22.13
 npm install
-npm start          # 默认 http://127.0.0.1:8787
+npm start
 ```
 
-打开浏览器访问 `http://127.0.0.1:8787` 即可。核心功能（直连检索、示例演练、刷题、词卡、课表、交互实验室、思维导图）**无需任何 API Key**。
+打开浏览器访问 `http://127.0.0.1:8787`。可在右上角「模型与工具设置」配置任意 OpenAI 兼容接口（密钥仅保存于本机浏览器 `localStorage`，不落盘、不写日志、不随备份导出），也可通过 `.env` 配置服务端兜底模型（见 [部署指南](./docs/DEPLOYMENT.md)）。
 
-可选增强：
+### 运行测试与校验
 
 ```bash
-# .env（服务端兜底模型，也可在前端「模型与工具设置」中配置，密钥仅存本机浏览器）
-MODEL_NAME=deepseek-chat
-MODEL_BASE_URL=https://api.deepseek.com/v1
-MODEL_API_KEY=sk-...
-
-PORT=8787            # 服务端口
-HOST=127.0.0.1       # 公网部署改 0.0.0.0（建议置于 Nginx/Caddy 反代之后，已适配 trust proxy）
-ALLOW_LOCAL_WEBDAV=1 # 允许同步到回环 WebDAV（本地测试用）
-ALLOW_LOCAL_LLM=1    # 公网部署时仍允许回环 LLM（如本机 Ollama）
+npm run test:banks        # 校验题库与 1,112 条 KaTeX 数学公式
+npm run test:search       # 端到端验收：一手检索旗舰版（70 项）
+npm run test:verify       # 端到端验收：依据核查深度 AI 审稿（83 项）
+npm run test:paper        # 端到端验收：整篇论文导入与自检（53 项）
+npm run test:schedule     # 端到端验收：周课表与 AI 截图识课表（56 项）
+npm run test:cet4         # 端到端验收：76 套四级真题与作文库（54 项）
+npm run test:whiteboard   # 端到端验收：希沃级无限草稿白板（47 项）
 ```
 
-## 安全与隐私架构
+---
 
-- **密钥纪律**：API Key 仅保存在本机浏览器 localStorage，只透传转发到你填写的接口地址；不落盘、不写日志；学习档案备份与 WebDAV 同步包递归剔除全部密钥字段。
-- **统一公网安全守卫**（`server/net-guard.js`）：
-  - 同源校验兼容反向代理（`x-forwarded-host`），`Origin: null` / 非法来源一律 403；
-  - 全部外部地址（WebDAV / LLM baseUrl）统一 SSRF 拦截：非 http(s)、云元数据 `169.254.169.254`（含 IPv4-mapped IPv6 十六进制形态）、内网保留段与 DNS 解析结果；
-  - 本地回环部署默认放行本机 Ollama / 测试 Mock；公网部署默认拦截私网探测，云元数据在任何配置下绝对拦截。
-- **前端 XSS 防线**：动态内容一律 `textContent` / 转义后渲染，外链仅允许 http(s)；KaTeX `trust: false`。
-- **单通道超时降级**：PubMed ≤ 8s，检索通道失败静默降级，绝不拖慢主流程。
+## 🔌 MCP Server 接入
 
-## MCP 接入示例
-
-```bash
-npm run mcp   # 等价于 node mcp-server.mjs（JSON-RPC 2.0 over stdio）
-```
-
-Claude Desktop / 任意 MCP 客户端配置：
+内置标准 stdio MCP Server（暴露 `search_primary_sources` 与 `verify_claim` 两个工具），可直接接入 Claude Desktop、Cursor 或任意兼容 MCP 的客户端：
 
 ```json
 {
   "mcpServers": {
     "evidence-study-hub": {
       "command": "node",
-      "args": ["/绝对路径/evidence-study-hub/mcp-server.mjs"]
+      "args": ["/absolute/path/to/evidence-study-hub/mcp-server.mjs"]
     }
   }
 }
 ```
 
-| 工具 | 说明 |
-| --- | --- |
-| `search_primary_sources` | 一手检索：判定 + 逐字引文 + 来源链接（含 PubMed / 官方文档通道） |
-| `verify_claim` | 免网络本地核查：BM25 证据召回 + 数字 / 引文逐字校验 |
+---
 
-## 测试
+## 🛡️ 安全与隐私设计
 
-```bash
-node tests/validate-banks.mjs      # 题库归一化 + KaTeX 全量校验
-PORT=8790 node server.mjs &        # regress / seewo-pad 需先起服务
-node tests/regress.mjs             # 全模块联动回归
-node tests/accept-seewo-pad.mjs    # 迷你白板草稿纸专项
-node tests/accept-w6.mjs           # PWA / 多模型分流 / WebDAV（自包含）
-node tests/accept-w65.mjs          # UI 精装 / 学情可视化 / 移动导航（自包含）
-node tests/accept-w68.mjs          # W6.8：文档导入 / 原页对照 / Studio / 安全 / MCP（自包含）
-```
+- **密钥隔离**：模型 API Key 仅存于浏览器本地并直发至用户填写的接口地址，档案导出与 WebDAV 同步递归剥离全部密钥字段。
+- **统一网络守卫（`server/net-guard.js`）**：同源校验适配 `trust proxy`（`x-forwarded-host`），所有外部地址代理统一拦截非 `http(s)` 协议、云元数据 `169.254.169.254`（含 IPv4-mapped IPv6 十六进制形态）与内网保留地址段。
+- **前端零 XSS 拼接**：全部动态 UI 使用纯 DOM API（`createElement` / `textContent` / `createElementNS`）构建，外链统一经 `safeLink()` 校验，CSV 导出内置公式注入防护。
 
-## 目录结构
+---
 
-```
-server.mjs            # Express 入口（trust proxy + 静态托管 + pdfjs 资产）
-mcp-server.mjs        # 标准 MCP Server（stdio）
-server/               # chat / analyze / modules-api / webdav / net-guard / primary 检索管线
-public/               # 前端（原生 ES Modules，无构建步骤）
-  src/views/          # 一手检索 / 依据核查 / 课表 / 复习中心 / pdf-import / doc-import
-  modules/            # tutor（含 concept-canvas 实验室与思维导图）/ quiz / vocab
-tests/                # 回归与逐波验收脚本（产物在 tests/artifacts/）
-docs/                 # 历史交接与验收文档
-```
+## 📄 License
 
-## 第三方开源许可致谢
-
-- [pdfjs-dist](https://github.com/mozilla/pdf.js)（Apache-2.0）：PDF 文字提取与原页渲染
-- [KaTeX](https://github.com/KaTeX/KaTeX)（MIT）：数学公式渲染
-- [Express](https://github.com/expressjs/express)（MIT）、[cheerio](https://github.com/cheeriojs/cheerio)（MIT）、[jsdom](https://github.com/jsdom/jsdom)（MIT）、[@mozilla/readability](https://github.com/mozilla/readability)（Apache-2.0）、[unpdf](https://github.com/unjs/unpdf)（MIT）
-- 写作评分提示词设计参考 [CET6-Full-Process-Learning](https://github.com/HCLEMINI/CET6-Full-Process-Learning)（MIT，Copyright (c) 2025 Kecoya），详见 `public/modules/vocab/assets/THIRD_PARTY_LICENSES.md`
-- 教学策略致谢（仅借鉴思想，未搬运代码）：[BloomTutor](https://github.com/Li-Evan/BloomTutor)（MIT）、[EduChat](https://github.com/jsalsman/EduChat)（MIT）、[MathDial](https://github.com/eth-nlped/mathdial)（CC-BY-4.0）
-- 交互实验室与 Studio 知识转化融合 NotebookLM Studio 与 StudyHack 交互实验室的产品思想（未使用其代码）
-- 免费数据通道：OpenAlex、arXiv、Crossref、NCBI PubMed E-utilities、MDN / Python / PyTorch 官方文档
+本项目基于 [MIT License](./LICENSE) 开源。

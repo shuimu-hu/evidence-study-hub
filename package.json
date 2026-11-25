@@ -2,14 +2,24 @@
   "name": "evidence-study-hub",
   "version": "1.0.0",
   "private": true,
-  "description": "循证学习工作台：一手检索（含 PubMed / 官方文档通道）· 依据核查（PDF 原页对照 / Word / PPT 导入）· 辅助学习（Studio 思维导图 / 交互实验室 / 费曼演练）· 循证刷题（智能切题 / 限时模考 / 草稿纸）· 英语词卡 · 本周课表 · 复习中心 · PWA 离线与 WebDAV 同步，8 模块闭环，附标准 MCP Server。",
+  "license": "MIT",
+  "description": "循证学习工作台：面向大学生的 AI 循证科研与学习工作台（一手检索 · 深度 AI 依据核查 · 辅助学习 Studio · 4,675 题循证刷题与希沃白板 · 英语词卡作文 · 周课表 AI 识图 · 统一复习中心 · MCP Server）。",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.mjs",
-    "mcp": "node mcp-server.mjs"
+    "mcp": "node mcp-server.mjs",
+    "test:banks": "node tests/validate-banks.mjs",
+    "test:regress": "node tests/regress.mjs",
+    "test:search": "node tests/e2e/search-flagship.mjs",
+    "test:verify": "node tests/e2e/verify-flagship.mjs",
+    "test:paper": "node tests/e2e/paper-audit.mjs",
+    "test:schedule": "node tests/e2e/schedule-and-verify.mjs",
+    "test:cet4": "node tests/e2e/cet4-archive.mjs",
+    "test:whiteboard": "node tests/e2e/seewo-whiteboard.mjs",
+    "test:home": "node tests/e2e/home-and-mobile.mjs"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",

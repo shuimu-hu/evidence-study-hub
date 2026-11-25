@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - name: Syntax check server & scripts
+        run: |
+          node --check server.mjs
+          node --check mcp-server.mjs
+          node --check server/analyze.js
+          node --check server/analyze-core.mjs
+          node --check server/chat.js
+          node --check server/modules-api.js
+          node --check server/net-guard.js
+          node --check server/webdav.js
+      - name: Validate question banks & KaTeX formulas
+        run: npm run test:banks
+      - name: Pure-function unit tests (paper-audit)
+        run: |
+          node --input-type=module -e "
+            import assert from 'node:assert/strict';
+            import * as pa from './public/src/views/paper-audit.js';
+            const ops = pa.diffClaimRewrite('本方法在所有场景下提升了12%。', '在本实验条件下，本方法提升了12%。');
+            assert.equal(ops.filter(o => o.type !== 'ins').map(o => o.text).join(''), '本方法在所有场景下提升了12%。');
+            assert.equal(ops.filter(o => o.type !== 'del').map(o => o.text).join(''), '在本实验条件下，本方法提升了12%。');
+            const h = pa.computeAuditHealth(['supported', 'insufficient', 'contradicted']);
+            assert.equal(h.score, 48);
+            const refs = pa.extractPaperReferences([{ id: 'r', label: '§ 参考文献', text: '[1] Vaswani A. Attention is all you need. 2017. DOI: 10.48550/arXiv.1706.03762' }]);
+            assert.equal(refs.length, 1);
+            assert.equal(refs[0].year, 2017);
+            console.log('paper-audit unit tests PASS');
+          "

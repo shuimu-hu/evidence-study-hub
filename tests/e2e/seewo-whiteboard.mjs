@@ -5,7 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const BASE = 'http://127.0.0.1:8790/';
-const ART = new URL('./artifacts/', import.meta.url);
+const ART = new URL('../artifacts/', import.meta.url);
 await mkdir(ART, { recursive: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const R = { pass: [], fail: [] };

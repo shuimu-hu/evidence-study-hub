@@ -6,12 +6,12 @@ import express from 'express';
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { mountChatRoutes } from '../server/chat.js';
-import { searchPrimarySources } from '../server/primary/tool.js';
-import { buildEvidence } from '../server/primary/report.js';
+import { mountChatRoutes } from '../../server/chat.js';
+import { searchPrimarySources } from '../../server/primary/tool.js';
+import { buildEvidence } from '../../server/primary/report.js';
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const ART = new URL('./artifacts/', import.meta.url);
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const ART = new URL('../artifacts/', import.meta.url);
 await mkdir(ART, { recursive: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const R = { pass: [], fail: [] };
@@ -205,7 +205,7 @@ try {
   ok('http-chat-answer-cited', typeof chatOut.answer === 'string' && chatOut.answer.includes('[1]'), chatOut.answer);
 
   // SYSTEM_PROMPT 行内引用规范
-  const chatSrc = await readFile(new URL('../server/chat.js', import.meta.url), 'utf8');
+  const chatSrc = await readFile(new URL('../../server/chat.js', import.meta.url), 'utf8');
   ok('chat-prompt-cite-rule', chatSrc.includes('方括号序号') && chatSrc.includes('不得编造不存在的编号'));
   ok('chat-tool-schema-scope', chatSrc.includes("scope: { type: 'string', enum: ['all', 'paper', 'statistics', 'pubmed', 'tech']"));
 } finally {

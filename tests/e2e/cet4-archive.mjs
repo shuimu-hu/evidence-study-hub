@@ -6,8 +6,8 @@ import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const ART = new URL('./artifacts/', import.meta.url);
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const ART = new URL('../artifacts/', import.meta.url);
 await mkdir(ART, { recursive: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const R = { pass: [], fail: [] };
