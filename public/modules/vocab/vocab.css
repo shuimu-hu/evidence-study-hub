@@ -1,47 +1,26 @@
 /* vocab.css — 作用域严格限定在 .vocab-root 与 .word-lookup-pop 内，不污染外部样式 */
 
+/* --bg/--surface/--border/--text/--danger/--warn/--ok 直接继承 base.css（含 body.light），
+   此处只桥接异名别名；同名变量不可写 --x: var(--x)（自引用循环会失效） */
 .vocab-root,
 .word-lookup-pop {
-  --bg: #0b0c0e;
-  --surface: #141619;
-  --surface2: #1c1f24;
-  --border: #2a2e35;
-  --text: #e8eaed;
-  --muted: #9aa0a6;
-  --accent: var(--brand, #c8f57a);
-  --accent-ink: #1a2405;
-  --danger: #ff8a8a;
-  --warn: #ffd479;
-  --ok: #8fe388;
-  --radius: 12px;
-  --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
-}
-
-body.light .vocab-root,
-body.light .word-lookup-pop {
-  --bg: #f5f6f8;
-  --surface: #ffffff;
-  --surface2: #eef0f3;
-  --border: #d9dde3;
-  --text: #1c1f24;
-  --muted: #5f6368;
-  --accent: var(--brand, #4d7c0f);
-  --accent-ink: #ffffff;
-  --danger: #c62828;
-  --warn: #9a6b00;
-  --ok: #1b7f3b;
-  --shadow: 0 8px 24px rgba(30, 40, 60, 0.14);
+  --surface2: var(--surface-soft);
+  --muted: var(--text-muted);
+  --accent: var(--brand);
+  --accent-ink: var(--brand-ink);
+  --radius: var(--card-radius);
+  --shadow: var(--composer-shadow);
 }
 
 /* ---------------- 根容器 ---------------- */
 
 .vocab-root {
-  background: var(--bg);
+  background: transparent;
   color: var(--text);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius);
   padding: 16px;
-  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: inherit;
   font-size: 14px;
   line-height: 1.6;
   position: relative;
@@ -178,6 +157,7 @@ body.light .word-lookup-pop {
   font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .vocab-root .vc-chip.due { color: var(--warn); }
@@ -208,7 +188,7 @@ body.light .word-lookup-pop {
 .vocab-root .vc-progress-fill.under { background: var(--warn); }
 .vocab-root .vc-progress-fill.good { background: var(--accent); }
 .vocab-root .vc-progress-fill.over { background: var(--danger); }
-.vocab-root .vc-progress-label { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.vocab-root .vc-progress-label { font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* ---------------- 模式切换 ---------------- */
 
@@ -247,7 +227,7 @@ body.light .word-lookup-pop {
   margin-bottom: 8px;
 }
 
-.vocab-root .vc-cardpos { color: var(--muted); font-size: 12px; }
+.vocab-root .vc-cardpos { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 
 .vocab-root .vc-badge {
   font-size: 11px;
@@ -267,6 +247,7 @@ body.light .word-lookup-pop {
 .vocab-root .vc-badge.level { color: var(--accent); border-color: var(--accent); font-weight: 700; }
 
 .vocab-root .vc-word {
+  font-family: var(--serif);
   font-size: 40px;
   font-weight: 700;
   letter-spacing: 0.5px;
@@ -370,7 +351,7 @@ body.light .word-lookup-pop {
 
 /* ---------------- 拼写 ---------------- */
 
-.vocab-root .vc-hint { color: var(--accent); font-size: 14px; letter-spacing: 2px; font-family: ui-monospace, Consolas, monospace; }
+.vocab-root .vc-hint { color: var(--accent); font-size: 14px; letter-spacing: 2px; font-family: var(--mono); }
 .vocab-root .vc-spellrow { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
 .vocab-root .vc-spellfb { min-height: 24px; font-size: 14px; font-weight: 600; }
 .vocab-root .vc-spellfb.ok { color: var(--ok); }
@@ -406,7 +387,7 @@ body.light .word-lookup-pop {
 .vocab-root .vc-rowactions { display: flex; gap: 6px; }
 
 .vocab-root .vc-pager { display: flex; gap: 10px; align-items: center; justify-content: center; margin: 12px 0; flex-wrap: wrap; }
-.vocab-root .vc-pageinfo { color: var(--muted); font-size: 12px; }
+.vocab-root .vc-pageinfo { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .vocab-root .vc-iorow { display: flex; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--border); padding-top: 12px; }
 
 /* ---------------- 作文 ---------------- */
@@ -474,7 +455,7 @@ body.light .word-lookup-pop {
   color: var(--muted);
   background: var(--surface);
   border-bottom: 2px dashed var(--accent);
-  font-family: ui-monospace, Consolas, monospace;
+  font-family: var(--mono);
   letter-spacing: 1px;
 }
 
@@ -515,6 +496,7 @@ body.light .word-lookup-pop {
   font-size: 26px;
   font-weight: 800;
   color: var(--accent);
+  font-variant-numeric: tabular-nums;
 }
 
 .vocab-root .vc-aidim { display: flex; gap: 8px; margin: 4px 0; font-size: 13px; }
@@ -569,7 +551,7 @@ body.light .word-lookup-pop {
   border: 1px solid var(--border);
   border-radius: 12px;
   box-shadow: var(--shadow);
-  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: inherit;
   font-size: 13px;
   line-height: 1.6;
   padding: 10px 12px;
@@ -743,7 +725,7 @@ body.light .word-lookup-pop {
   border: 1px solid color-mix(in srgb, var(--ok) 35%, transparent);
 }
 
-.vocab-root .vc-diff-sign { font-weight: 900; flex-shrink: 0; font-family: ui-monospace, Consolas, monospace; }
+.vocab-root .vc-diff-sign { font-weight: 900; flex-shrink: 0; font-family: var(--mono); }
 .vocab-root .vc-diff-text { min-width: 0; word-break: break-word; }
 .vocab-root .vc-diff-issue { color: var(--muted); font-size: 12px; margin: 6px 2px; }
 .vocab-root .vc-diff-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
@@ -775,7 +757,7 @@ body.light .word-lookup-pop {
 .vocab-root .vc-dl-content > * { min-width: 0; }
 .vocab-root .vc-dl-picker { max-width: 100%; margin-bottom: 10px; }
 .vocab-root .vc-dl-nav { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 14px; }
-.vocab-root .vc-dl-count { color: var(--muted); font-size: 12px; }
+.vocab-root .vc-dl-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .vocab-root .vc-dl-card,
 .vocab-root .vc-dl-player,
 .vocab-root .vc-dl-dictation,
@@ -839,7 +821,7 @@ body.light .word-lookup-pop {
 .vocab-root .vc-dl-blank.wrong { color: var(--danger); border-color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, var(--surface)); }
 .vocab-root .vc-dl-original { background: var(--surface2); border-radius: 8px; padding: 10px 12px; line-height: 1.8; color: var(--muted); }
 .vocab-root .vc-dl-original[hidden] { display: none; }
-.vocab-root .vc-dl-accuracy { font-size: 13px; font-weight: 700; }
+.vocab-root .vc-dl-accuracy { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .vocab-root .vc-dl-accuracy.ok { color: var(--ok); }
 .vocab-root .vc-dl-accuracy.bad { color: var(--danger); }
 .vocab-root .vc-dl-toast {
@@ -849,7 +831,7 @@ body.light .word-lookup-pop {
   opacity: 0; pointer-events: none; transform: translateY(6px); transition: .18s;
 }
 .vocab-root .vc-dl-toast.show { opacity: 1; transform: none; }
-.vocab-root .vc-dl-toast.warn { background: var(--warn); color: #241b00; }
+.vocab-root .vc-dl-toast.warn { background: var(--warn); color: var(--brand-ink); }
 
 @media (max-width: 760px) {
   .vocab-root .vc-dl-grid,

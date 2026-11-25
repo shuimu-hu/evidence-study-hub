@@ -62,7 +62,7 @@
   cursor: pointer; transition: background-color .18s ease; font-variant-numeric: tabular-nums;
 }
 .tt-time:hover, .tt-time:focus-visible { background: var(--hover); outline: 0; }
-.tt-time b { margin-bottom: 2px; color: var(--text-muted); font-size: 12px; font-weight: 550; font-variant-numeric: tabular-nums; }
+.tt-time b { margin-bottom: 2px; color: var(--text-muted); font-family: var(--mono); font-size: 12px; font-weight: 550; font-variant-numeric: tabular-nums; }
 .tt-time-editor {
   position: absolute; left: calc(100% + 10px); top: -4px; z-index: 6;
   width: 178px; padding: 12px; display: flex; flex-direction: column; gap: 8px;
@@ -103,7 +103,7 @@ body.light .tt-course:hover { background: color-mix(in srgb, var(--cc) 22%, #fff
 .tt-course .wk {
   display: inline-block; margin-top: 3px; padding: 0 6px; border-radius: 6px;
   background: color-mix(in srgb, var(--cc) 22%, transparent); color: var(--text-secondary);
-  font-size: 9px; font-weight: 650;
+  font-family: var(--mono); font-size: 9px; font-weight: 650; font-variant-numeric: tabular-nums;
 }
 .tt-course.off-week { opacity: .45; border-style: dashed; border-left-style: solid; filter: saturate(.5); }
 .tt-course.off-week:hover { opacity: .85; filter: saturate(.9); }
@@ -126,16 +126,16 @@ body.course-dragging, body.course-dragging .tt-course { cursor: grabbing; }
 /* ---- 此刻时间红线（Now Indicator） ---- */
 .tt-now {
   position: absolute; left: 0; right: 0; z-index: 3; height: 2px;
-  background: #ff6f61; pointer-events: none;
-  box-shadow: 0 0 6px rgba(255, 111, 97, .55);
+  background: var(--brand); pointer-events: none;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--brand) 55%, transparent);
 }
 .tt-now::before {
   content: ''; position: absolute; left: -4px; top: -3px;
-  width: 8px; height: 8px; border-radius: 50%; background: #ff6f61;
-  box-shadow: 0 0 8px rgba(255, 111, 97, .8);
+  width: 8px; height: 8px; border-radius: 50%; background: var(--brand);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--brand) 80%, transparent);
 }
-body.light .tt-now { box-shadow: 0 0 4px rgba(255, 111, 97, .35); }
-body.light .tt-now::before { box-shadow: 0 0 5px rgba(255, 111, 97, .5); }
+body.light .tt-now { box-shadow: 0 0 4px color-mix(in srgb, var(--brand) 35%, transparent); }
+body.light .tt-now::before { box-shadow: 0 0 5px color-mix(in srgb, var(--brand) 50%, transparent); }
 
 /* ---- WakeUp 式多时间段课程弹窗 ---- */
 .modal-wide { width: 620px; }

@@ -11,13 +11,13 @@
 .ddl-row.done { opacity: .55; }
 .ddl-row.done .ddl-title { text-decoration: line-through; }
 .ddl-check { flex: 0 0 auto; width: 16px; height: 16px; accent-color: var(--brand); cursor: pointer; }
-.ddl-kind { flex: 0 0 auto; padding: 2px 8px; border-radius: 7px; background: var(--accent-soft); color: var(--text-muted); font-size: 9.5px; font-weight: 600; white-space: nowrap; }
+.ddl-kind { flex: 0 0 auto; padding: 2px 8px; border-radius: 7px; background: var(--accent-soft); color: var(--text-muted); font-family: var(--mono); font-size: 9.5px; font-weight: 600; white-space: nowrap; }
 .ddl-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: 12px; }
 .ddl-course { flex: 0 0 auto; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); font-size: 10px; }
 .ddl-badge { flex: 0 0 auto; padding: 3px 9px; border-radius: 8px; font-size: 10px; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ddl-badge.red { color: var(--danger); background: rgba(255, 123, 114, .12); }
-.ddl-badge.yellow { color: var(--warn); background: rgba(227, 179, 65, .13); }
-.ddl-badge.green { color: var(--ok); background: rgba(126, 226, 168, .12); }
+.ddl-badge.red { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.ddl-badge.yellow { color: var(--warn); background: color-mix(in srgb, var(--warn) 13%, transparent); }
+.ddl-badge.green { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
 .ddl-del {
   flex: 0 0 auto; width: 24px; height: 24px; border: 0; border-radius: 7px;
   background: transparent; color: var(--text-faint); font-size: 11px; cursor: pointer;

@@ -20,7 +20,7 @@
   min-width: 18px; height: 18px; padding: 0 5px;
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: 9px; background: var(--accent-soft); color: var(--text-secondary);
-  font-size: 10.5px; font-weight: 700; line-height: 1;
+  font-size: 10.5px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
 }
 .rv-tab.active .rv-tab-count { background: rgba(0, 0, 0, .16); color: inherit; }
 .rv-tab-count:empty { display: none; }
@@ -52,7 +52,7 @@
 
 /* ---- 今日翻卡 ---- */
 .rv-today-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
-.rv-cardpos { color: var(--text-faint); font-size: 11.5px; }
+.rv-cardpos { color: var(--text-faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .rv-kbd-hint { color: var(--text-faint); font-size: 11px; }
 .rv-card {
   padding: 22px 24px;
@@ -163,8 +163,8 @@
   background: var(--surface-soft);
 }
 .rv-stat-label { display: block; color: var(--text-muted); font-size: 11px; margin-bottom: 5px; }
-.rv-stat-value b { font-size: 21px; font-weight: 700; }
-.rv-stat-unit { margin-left: 4px; color: var(--text-faint); font-size: 11px; }
+.rv-stat-value b { font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rv-stat-unit { margin-left: 4px; color: var(--text-faint); font-family: var(--mono); font-size: 11px; }
 .rv-stat-sub { display: block; margin-top: 3px; color: var(--text-faint); font-size: 10.5px; }
 
 /* ---- 学习能力全景：雷达 + 热力图 ---- */
@@ -202,15 +202,15 @@
 .rv-bar-track { flex: 1; height: 12px; border-radius: 6px; background: var(--surface-soft); overflow: hidden; }
 .rv-bar-fill { height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--brand-2), var(--brand)); min-width: 2px; transition: width .4s ease; }
 .rv-bar-fill.weak { background: linear-gradient(90deg, var(--warn), var(--danger)); }
-.rv-bar-val { flex: 0 0 44px; color: var(--text-muted); font-size: 11.5px; }
+.rv-bar-val { flex: 0 0 44px; color: var(--text-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .rv-load-chart { display: flex; align-items: stretch; gap: 8px; height: 130px; margin: 6px 0 14px; }
 .rv-load-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }
-.rv-load-num { color: var(--text-secondary); font-size: 11.5px; font-weight: 600; }
+.rv-load-num { color: var(--text-secondary); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .rv-load-barwrap { flex: 1; width: 100%; max-width: 46px; display: flex; align-items: flex-end; border-radius: 8px; background: var(--surface-soft); overflow: hidden; }
 .rv-load-bar { width: 100%; border-radius: 8px 8px 0 0; background: linear-gradient(180deg, var(--brand-2), var(--brand)); transition: height .4s ease; }
 .rv-load-bar.today { background: linear-gradient(180deg, var(--warn), var(--brand)); }
-.rv-load-bar.focus { background: linear-gradient(180deg, #e8684a, #f6bd16); }
-.rv-load-bar.focus.today { background: linear-gradient(180deg, #e8684a, var(--brand)); }
+.rv-load-bar.focus { background: linear-gradient(180deg, var(--brand), var(--warn)); }
+.rv-load-bar.focus.today { background: linear-gradient(180deg, var(--brand), var(--brand)); }
 .rv-load-label { color: var(--text-faint); font-size: 10.5px; white-space: nowrap; }
 .rv-sprint { margin-right: 9px; margin-bottom: 6px; }
 

@@ -5,65 +5,48 @@
  */
 
 .qz-pad {
-  --pad-surface: var(--surface, #141619);
-  --pad-surface-2: #1b1e24;
-  --pad-paper: #101510;                 /* 暗色护眼草稿纸 */
-  --pad-text: #e9eae3;
-  --pad-muted: #9b9e93;
-  --pad-border: #2b2e35;
-  --pad-border-soft: #22252b;
-  --pad-accent: var(--accent, #c8f57a);
-  --pad-accent-ink: #171c07;
-  --pad-accent-soft: rgba(200, 245, 122, .13);
-  --pad-accent-line: rgba(200, 245, 122, .38);
-  --pad-ok: #57d97f;
-  --pad-bad: #ff6b6b;
-  --pad-bad-soft: rgba(255, 107, 107, .13);
-  --pad-warn: #f5b84a;
+  --pad-surface: var(--surface);
+  --pad-surface-2: var(--surface-raised);
+  --pad-paper: oklch(0.14 0.008 75);     /* 暗色护眼草稿纸（暖墨石协调） */
+  --pad-text: var(--text);
+  --pad-muted: var(--text-muted);
+  --pad-border: var(--border-strong);
+  --pad-border-soft: var(--border);
+  --pad-accent: var(--brand);
+  --pad-accent-ink: var(--brand-ink);
+  --pad-accent-soft: var(--brand-soft);
+  --pad-accent-line: var(--brand-line);
+  --pad-ok: var(--ok);
+  --pad-bad: var(--danger);
+  --pad-bad-soft: color-mix(in srgb, var(--danger) 12%, transparent);
+  --pad-warn: var(--warn);
   --pad-info: #6ea8fe;
   --pad-ink: #e9eae3;
   --pad-blue: #6ea8fe;
   --pad-red: #ff6b6b;
   --pad-hl: #ffd83d;
-  --pad-grid: rgba(160, 190, 140, .12);
+  --pad-grid: rgba(158, 156, 148, .13);
   --pad-shadow: 0 18px 50px rgba(0, 0, 0, .5);
   --pad-radius: 16px;
-  --pad-font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 
   position: fixed;
   z-index: 50;
   display: none;
-  font-family: var(--pad-font);
+  font-family: inherit;
   font-size: 14px;
   line-height: 1.5;
   color: var(--pad-text);
-  color-scheme: dark;
 }
 
 body.light .qz-pad {
-  --pad-surface: var(--surface, #ffffff);
-  --pad-surface-2: #f0f2e9;
-  --pad-paper: #fcfbf3;                 /* 浅色纸张 */
-  --pad-text: #22261c;
-  --pad-muted: #68705c;
-  --pad-border: #d9ddcc;
-  --pad-border-soft: #e6e9db;
-  --pad-accent: var(--accent, #4d7c0f);
-  --pad-accent-ink: #f7fbe9;
-  --pad-accent-soft: rgba(101, 148, 32, .12);
-  --pad-accent-line: rgba(90, 132, 28, .4);
-  --pad-ok: #1e8a45;
-  --pad-bad: #c93a3a;
-  --pad-bad-soft: rgba(201, 58, 58, .09);
-  --pad-warn: #96660d;
-  --pad-info: #2b5fc7;
+  --pad-paper: oklch(0.985 0.006 82);    /* 浅色温暖米白纸 */
+  --pad-info: #2456c4;
   --pad-ink: #262a20;
   --pad-blue: #2456c4;
   --pad-red: #cf3a30;
   --pad-hl: #f2c518;
-  --pad-grid: rgba(96, 112, 70, .18);
-  --pad-shadow: 0 16px 40px rgba(60, 70, 40, .22);
-  color-scheme: light;
+  --pad-grid: rgba(104, 100, 90, .18);
+  --pad-shadow: 0 16px 40px rgba(45, 40, 30, .22);
 }
 
 .qz-pad.open { display: block; }
@@ -269,7 +252,7 @@ body.qz-pad-resizing .qz-pad-canvas { pointer-events: none; }
   border-color: var(--pad-accent);
 }
 .qz-pad-tool.danger:hover:not(:disabled) { background: var(--pad-bad-soft); border-color: var(--pad-bad); color: var(--pad-bad); }
-.qz-pad-tool.arm { background: var(--pad-bad); border-color: var(--pad-bad); color: #fff; font-weight: 700; }
+.qz-pad-tool.arm { background: var(--pad-bad); border-color: var(--pad-bad); color: var(--bg); font-weight: 700; }
 .qz-pad-tool.learn {
   color: var(--pad-info);
   border-color: color-mix(in srgb, var(--pad-info) 40%, transparent);
@@ -314,7 +297,7 @@ body.qz-pad-resizing .qz-pad-canvas { pointer-events: none; }
 /* 坐标系：细网格 + 居中 x/y 轴（带箭头）；轴名 x/y 伪元素挂在 bg 上，
    与轴线同层同尺寸，任意缩放 / 漫游下都贴在真正的坐标轴线上 */
 .qz-pad-bg[data-pattern="axes"] {
-  --pad-axis: rgba(160, 190, 140, .5);
+  --pad-axis: rgba(158, 156, 148, .5);
   background-image:
     linear-gradient(var(--pad-axis), var(--pad-axis)),
     linear-gradient(var(--pad-axis), var(--pad-axis)),
@@ -324,11 +307,11 @@ body.qz-pad-resizing .qz-pad-canvas { pointer-events: none; }
   background-position: 50% 0, 0 50%, 0 0, 0 0;
   background-repeat: no-repeat, no-repeat, repeat, repeat;
 }
-body.light .qz-pad-bg[data-pattern="axes"] { --pad-axis: rgba(96, 112, 70, .55); }
+body.light .qz-pad-bg[data-pattern="axes"] { --pad-axis: rgba(104, 100, 90, .55); }
 .qz-pad-bg[data-pattern="axes"]::before,
 .qz-pad-bg[data-pattern="axes"]::after {
   position: absolute; z-index: 1; pointer-events: none;
-  font: 700 12px/1 ui-monospace, Consolas, monospace;
+  font: 700 12px/1 var(--mono);
   color: var(--pad-axis);
 }
 .qz-pad-bg[data-pattern="axes"]::before { content: 'y'; left: calc(50% + 7px); top: 5px; }
