@@ -2,6 +2,22 @@
 
 All notable changes to **Evidence Study Hub（循证学习工作台）** are documented in this file.
 
+## [1.1.0] - 2026-11-26
+
+### Design System & Multi-Subview Architecture
+- **Claude × Linear OKLCH Visual Unification**: Unified all 8 module stylesheets to the warm obsidian / ivory terracotta palette (`oklch`), eliminated nested card clutter and heavy solid CTA blocks, and removed all color emojis across `public/` (`0` remaining).
+- **Evidence Quiz — 4 Sub-Views & 4 Subject Layout Engines**:
+  - Split into independent sub-views: **Bookshelf Hub** (whole-card entry, subject glyphs, live online/offline dots), **Immersive Drill** (flush 44px sticky hairline nav + frameless editorial canvas + slim bottom dock), **Cross-Bank Mistakes & Favorites** (KaTeX-rendered math stems, external mistake import, printable sheets), and **Insights / Timed Exam**.
+  - Added official on-demand **Data Structures & Algorithms Bank** (`algo-code.json`, 10 classic problems) with a **48/52 LeetCode split layout** and safe **in-browser JS test-case runner** (per-case pass/fail + timing).
+- **English Bookshelf Hub & Sub-Views**:
+  - Default **English Bookshelf Hub** (`0 MB` fetched on open) clearly decoupling Core Vocab Books from Essay Archive, Deep Listening/Long-Sentence Corpus, and Free Reading & Word Lookup Lab.
+  - Replaced all clunky native `<select>` dropdowns in Vocab Study, 86-Essay Studio, and Deep Learning with custom editorial pickers & 2-column directory drawer.
+
+### Core Shell Decoupling, Unified Import & API Usage Dashboard
+- **Strict Core Shell vs Content Pack Separation**: Removed all content JSONs from `public/sw.js` `SHELL_ASSETS` (`0` JSON in SW precache); added IndexedDB offline cache (`pack-db.js`), private KB BM25 recall (`kb-query.js`), SSRF-guarded remote pack proxy (`server/packs-proxy.js`), and standalone zero-dep pack server (`scripts/build-packs.mjs`, `scripts/pack-server.mjs`).
+- **Unified Import Center (`public/src/import-center.js`)**: Consolidated multi-format import (`DOCX / PDF / PPTX / TXT / MD / CSV / JSON / Paste`) inside Resource Hub for **External Mistakes**, **Exam Banks**, **Custom Essays** (auto-highlighting discourse markers), **Vocab Books**, and **Custom Listening Passages** (auto-split & auto-cloze).
+- **3-Tab Workbench Settings & Local API Usage Ledger (`public/src/api-usage.js`)**: Rebuilt Settings into `Model Access | Usage & Quota | Backup & Sync` (`680px` wide), adding 6 one-click provider presets, SSRF-guarded `POST /api/llm/test` connectivity check, automatic cross-module token/call tracking, editable monthly token budget bar, and per-module usage breakdown.
+
 ## [1.0.0] - 2026-11-25
 
 ### Research & Verification Dual Engines
