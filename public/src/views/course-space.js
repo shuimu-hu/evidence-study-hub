@@ -226,7 +226,7 @@ export function initCourseSpace(hub) {
     meta.append(el('p', [course.teacher && `教师：${course.teacher}`, course.location && `教室：${course.location}`].filter(Boolean).join(' · ') || '未填写教师与教室'));
     meta.append(el('p', `${DAYS[course.day - 1]} 第 ${course.start}–${course.end} 节${pStart && pEnd ? `（${pStart.start}–${pEnd.end}）` : ''} · ${modeLabel} · 第 ${course.startWeek || 1}–${course.endWeek || 16} 周`));
     const totalFocus = store.focusMinutes({ courseId: course.id });
-    meta.append(el('p', `🍅 本课累计专注 ${totalFocus} 分钟`, 'cs-meta-focus'));
+    meta.append(el('p', `本课累计专注 ${totalFocus} 分钟`, 'cs-meta-focus'));
     panel.append(meta);
 
     const body = el('div', undefined, 'cs-body');
@@ -323,7 +323,7 @@ export function initCourseSpace(hub) {
       focusSec.sec.append(el('p', '还没有本课专注记录。开始一个番茄钟，把时间花在刀刃上。', 'cs-empty'));
     }
     const focusActions = el('div', undefined, 'cs-actions');
-    const startBtn = el('button', '🍅 开始本课专注 25 分钟', 'm-btn primary');
+    const startBtn = el('button', '开始本课专注 25 分钟', 'm-btn primary');
     startBtn.type = 'button';
     startBtn.addEventListener('click', () => { const c = course; close(); startFocus(25, c); });
     focusActions.append(startBtn);

@@ -281,7 +281,7 @@ export function initVerify(hub) {
   function renderRefPanel() {
     const toggle = byId('ref-check-toggle');
     toggle.setAttribute('aria-expanded', String(draft.refPanelOpen));
-    toggle.textContent = draft.refs.length ? `📚 参考文献体检 (${draft.refs.length})` : '📚 参考文献体检';
+    toggle.textContent = draft.refs.length ? `参考文献体检 (${draft.refs.length})` : '参考文献体检';
     byId('ref-check-panel').hidden = !draft.refPanelOpen;
     if (!draft.refPanelOpen) return;
     byId('ref-check-count').textContent = draft.refs.length ? `共 ${draft.refs.length} 条 · 单批上限 15 条` : '导入论文自动提取，或粘贴文献列表';
@@ -299,13 +299,13 @@ export function initVerify(hub) {
     const s = draft.refCheck.summary;
     summary.hidden = !s;
     if (s) {
-      [['verified', `🟢 已核实 ${s.verified}`], ['retracted', `🔴 已撤稿 ${s.retracted}`], ['unverified', `🟡 未查到 ${s.unverified}`], ['error', `⚪ 网络受阻 ${s.error}`]].forEach(([tone, text]) => {
+      [['verified', `已核实 ${s.verified}`], ['retracted', `已撤稿 ${s.retracted}`], ['unverified', `未查到 ${s.unverified}`], ['error', `⚪ 网络受阻 ${s.error}`]].forEach(([tone, text]) => {
         summary.append(el('span', text, 'ref-sum-chip ref-' + tone));
       });
     }
     for (const item of draft.refCheck.items || []) {
       const row = el('div', undefined, 'ref-item ref-' + item.status);
-      const badgeText = { verified: '🟢 已核实', retracted: '🔴 已撤稿', unverified: '🟡 未查到', error: '⚪ 网络受阻' }[item.status] || item.status;
+      const badgeText = { verified: '已核实', retracted: '已撤稿', unverified: '未查到', error: '⚪ 网络受阻' }[item.status] || item.status;
       row.append(el('span', badgeText, 'ref-badge ref-' + item.status));
       const body = el('div', undefined, 'ref-item-body');
       if (item.matchedTitle) body.append(el('strong', item.matchedTitle, 'ref-matched-title'));
@@ -401,7 +401,7 @@ export function initVerify(hub) {
     const modelReady = store.llmReady() || config?.configured === true;
     aiBtn.hidden = !draft.candidates.length || draft.source === 'paste' || !modelReady || draft.candidates.some(c => c.ai);
     aiBtn.disabled = draft.aiClaims.running;
-    aiBtn.textContent = draft.aiClaims.running ? '⏳ AI 深度提炼中…' : '✨ AI 智能提炼核心论断';
+    aiBtn.textContent = draft.aiClaims.running ? '⏳ AI 深度提炼中…' : '✦ AI 智能提炼核心论断';
     byId('draft-ai-status').textContent = draft.aiClaims.note;
     if (!draft.candidates.length) return;
     updateCandCount();
@@ -738,7 +738,7 @@ export function initVerify(hub) {
       byId('claim').dispatchEvent(new Event('input'));
       byId('claim').focus();
     };
-    const copy = el('button', '📋 一键复制改稿', 'v-btn secondary copy-suggestion-btn');
+    const copy = el('button', '一键复制改稿', 'v-btn secondary copy-suggestion-btn');
     const copyStatus = el('p', '', 'note');
     copy.onclick = () => void copyText(suggestedClaim, copyStatus);
     const actions = el('div', undefined, 'suggestion-actions');
@@ -770,7 +770,7 @@ export function initVerify(hub) {
     externalCache.set(key, state);
     const wrap = el('div', undefined, 'external-block');
     if (!state.items && !state.running) {
-      const btn = el('button', '🔍 检索外部一手证据补证', 'external-search-btn');
+      const btn = el('button', '检索外部一手证据补证', 'external-search-btn');
       btn.type = 'button';
       btn.onclick = () => void fetchExternal(key, claim);
       wrap.append(btn);
@@ -1230,7 +1230,7 @@ export function initVerify(hub) {
     const list = byId('mat-lib-list');
     list.replaceChildren();
     if (!mats.length) {
-      list.append(el('p', '还没有存入的材料。载入 PDF / Markdown / TXT 或粘贴原文后，点「💾 存入材料库」。', 'note'));
+      list.append(el('p', '还没有存入的材料。载入 PDF / Markdown / TXT 或粘贴原文后，点「存入材料库」。', 'note'));
       return;
     }
     const typeLabel = { pdf: 'PDF', docx: 'Word', pptx: 'PPT', md: 'Markdown', txt: 'TXT', paste: '粘贴' };
@@ -1274,7 +1274,7 @@ export function initVerify(hub) {
     if (!matDialog) {
       matDialog = el('dialog', undefined, 'mat-dialog');
       matDialog.setAttribute('aria-label', '存入本地材料库');
-      matDialog.append(el('h3', '💾 存入本地材料库'));
+      matDialog.append(el('h3', '存入本地材料库'));
       const titleRow = el('div', undefined, 'f-row');
       titleRow.append(el('label', '材料标题 *'));
       const titleInput = el('input');
@@ -1414,7 +1414,7 @@ export function initVerify(hub) {
       live.fileType = kind;
       live.pdfName = file.name;
       const capped = live.selected.size !== paragraphs.length ? ` 默认选中前 ${live.selected.size} 段，可调整范围。` : '';
-      live.pdfMessage = `已从 ${file.name} 载入 ${paragraphs.length} 段（${summary}${kind === 'pptx' ? '，保留页码标记' : ''}）。${capped}可点「💾 存入材料库」。`;
+      live.pdfMessage = `已从 ${file.name} 载入 ${paragraphs.length} 段（${summary}${kind === 'pptx' ? '，保留页码标记' : ''}）。${capped}可点「存入材料库」。`;
       render();
     } catch (error) {
       live.pdfMessage = `无法解析该文件：${error.message || '请确认文件完整。'}`;
@@ -1641,7 +1641,7 @@ export function initVerify(hub) {
   function peerReviewCard(review) {
     const card = el('div', undefined, 'peer-review-card');
     const head = el('div', undefined, 'pr-head');
-    head.append(el('h3', '🎓 AI 审稿人总评'));
+    head.append(el('h3', 'AI 审稿人总评'));
     const regen = el('button', '重新生成', 'v-mini-btn');
     regen.type = 'button';
     regen.disabled = draft.peer.running;
@@ -1693,7 +1693,7 @@ export function initVerify(hub) {
   function peerReviewSection() {
     if (draft.peer.data) return peerReviewCard(draft.peer.data);
     const wrap = el('div', undefined, 'peer-review-entry');
-    const btn = el('button', draft.peer.running ? '⏳ AI 审稿人正在撰写总评…' : '🎓 生成 AI 审稿人总评与答辩追问', 'v-btn secondary peer-review-btn');
+    const btn = el('button', draft.peer.running ? '⏳ AI 审稿人正在撰写总评…' : '生成 AI 审稿人总评与答辩追问', 'v-btn secondary peer-review-btn');
     btn.type = 'button';
     btn.id = 'peer-review-btn';
     btn.disabled = draft.peer.running;
@@ -1761,7 +1761,7 @@ export function initVerify(hub) {
             if (round.response.question) body.append(el('p', '导师追问：' + round.response.question, 'note'));
             if (round.response.suggestedClaim) {
               const sug = el('div', undefined, 'draft-suggestion');
-              const copy = el('button', '📋 一键复制改稿', 'v-mini-btn');
+              const copy = el('button', '一键复制改稿', 'v-mini-btn');
               copy.type = 'button';
               const copyStatus = el('span', '', 'note');
               copy.addEventListener('click', () => void copyText(round.response.suggestedClaim, copyStatus));
@@ -1862,8 +1862,8 @@ export function initVerify(hub) {
     if (draft.refCheck.items?.length) {
       const s = draft.refCheck.summary;
       lines.push('## 参考文献真实性体检', '',
-        `- **统计**：共 ${s.total} 条 · 🟢 已核实 ${s.verified} · 🔴 已撤稿 ${s.retracted} · 🟡 未查到 ${s.unverified} · ⚪ 网络受阻 ${s.error}`, '');
-      const statusLabel = { verified: '🟢 已核实', retracted: '🔴 已撤稿', unverified: '🟡 未查到', error: '⚪ 网络受阻' };
+        `- **统计**：共 ${s.total} 条 · 已核实 ${s.verified} · 已撤稿 ${s.retracted} · 未查到 ${s.unverified} · ⚪ 网络受阻 ${s.error}`, '');
+      const statusLabel = { verified: '已核实', retracted: '已撤稿', unverified: '未查到', error: '⚪ 网络受阻' };
       draft.refCheck.items.forEach((item, i) => {
         lines.push(`${i + 1}. **[${statusLabel[item.status] || item.status}]** ${item.raw}`);
         if (item.matchedTitle) {

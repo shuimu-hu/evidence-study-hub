@@ -56,7 +56,7 @@ function loadState() {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (raw && typeof raw === 'object') {
       return {
-        budgetTokens: Number(raw.budgetTokens) > 0 ? Number(raw.budgetTokens) : DEFAULT_BUDGET_TOKENS,
+        budgetTokens: Number(raw.budgetTokens) >0 ? Number(raw.budgetTokens) : DEFAULT_BUDGET_TOKENS,
         totals: {
           calls: Number(raw.totals?.calls) || 0,
           okCalls: Number(raw.totals?.okCalls) || 0,
@@ -330,19 +330,28 @@ export function renderApiUsagePanel(container) {
   );
   container.appendChild(head);
 
-  const grid = el('div', undefined, 'usage-grid');
-  const tile = (label, value, sub) => {
-    const box = el('div', undefined, 'usage-tile');
-    box.append(el('span', label, 'usage-lbl'), el('strong', value, 'usage-val'), el('span', sub, 'usage-sub'));
-    return box;
-  };
-  grid.append(
-    tile('今日调用', `${snap.today.calls} 次`, `今日 ${fmtTokens(snap.today.tokens)} tokens`),
-    tile('本月已用', fmtTokens(snap.month.tokens), `预算 ${fmtTokens(snap.budgetTokens)} tokens`),
-    tile('累计 Tokens', fmtTokens(snap.totalTokens), `入 ${fmtTokens(snap.totals.promptTokens)} · 出 ${fmtTokens(snap.totals.completionTokens)}`),
-    tile('估算参考费', `¥${snap.totals.costYuan.toFixed(3)}`, `共 ${snap.totals.calls} 次调用`),
-  );
-  container.appendChild(grid);
+  if (snap.totals.calls === 0) {
+    const empty = el('div', undefined, 'usage-empty');
+    empty.append(
+      el('strong', '尚未产生 AI 模型调用'),
+      el('p', '在任意模块使用 AI 对话、核查、解析、作文批改或点击「测试连接」后，这里会自动统计今日/本月 Token 消耗、分模块占比与预算进度。'),
+    );
+    container.appendChild(empty);
+  } else {
+    const grid = el('div', undefined, 'usage-grid');
+    const tile = (label, value, sub) => {
+      const box = el('div', undefined, 'usage-tile');
+      box.append(el('span', label, 'usage-lbl'), el('strong', value, 'usage-val'), el('span', sub, 'usage-sub'));
+      return box;
+    };
+    grid.append(
+      tile('今日调用', `${snap.today.calls} 次`, `今日 ${fmtTokens(snap.today.tokens)} tokens`),
+      tile('本月已用', fmtTokens(snap.month.tokens), `预算 ${fmtTokens(snap.budgetTokens)}`),
+      tile('累计 Tokens', fmtTokens(snap.totalTokens), `入 ${fmtTokens(snap.totals.promptTokens)} · 出 ${fmtTokens(snap.totals.completionTokens)}`),
+      tile('估算参考费', `¥${snap.totals.costYuan.toFixed(3)}`, `累计 ${snap.totals.calls} 次`),
+    );
+    container.appendChild(grid);
+  }
 
   const barWrap = el('div', undefined, 'usage-budget');
   const track = el('div', undefined, 'usage-track');

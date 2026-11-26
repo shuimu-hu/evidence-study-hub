@@ -182,7 +182,25 @@ subscribeApiUsage(() => {
   if (llmOverlay.classList.contains('open')) renderApiUsagePanel(apiUsageBlock);
 });
 
-export function openLlmModal() {
+const llmTabs = {
+  model: { btn: byId('llmTabModel'), panel: byId('llmPanelModel') },
+  usage: { btn: byId('llmTabUsage'), panel: byId('llmPanelUsage') },
+  backup: { btn: byId('llmTabBackup'), panel: byId('llmPanelBackup') },
+};
+function switchLlmTab(key) {
+  for (const [k, t] of Object.entries(llmTabs)) {
+    t.btn?.setAttribute('aria-pressed', String(k === key));
+    if (t.panel) t.panel.hidden = k !== key;
+  }
+  if (key === 'usage') renderApiUsagePanel(apiUsageBlock);
+}
+for (const [k, t] of Object.entries(llmTabs)) {
+  t.btn?.addEventListener('click', () => switchLlmTab(k));
+}
+byId('llmCloseUsage')?.addEventListener('click', closeModals);
+byId('llmCloseBackup')?.addEventListener('click', closeModals);
+
+export function openLlmModal(tab = 'model') {
   editId = store.getActiveId();
   syncProfileSelect();
   syncRoutingSelects();
@@ -190,8 +208,9 @@ export function openLlmModal() {
   syncLlmStatus();
   if (llmTestStatus) { llmTestStatus.textContent = ''; llmTestStatus.classList.remove('err'); }
   renderApiUsagePanel(apiUsageBlock);
+  switchLlmTab(tab === 'usage' || tab === 'backup' ? tab : 'model');
   llmOverlay.classList.add('open');
-  setTimeout(() => byId('llmBase').focus(), 120);
+  if (tab === 'model') setTimeout(() => byId('llmBase').focus(), 120);
 }
 
 byId('llmTest')?.addEventListener('click', async () => {
@@ -386,7 +405,7 @@ hub.openReviewCenter = (tab, cardId, courseId) => { showView('review'); views.re
 hub.openSearchChat = (id) => views.search.openChat(id);
 hub.prefillSearchQuestion = (q) => { showView('search'); views.search.prefillQuestion(q); };
 const packHub = initPackHub(hub);
-hub.openPackHub = (tab) => packHub.open(tab);
+hub.openPackHub = (tab, opts) => packHub.open(tab, opts);
 byId('packsBtn').addEventListener('click', () => packHub.open());
 initCommandPalette(hub);
 initTutorial(hub);

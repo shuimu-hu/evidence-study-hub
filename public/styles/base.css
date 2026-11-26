@@ -361,7 +361,14 @@ body.light .theme-toggle .moon { display: none; }
 .llm-hint { color: var(--text-faint); font-size: 11px; line-height: 1.7; margin: -6px 0 14px; }
 .llm-profile-row { display: flex; gap: 8px; }
 .llm-profile-row select { flex: 1; }
-.llm-status { display: inline-flex; align-items: center; gap: 5px; }
+.llm-modal { max-width: min(680px, 94vw); }
+.llm-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.llm-head h3 { margin: 0; }
+.llm-tabs { margin-bottom: 16px; }
+.llm-help-fold { margin-bottom: 14px; font-size: 11.5px; color: var(--text-muted); }
+.llm-help-fold summary { cursor: pointer; user-select: none; color: var(--text-muted); font-weight: 500; }
+.llm-help-fold[open] .llm-hint { margin: 8px 0 4px; }
+.llm-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--text-muted); }
 .llm-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--text-faint); }
 .llm-status.configured::before { background: var(--ok); }
 .llm-presets { display: flex; gap: 6px; flex-wrap: wrap; margin: -2px 0 12px; }
@@ -372,11 +379,18 @@ body.light .theme-toggle .moon { display: none; }
 }
 .llm-preset:hover { color: var(--text); border-color: var(--brand-line); background: var(--brand-soft); }
 
-/* API 用量与额度看板（设置弹窗内） */
+/* API 用量与额度看板（设置弹窗内独立页签） */
 .usage-block {
   margin-top: 18px; padding: 15px 16px;
   border: 1px solid var(--border-strong); border-radius: 16px; background: var(--surface-soft);
 }
+.usage-block-full { margin-top: 0; }
+.usage-empty {
+  padding: 22px 16px; margin: 10px 0 14px; text-align: center;
+  border: 1px dashed var(--border-strong); border-radius: 12px; background: var(--surface);
+}
+.usage-empty strong { display: block; font-size: 13.5px; color: var(--text); margin-bottom: 5px; }
+.usage-empty p { margin: 0; font-size: 11.5px; line-height: 1.7; color: var(--text-muted); }
 .bk-safe.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); background: color-mix(in srgb, var(--warn) 12%, transparent); }
 .bk-safe.err { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: color-mix(in srgb, var(--danger) 12%, transparent); }
 .usage-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0 12px; }

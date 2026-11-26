@@ -172,7 +172,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     insightsBank: '',
     filtersOpen: false,
     archiveYear: '',       // 历届真题年份快速筛选（'' = 全部）
-    stepReveal: new Map()  // 数学分步解析：uid -> 已展开步数
+    stepReveal: new Map()  // 数学分步解析：uid ->已展开步数
   };
   const hlStorage = typeof localStorage !== 'undefined' ? localStorage : null;
   const hlData = loadHighlights(hlStorage);
@@ -452,7 +452,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     const n = activeFilterCount();
     filterBadge.style.display = n ? '' : 'none';
     filterBadge.textContent = String(n);
-    btnFilter.classList.toggle('on', n > 0 || S.filtersOpen);
+    btnFilter.classList.toggle('on', n >0 || S.filtersOpen);
     btnFilter.classList.toggle('open', S.filtersOpen);
   }
 
@@ -634,7 +634,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
 
   function syncArchiveUI() {
     const cetFamily = S.bankId === 'cet-english' || !!bank()?.archive;
-    const on = S.subview === 'drill' && !S.drillUids && !S.reviewUids && cetFamily && store.archiveIndex.length > 0;
+    const on = S.subview === 'drill' && !S.drillUids && !S.reviewUids && cetFamily && store.archiveIndex.length >0;
     archiveInline.style.display = on ? '' : 'none';
     archiveYearRow.style.display = on && S.filtersOpen ? '' : 'none';
     if (!on) return;
@@ -672,7 +672,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     const st = store.stats(b.id);
     const count = b.loaded ? b.questions.length : (b.count ?? 0);
     const layout = bankLayout(b);
-    const isCet = b.id === 'cet-english' && store.archiveIndex.length > 0;
+    const isCet = b.id === 'cet-english' && store.archiveIndex.length >0;
     const status = h('span', {
       class: 'qz-shelf-status',
       'data-offline-id': b.official ? b.id : b.external ? 'external' : 'custom',
@@ -800,6 +800,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
       h('span', { class: 'qz-chip bad', text: favMode ? `收藏 ${list.length} 题` : `待消灭错题 ${list.length} 题` }),
       favMode ? null : h('span', { class: 'qz-mistakes-rule', text: `连续答对 / 标「会了」${MASTER_TARGET} 次自动出库` }),
       h('span', { class: 'qz-mode-sp' }),
+      favMode || !hooks.onOpenImport ? null : h('button', { class: 'qz-btn tiny', title: '从文档 / 表格 / 文本导入外部错题', onclick: () => hooks.onOpenImport?.('mistakes') }, '+ 导入错题'),
       h('button', { class: 'qz-btn tiny', title: '导出当前错题为 Markdown 复盘文档', onclick: () => exportMistakes('md', list) }, '⇩ Markdown'),
       h('button', { class: 'qz-btn tiny', title: '导出当前错题为 CSV 表格', onclick: () => exportMistakes('csv', list) }, '⇩ CSV'),
       h('button', { class: 'qz-btn tiny', id: 'qzPrintMistakes', title: '生成可打印复盘卷：打印 / 另存 PDF，或下载离线 HTML', onclick: () => openPrintPreview(list) }, '⎙ 打印错题复盘单'),
@@ -836,7 +837,8 @@ export async function mountQuizModule(rootEl, hooks = {}) {
       const rec = store.getRecord(q.uid) || {};
       const mi = store.mistakeInfo(q.uid);
       const pg = parsePassage(q);
-      const preview = stripHead(pg ? pg.question : q.stem).replace(/\s+/g, ' ').slice(0, 90);
+      // 不按字符硬截断，避免把 \(...\) LaTeX 公式截成半截乱码；由 CSS -webkit-line-clamp:2 视觉截断并走 KaTeX 排版
+      const preview = stripHead(pg ? pg.question : q.stem).replace(/\s+/g, ' ').trim();
       const bName = store.getBank(q.bankId)?.name || q.bankId;
       const row = h('button', {
         class: 'qz-mrow', role: 'listitem',
@@ -852,6 +854,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
       listBox.append(row);
     }
     mistakesWrap.append(listBox);
+    typeset(listBox);
   }
 
   /* ---------- 界面④ · 独立学情诊断页 ---------- */
@@ -1107,7 +1110,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
       };
       papers.forEach(p => mk({ type: 'paper', paper: p }, p, `${b.questions.filter(q => q.paper === p).length} 题`));
       if (!papers.length) mk({ type: 'all' }, `整库「${b.name}」`, `${b.questions.length} 题`);
-      [10, 15, 20].forEach(n => mk({ type: 'random', n }, `⚄ 随机抽题 ${n} 题`, n > b.questions.length ? `题库仅 ${b.questions.length} 题，将全抽` : '跨章节随机组卷'));
+      [10, 15, 20].forEach(n => mk({ type: 'random', n }, `⚄ 随机抽题 ${n} 题`, n >b.questions.length ? `题库仅 ${b.questions.length} 题，将全抽` : '跨章节随机组卷'));
     };
     rebuild(); syncDur();
     examConfigWrap.append(
@@ -1131,7 +1134,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
               title = `${b.name} · 整库模考`;
             } else {
               const pool = b.questions.slice();
-              for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+              for (let i = pool.length - 1; i >0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
               uids = pool.slice(0, sel.n).map(q => q.uid);
               title = `${b.name} · 随机 ${uids.length} 题`;
             }
@@ -1424,7 +1427,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     } else {
       const md = [
         `# 错题复盘 · ${qs ? '错题本汇总' : (bank()?.name || S.bankId)}`,
-        `> 导出于 ${today()} · 共 ${rows.length} 题 · 连续掌握 ${MASTER_TARGET} 次自动出库`,
+        `>导出于 ${today()} · 共 ${rows.length} 题 · 连续掌握 ${MASTER_TARGET} 次自动出库`,
         ''
       ];
       for (const r of rows) {
@@ -1436,7 +1439,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
           `- 复盘笔记：${r.note || '（未填写）'}`,
           `- 消灭进度：${r.prog}`,
           r.source ? `- 出处：${r.source}` : null, '',
-          r.expl ? `> 解析：${r.expl.replace(/\n+/g, '\n> ')}` : '', '');
+          r.expl ? `>解析：${r.expl.replace(/\n+/g, '\n> ')}` : '', '');
       }
       downloadBlob(md.filter(x => x != null).join('\n'), 'text/markdown;charset=utf-8', `mistakes-review-${S.bankId}-${today()}.md`);
     }
@@ -1456,7 +1459,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     .qz-print-field { margin:2px 0; font-size:13px; overflow-wrap:anywhere; }
     .qz-print-field b { color:#4d7c0f; }
     .qz-print-expl { margin-top:8px; font-size:13px; color:#33372f; }
-    .qz-print-expl > b { display:block; margin-bottom:4px; color:#2b5fc7; font-size:12px; letter-spacing:1px; }
+    .qz-print-expl >b { display:block; margin-bottom:4px; color:#2b5fc7; font-size:12px; letter-spacing:1px; }
     .qz-print-sol p { margin:0 0 .5em; }
     .qz-print-sheet .katex-display { overflow-x:auto; overflow-y:hidden; margin:.4em 0; }
   `;
@@ -1715,7 +1718,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
       card.append(h('div', { class: 'qz-exam-note', text: '闭卷中：参考答案与分步解析将在交卷后统一解锁。' }));
     } else {
       const picked = ex.answers[q.uid] || [];
-      const opts = h('div', { class: 'qz-options' + (q.options.length > 4 ? ' qz-options-many' : '') });
+      const opts = h('div', { class: 'qz-options' + (q.options.length >4 ? ' qz-options-many' : '') });
       for (const o of q.options) {
         const on = picked.includes(o.key);
         opts.append(h('button', {
@@ -2172,8 +2175,8 @@ export async function mountQuizModule(rootEl, hooks = {}) {
         }
         const text = passage.paragraphs[i];
         while (start < end && /\s/.test(text[start])) start++;
-        while (end > start && /\s/.test(text[end - 1])) end--;
-        if (end > start) pendingSel.push({ p: i, start, end });
+        while (end >start && /\s/.test(text[end - 1])) end--;
+        if (end >start) pendingSel.push({ p: i, start, end });
       });
     }
     updateHlUI();
@@ -2246,7 +2249,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   function renderObjective(card, q, rec, passage) {
     const answered = !!rec && (rec.status === 'correct' || rec.status === 'wrong');
     const choice = answered ? (rec.choice || []) : S.pending;
-    const opts = h('div', { class: 'qz-options' + (q.options.length > 4 ? ' qz-options-many' : '') });
+    const opts = h('div', { class: 'qz-options' + (q.options.length >4 ? ' qz-options-many' : '') });
     for (const o of q.options) {
       const picked = choice.includes(o.key);
       const isAns = q.answer.includes(o.key);
@@ -2404,7 +2407,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     }
     S.list.forEach((q, i) => {
       if (ex) {
-        const answered = (ex.answers[q.uid] || []).length > 0;
+        const answered = (ex.answers[q.uid] || []).length >0;
         let cls = 'qz-cell' + (answered ? ' done' : '');
         if (i === S.idx) cls += ' cur';
         const cell = h('button', {
@@ -2649,8 +2652,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     const ta = h('textarea', { class: 'qz-input', rows: '8', placeholder: '粘贴讲义 / 复习卡 / 笔记内容…\n例如：「光合作用分光反应与暗反应：光反应在类囊体薄膜上进行，水光解产生 O₂ 与 [H]……」' });
     const countSel = h('select', { class: 'qz-select' }, ...[3, 5, 8].map(n => h('option', { value: String(n), text: n + ' 题', selected: n === 5 })));
     const diffSel = h('select', { class: 'qz-select' }, ...['基础', '进阶', '挑战'].map((d, i) => h('option', { value: d, text: d, selected: i === 1 })));
-    const typeChecks = ['single', 'multi', 'judge'].map(k =>
-      h('label', { class: 'qz-check' }, h('input', { type: 'checkbox', value: k, checked: k !== 'multi' }), KIND_LABEL[k]));
+    const typeChecks = ['single', 'multi', 'judge'].map(k => h('label', { class: 'qz-check' }, h('input', { type: 'checkbox', value: k, checked: k !== 'multi' }), KIND_LABEL[k]));
     const status = h('div', {});
     const submit = h('button', { class: 'qz-btn primary', disabled: !llm }, '✦ 生成练习题');
     const m = openModal({
@@ -3084,6 +3086,18 @@ D. 区间上限就是实际差值
       void enterDrill(newBank.id);
       toast(`✓ 已入库「${newBank.name}」${newBank.questions.length} 题，开刷`, 'ok', 3200);
       if (errors.length) toast(`${errors.length} 条生成结果不合格已跳过`, 'warn', 3600);
+      return newBank;
+    },
+    // W7E：统一导入中心直接导入外部错题，自动入库并标记进入错题本（计入 2 次出库进度）
+    importMistakes(name, questions) {
+      const { bank: newBank, errors } = store.importBank({ name: name || '外部导入错题', questions }, name || '外部导入错题');
+      for (const q of newBank.questions) {
+        if (isSubjectiveKind(q.kind)) store.setSubjectiveMark(q.uid, 'unsure');
+        else store.recordObjective(q.uid, [], false);
+      }
+      openMistakes('mistakes');
+      toast(`✓ 已导入 ${newBank.questions.length} 道错题到错题本`, 'ok', 3200);
+      if (errors.length) toast(`${errors.length} 条格式不合格已跳过`, 'warn', 3600);
       return newBank;
     },
     // 资源包中心：远端题库会话挂载并直接开刷（不写 localStorage）

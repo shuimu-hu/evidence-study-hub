@@ -107,7 +107,7 @@
                   <h2>整段多句 · 批量核查</h2>
                   <p>粘贴一段综述或汇报稿，按中英文句末标点自动拆句，逐条直连一手来源核查（并发 ≤ 2）。</p>
                 </div>
-                <button id="batchDemo" class="ev-act-btn" type="button">✨ 填入 3 句演示综述</button>
+                <button id="batchDemo" class="ev-act-btn" type="button">✦ 填入 3 句演示综述</button>
               </div>
               <textarea id="batchInput" rows="4" aria-label="待批量核查的整段文本" placeholder="粘贴整段综述，按 。！？!?；; 与换行拆句，单批最多 6 句…"></textarea>
               <div class="batch-controls">
@@ -209,11 +209,11 @@
                 <div class="vleft-list-actions">
                   <button id="select-all" class="v-mini-btn" type="button">全选</button>
                   <button id="clear-selection" class="v-mini-btn" type="button">清空</button>
-                  <button id="save-material" class="v-mini-btn" type="button" hidden>💾 存入材料库</button>
+                  <button id="save-material" class="v-mini-btn" type="button" hidden>存入材料库</button>
                 </div>
               </div>
               <p id="source-help" class="note"></p>
-              <button id="smart-recall" class="v-btn secondary" hidden>🎯 按汇报句智能召回相关段落</button>
+              <button id="smart-recall" class="v-btn secondary" hidden>按汇报句智能召回相关段落</button>
               <p id="recall-status" class="note" role="status"></p>
               <button id="submit" class="v-btn primary" hidden>提交证据</button>
               <fieldset id="source-list" aria-label="选择原文段落"></fieldset>
@@ -236,8 +236,8 @@
               <div id="draft-box" hidden>
                 <div class="mode-switch draft-source-switch" role="group" aria-label="整篇体检来源">
                   <button id="draft-src-paste" type="button" aria-pressed="true">手动粘贴</button>
-                  <button id="draft-src-paper" type="button" aria-pressed="false">📄 导入稿件对照核查</button>
-                  <button id="draft-src-self" type="button" aria-pressed="false">🎓 单篇论文一键自检</button>
+                  <button id="draft-src-paper" type="button" aria-pressed="false">导入稿件对照核查</button>
+                  <button id="draft-src-self" type="button" aria-pressed="false">单篇论文一键自检</button>
                 </div>
                 <div id="draft-paste-box">
                   <label class="field-label" for="draft-input">粘贴整段 / 整篇汇报稿（自动拆句，上限 15 句）</label>
@@ -254,7 +254,7 @@
                     <div class="draft-cand-head">
                       <strong>候选断言清单</strong>
                       <span id="draft-cand-count" class="note"></span>
-                      <button id="draft-ai-claims" class="v-mini-btn ai-claims-btn" type="button" hidden>✨ AI 智能提炼核心论断</button>
+                      <button id="draft-ai-claims" class="v-mini-btn ai-claims-btn" type="button" hidden>✦ AI 智能提炼核心论断</button>
                       <button id="draft-cand-top" class="v-mini-btn" type="button">勾选 Top 10</button>
                       <button id="draft-cand-clear" class="v-mini-btn" type="button">清空勾选</button>
                     </div>
@@ -263,7 +263,7 @@
                   </div>
                 </div>
                 <div class="draft-run-row">
-                  <button id="ref-check-toggle" class="v-mini-btn" type="button" aria-expanded="false">📚 参考文献体检</button>
+                  <button id="ref-check-toggle" class="v-mini-btn" type="button" aria-expanded="false">参考文献体检</button>
                 </div>
                 <div id="ref-check-panel" hidden>
                   <div class="ref-check-head">
@@ -395,8 +395,8 @@
     <div class="modal modal-wide">
       <h3 id="ttImportTitle">导入课表</h3>
       <div class="mode-switch tt-import-tabs" role="group" aria-label="导入方式">
-        <button id="ttImpTabImg" type="button" aria-pressed="true">📷 截图识课表</button>
-        <button id="ttImpTabText" type="button" aria-pressed="false">📋 粘贴教务文本 / 表格</button>
+        <button id="ttImpTabImg" type="button" aria-pressed="true">截图识课表</button>
+        <button id="ttImpTabText" type="button" aria-pressed="false">粘贴教务文本 / 表格</button>
       </div>
       <div id="ttImpImgPanel">
         <div class="tt-img-drop" id="ttImgDrop" tabindex="0" role="button" aria-label="选择或拖入课表截图">
@@ -438,73 +438,104 @@
     </div>
   </div>
 
-  <!-- 模型与工具设置（全模块共享） -->
+  <!-- 模型与工具设置（三页签：模型接入 / 用量与额度 / 备份与同步） -->
   <div class="modal-overlay" id="llmOverlay" role="dialog" aria-modal="true" aria-labelledby="llmTitle">
-    <div class="modal">
-      <h3 id="llmTitle">模型与工具设置</h3>
-      <p class="llm-hint"><span class="llm-status" id="llmStatus">未配置模型</span><br>「一手检索」直连模式无需任何配置。配置兼容 OpenAI 接口的模型后：一手检索可切换 AI 对话并自动调用检索工具；依据核查将使用当前激活配置（服务端 .env 可作兜底）；辅助学习、循证刷题与英语词卡的 AI 引导 / 出题 / 批改同样复用当前激活配置，未配置时自动降级为本地体验；课表「截图识课表」使用识图模型。思考等级按 reasoning_effort / thinking 参数下发，接口不支持时自动按默认重试。密钥仅保存在本机浏览器，只发送到你填写的接口地址；Tavily key 仅用于搜索增强。</p>
-      <div class="f-row"><label for="llmProfile">已存模型配置</label><div class="llm-profile-row"><select id="llmProfile"></select><button class="m-btn" id="llmNew" type="button">新增</button></div></div>
-      <div class="llm-presets" id="llmPresets" role="group" aria-label="常用厂商一键预设"></div>
-      <div class="f-row"><label for="llmName">配置名称</label><input id="llmName" placeholder="如：DeepSeek 官方（留空则用模型名）" maxlength="40"></div>
-      <div class="f-row"><label for="llmBase">接口地址（Base URL）</label><input id="llmBase" placeholder="https://api.openai.com/v1" maxlength="200"></div>
-      <div class="f-row"><label for="llmKey">API Key</label><input id="llmKey" type="password" placeholder="sk-…" maxlength="200" autocomplete="off"></div>
-      <div class="f-row"><label for="llmModel">模型名称</label><input id="llmModel" placeholder="gpt-4o-mini" maxlength="100"></div>
-      <div class="f-row"><label for="llmThink">思考等级</label><select id="llmThink"><option value="auto">自动（接口默认）</option><option value="off">关闭</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></div>
-      <div class="f-row"><label for="llmTavily">Tavily API Key（可选 · 搜索增强）</label><input id="llmTavily" type="password" placeholder="tvly-…（留空走免费通道；tavily.com 免费 1000 次/月）" maxlength="200" autocomplete="off"></div>
-      <details class="route-block" id="routeBlock">
-        <summary>按任务分流（可选）</summary>
-        <p class="bk-hint">为不同任务指定不同的已存配置：快速任务走轻量模型，核查与批改走深度推理模型，草稿识图走多模态模型。保持「跟随当前默认配置」则统一使用当前激活模型。</p>
-        <div class="f-row"><label for="routeFast">快速模型（词卡翻译精评 / 检索对话）</label><select id="routeFast"></select></div>
-        <div class="f-row"><label for="routeReasoning">推理核查模型（依据核查 / 辅助学习 / 刷题解析 / 作文批改）</label><select id="routeReasoning"></select></div>
-        <div class="f-row"><label for="routeVision">识图模型（草稿纸 AI 查草稿）</label><select id="routeVision"></select></div>
-      </details>
-      <p class="bk-status" id="llmTestStatus" role="status"></p>
-      <div class="m-actions"><button class="m-btn reset" id="llmClear">删除该模型</button><button class="m-btn" id="llmTest" type="button">测试连接</button><button class="m-btn" id="llmCancel">取消</button><button class="m-btn primary" id="llmSave">保存</button></div>
-      <div class="usage-block" id="apiUsageBlock"></div>
-      <div class="backup-block">
-        <div class="bk-head"><span>全站学习档案备份</span><span class="bk-safe">不含 API Key</span></div>
-        <p class="bk-hint">一键导出课表、复习卡、检索对话、刷题记录与草稿纸、词卡进度、辅助学习会话、DDL、专注记录与本地材料库为一个 JSON 文件；换浏览器或换电脑后导入即可完整恢复。模型密钥与 Tavily Key 不会被导出。</p>
-        <div class="bk-actions">
-          <button class="m-btn primary" id="backupExport" type="button">导出学习档案</button>
-          <button class="m-btn" id="backupImport" type="button">导入学习档案</button>
-          <input type="file" id="backupFile" accept=".json,application/json" hidden>
-        </div>
-        <p class="bk-status" id="backupStatus" role="status"></p>
+    <div class="modal modal-wide llm-modal">
+      <div class="llm-head">
+        <h3 id="llmTitle">模型与工作台设置</h3>
+        <span class="llm-status" id="llmStatus">未配置模型</span>
       </div>
-      <details class="webdav-block" id="webdavBlock">
-        <summary>WebDAV 云同步（可选 · 坚果云 / Nextcloud）</summary>
-        <p class="bk-hint">把与上方完全相同的一份<strong>不含任何密钥</strong>的学习档案同步到你自己的 WebDAV 网盘，换设备后一键拉取恢复。密码仅经服务端代理发送到你填写的 WebDAV 地址，绝不写入备份文件；默认只在本机记住地址与用户名。</p>
-        <div class="f-row"><label for="wdUrl">WebDAV 文件完整 URL</label><input id="wdUrl" placeholder="https://dav.jianguoyun.com/dav/evidence-study-hub/backup.json" maxlength="300" autocomplete="off"></div>
+      <div class="mode-switch llm-tabs" role="tablist" aria-label="设置分区">
+        <button id="llmTabModel" type="button" role="tab" aria-pressed="true">模型接入</button>
+        <button id="llmTabUsage" type="button" role="tab" aria-pressed="false">用量与额度</button>
+        <button id="llmTabBackup" type="button" role="tab" aria-pressed="false">备份与同步</button>
+      </div>
+
+      <!-- 页签 1：模型接入 -->
+      <div id="llmPanelModel">
+        <details class="llm-help-fold">
+          <summary>? 配置与隐私说明（密钥仅存本机浏览器，不上传服务器）</summary>
+          <p class="llm-hint">「一手检索」直连模式无需配置。配置兼容 OpenAI 接口的模型后，检索对话、依据核查、辅助学习、刷题解析、作文批改与课表识图均复用当前配置（服务端 .env 可作兜底）；未配置时自动降级为本地体验。密钥仅保存在本机浏览器并直发你填写的接口地址，绝不写入学习档案备份。</p>
+        </details>
+        <div class="f-row"><label for="llmProfile">已存模型配置</label><div class="llm-profile-row"><select id="llmProfile"></select><button class="m-btn" id="llmNew" type="button">新增</button></div></div>
+        <div class="llm-presets" id="llmPresets" role="group" aria-label="常用厂商一键预设"></div>
         <div class="f-2col">
-          <div class="f-row"><label for="wdUser">用户名</label><input id="wdUser" maxlength="120" autocomplete="off"></div>
-          <div class="f-row"><label for="wdPass">应用密码</label><input id="wdPass" type="password" maxlength="120" autocomplete="off"></div>
+          <div class="f-row"><label for="llmName">配置名称</label><input id="llmName" placeholder="如：DeepSeek 官方" maxlength="40"></div>
+          <div class="f-row"><label for="llmModel">模型名称</label><input id="llmModel" placeholder="deepseek-chat / gpt-4o-mini" maxlength="100"></div>
         </div>
-        <label class="wd-remember"><input type="checkbox" id="wdRemember"><span>仅在当前浏览器记住连接信息（勾选后含应用密码，仅存本机 localStorage，绝不进入备份或同步包）</span></label>
-        <div class="bk-actions">
-          <button class="m-btn" id="wdTest" type="button">测试连接</button>
-          <button class="m-btn primary" id="wdPush" type="button">上传到云端（Push）</button>
-          <button class="m-btn" id="wdPull" type="button">从云端拉取恢复（Pull）</button>
+        <div class="f-row"><label for="llmBase">接口地址（Base URL）</label><input id="llmBase" placeholder="https://api.openai.com/v1" maxlength="200"></div>
+        <div class="f-2col">
+          <div class="f-row"><label for="llmKey">API Key</label><input id="llmKey" type="password" placeholder="sk-…" maxlength="200" autocomplete="off"></div>
+          <div class="f-row"><label for="llmThink">思考等级</label><select id="llmThink"><option value="auto">自动（接口默认）</option><option value="off">关闭</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></div>
         </div>
-        <p class="bk-status" id="wdStatus" role="status"></p>
-      </details>
+        <div class="f-row"><label for="llmTavily">Tavily API Key（可选 · 搜索增强）</label><input id="llmTavily" type="password" placeholder="tvly-…（留空走免费通道；tavily.com 免费 1000 次/月）" maxlength="200" autocomplete="off"></div>
+        <details class="route-block" id="routeBlock">
+          <summary>按任务分流（可选）</summary>
+          <p class="bk-hint">为不同任务指定不同的已存配置：快速任务走轻量模型，核查与批改走深度推理模型，草稿识图走多模态模型。保持「跟随当前默认配置」则统一使用当前激活模型。</p>
+          <div class="f-row"><label for="routeFast">快速模型（词卡翻译精评 / 检索对话）</label><select id="routeFast"></select></div>
+          <div class="f-row"><label for="routeReasoning">推理核查模型（依据核查 / 辅助学习 / 刷题解析 / 作文批改）</label><select id="routeReasoning"></select></div>
+          <div class="f-row"><label for="routeVision">识图模型（草稿纸 AI 查草稿 / 课表识图）</label><select id="routeVision"></select></div>
+        </details>
+        <p class="bk-status" id="llmTestStatus" role="status"></p>
+        <div class="m-actions"><button class="m-btn reset" id="llmClear">删除该模型</button><button class="m-btn" id="llmTest" type="button">测试连接</button><button class="m-btn" id="llmCancel">取消</button><button class="m-btn primary" id="llmSave">保存</button></div>
+      </div>
+
+      <!-- 页签 2：用量与额度 -->
+      <div id="llmPanelUsage" hidden>
+        <div class="usage-block usage-block-full" id="apiUsageBlock"></div>
+        <div class="m-actions"><button class="m-btn" id="llmCloseUsage" type="button">关闭</button></div>
+      </div>
+
+      <!-- 页签 3：备份与同步 -->
+      <div id="llmPanelBackup" hidden>
+        <div class="backup-block" style="margin-top:0">
+          <div class="bk-head"><span>全站学习档案备份</span><span class="bk-safe">不含 API Key</span></div>
+          <p class="bk-hint">一键导出课表、复习卡、检索对话、刷题记录与草稿纸、词卡进度、辅助学习会话、DDL、专注记录与本地材料库为一个 JSON 文件；换浏览器或换电脑后导入即可完整恢复。模型密钥与 Tavily Key 不会被导出。</p>
+          <div class="bk-actions">
+            <button class="m-btn primary" id="backupExport" type="button">导出学习档案</button>
+            <button class="m-btn" id="backupImport" type="button">导入学习档案</button>
+            <input type="file" id="backupFile" accept=".json,application/json" hidden>
+          </div>
+          <p class="bk-status" id="backupStatus" role="status"></p>
+        </div>
+        <details class="webdav-block" id="webdavBlock" open>
+          <summary>WebDAV 云同步（可选 · 坚果云 / Nextcloud）</summary>
+          <p class="bk-hint">把与上方完全相同的一份<strong>不含任何密钥</strong>的学习档案同步到你自己的 WebDAV 网盘，换设备后一键拉取恢复。密码仅经服务端代理发送到你填写的 WebDAV 地址，绝不写入备份文件；默认只在本机记住地址与用户名。</p>
+          <div class="f-row"><label for="wdUrl">WebDAV 文件完整 URL</label><input id="wdUrl" placeholder="https://dav.jianguoyun.com/dav/evidence-study-hub/backup.json" maxlength="300" autocomplete="off"></div>
+          <div class="f-2col">
+            <div class="f-row"><label for="wdUser">用户名</label><input id="wdUser" maxlength="120" autocomplete="off"></div>
+            <div class="f-row"><label for="wdPass">应用密码</label><input id="wdPass" type="password" maxlength="120" autocomplete="off"></div>
+          </div>
+          <label class="wd-remember"><input type="checkbox" id="wdRemember"><span>仅在当前浏览器记住连接信息（勾选后含应用密码，仅存本机 localStorage，绝不进入备份或同步包）</span></label>
+          <div class="bk-actions">
+            <button class="m-btn" id="wdTest" type="button">测试连接</button>
+            <button class="m-btn primary" id="wdPush" type="button">上传到云端（Push）</button>
+            <button class="m-btn" id="wdPull" type="button">从云端拉取恢复（Pull）</button>
+          </div>
+          <p class="bk-status" id="wdStatus" role="status"></p>
+        </details>
+        <div class="m-actions"><button class="m-btn" id="llmCloseBackup" type="button">关闭</button></div>
+      </div>
     </div>
   </div>
 
-  <!-- 资源包与知识库中心 -->
+  <!-- 资源与导入中心 -->
   <div class="modal-overlay" id="packHubOverlay" role="dialog" aria-modal="true" aria-labelledby="packHubTitle">
     <div class="modal modal-wide ph-modal">
       <div class="ph-head">
-        <h3 id="packHubTitle">资源包与知识库中心</h3>
+        <h3 id="packHubTitle">资源与导入中心</h3>
         <button class="m-btn" id="packHubClose" type="button">关闭</button>
       </div>
-      <p class="ph-sub">海量题库 / 知识库默认在线按需秒用，0 本地占用；可选一键离线下载到浏览器 IndexedDB，断网可用，随时释放空间。</p>
+      <p class="ph-sub">海量题库 / 词书 / 知识库默认在线按需 0 占用；统一导入错题、题库、作文、词书与精听语料（支持 DOCX / PDF / TXT / MD / CSV / JSON）。</p>
       <div class="mode-switch ph-tabs" role="group" aria-label="资源中心标签页">
         <button id="phTabQuiz" type="button" aria-pressed="true">题库与词库包</button>
+        <button id="phTabImport" type="button" aria-pressed="false">统一导入</button>
         <button id="phTabKb" type="button" aria-pressed="false">知识库</button>
         <button id="phTabMine" type="button" aria-pressed="false">我的知识库</button>
       </div>
       <div class="ph-body">
         <div id="phPanelQuiz"></div>
+        <div id="phPanelImport" hidden></div>
         <div id="phPanelKb" hidden></div>
         <div id="phPanelMine" hidden></div>
       </div>

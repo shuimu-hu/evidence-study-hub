@@ -104,6 +104,24 @@
 .ph-drop strong { font-size: 12.5px; font-weight: 600; color: var(--text); }
 .ph-drop span { font-size: 10.5px; color: var(--text-muted); }
 
+/* 统一导入中心（题库 / 错题 / 作文 / 词书 / 精听语料） */
+.ph-imp-types { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.ph-imp-tab { border-radius: 9px; }
+.ph-imp-tab.active {
+  background: var(--brand-soft); border-color: var(--brand-line);
+  color: var(--brand); font-weight: 650;
+}
+.ph-imp-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.ph-imp-row .ph-input { flex: 1 1 220px; }
+.ph-imp-level { flex: 0 0 110px !important; }
+.ph-textarea {
+  width: 100%; min-height: 140px; padding: 10px 12px; margin-bottom: 8px;
+  border: 1px solid var(--border); border-radius: 10px; resize: vertical;
+  background: var(--input-bg); color: var(--text); font: inherit; font-size: 12.5px; line-height: 1.65;
+}
+.ph-textarea:focus { outline: 0; border-color: var(--brand-line); }
+.ph-imp-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+
 @media (max-width: 760px) {
   .ph-modal { padding: 18px 15px; }
   .ph-years { grid-template-columns: 1fr; }

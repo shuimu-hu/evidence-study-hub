@@ -770,11 +770,11 @@ export function initSearch(hub) {
 
       // 学习闭环：存材料库 / 存入复习卡 / 送进依据核查 / 带去辅助学习
       const actions = el('div', undefined, 'ev-actions');
-      const matBtn = el('button', '💾 存材料库', 'ev-act-btn');
+      const matBtn = el('button', '存材料库', 'ev-act-btn');
       matBtn.type = 'button';
       matBtn.title = '将该条证据原文存入本地材料库，在「依据核查」里随时复用';
       matBtn.addEventListener('click', () => saveEvidenceMaterial(e, r, i));
-      const saveBtn = el('button', '📇 存入复习卡', 'ev-act-btn');
+      const saveBtn = el('button', '存入复习卡', 'ev-act-btn');
       saveBtn.type = 'button';
       saveBtn.addEventListener('click', () => {
         store.addReviewCard({
@@ -858,7 +858,7 @@ export function initSearch(hub) {
           const ok = await copyText(buildCitations(e).BibTeX);
           searchToast(ok ? '已复制 BibTeX 引用 ✓' : '复制失败，请手动复制', ok ? 'ok' : 'warn');
         });
-        const save = el('button', '💾 存材料库', 'ev-cite-btn');
+        const save = el('button', '存材料库', 'ev-cite-btn');
         save.type = 'button';
         save.addEventListener('click', () => saveEvidenceMaterial(e, r, i));
         const verify = el('button', '→ 核查', 'ev-cite-btn');
@@ -893,8 +893,8 @@ export function initSearch(hub) {
       const viewSwitch = el('div', undefined, 'ev-view-switch');
       viewSwitch.setAttribute('role', 'group');
       viewSwitch.setAttribute('aria-label', '证据视图切换');
-      const cardsBtn = el('button', '🗂 卡片视图', 'ev-view-btn');
-      const matrixBtn = el('button', '📊 对比矩阵', 'ev-view-btn');
+      const cardsBtn = el('button', '卡片视图', 'ev-view-btn');
+      const matrixBtn = el('button', '对比矩阵', 'ev-view-btn');
       cardsBtn.type = matrixBtn.type = 'button';
       const syncView = () => {
         cardsBtn.setAttribute('aria-pressed', String(viewMode === 'cards'));
@@ -1094,7 +1094,7 @@ export function initSearch(hub) {
   function batchPreview() {
     const sentences = splitSentences(byId('batchInput').value);
     if (!sentences.length) {
-      byId('batchHint').textContent = '请先粘贴一段文本，或点「✨ 填入 3 句演示综述」。';
+      byId('batchHint').textContent = '请先粘贴一段文本，或点「✦ 填入 3 句演示综述」。';
       return;
     }
     const kept = sentences.slice(0, BATCH_MAX);
@@ -1135,7 +1135,7 @@ export function initSearch(hub) {
         batch.items = batch.items.filter(x => x !== item);
         byId('batchHint').textContent = batch.items.length
           ? `已拆出 ${batch.items.length} 句，可勾选启用、微调文本或删除。`
-          : '请先粘贴一段文本，或点「✨ 填入 3 句演示综述」。';
+          : '请先粘贴一段文本，或点「✦ 填入 3 句演示综述」。';
         renderBatchPreview();
         renderBatchTable();
         syncBatchControls();

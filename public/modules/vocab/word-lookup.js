@@ -68,11 +68,11 @@ function renderPop(word, hit, rect, hooks, ctx) {
 
   const head = el('div', 'wl-head');
   head.appendChild(el('span', 'wl-word', hit ? hit.entry.word : word));
-  const btnGB = el('button', 'wl-btn wl-say', '英 🔊');
+  const btnGB = el('button', 'wl-btn wl-say', '英 ♪ ');
   btnGB.type = 'button';
   btnGB.title = '英式发音 (en-GB)';
   btnGB.addEventListener('click', () => speak(hit ? hit.entry.word : word, 'en-GB'));
-  const btnUS = el('button', 'wl-btn wl-say', '美 🔊');
+  const btnUS = el('button', 'wl-btn wl-say', '美 ♪ ');
   btnUS.type = 'button';
   btnUS.title = '美式发音 (en-US)';
   btnUS.addEventListener('click', () => speak(hit ? hit.entry.word : word, 'en-US'));
@@ -111,7 +111,7 @@ function renderPop(word, hit, rect, hooks, ctx) {
   }
   if (ctx && ctx.sentence) {
     const ctxBox = el('div', 'wl-ctx');
-    ctxBox.appendChild(el('div', 'wl-ctx-label', `📖 初遇原句${ctx.source ? ' · ' + ctx.source : ''}`));
+    ctxBox.appendChild(el('div', 'wl-ctx-label', `初遇原句${ctx.source ? ' · ' + ctx.source : ''}`));
     ctxBox.appendChild(el('div', 'wl-ctx-text', ctx.sentence));
     body.appendChild(ctxBox);
   }

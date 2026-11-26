@@ -4,9 +4,20 @@ import { installWordLookup } from './word-lookup.js';
 import * as packDb from '../../src/pack-db.js';
 
 const CORPUS_URL = new URL('assets/deep-corpus.json', import.meta.url).href;
+const CUSTOM_CORPUS_KEY = 'evidenceVocab.customCorpus.v1';
 let corpusPromise = null;
 
-/** 语料资源包按需加载：先查 IndexedDB 离线缓存（vocab:deep-corpus），未命中再 fetch；失败可重试 */
+function readCustomCorpus() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CUSTOM_CORPUS_KEY) || 'null');
+    return {
+      sentences: Array.isArray(raw?.sentences) ? raw.sentences : [],
+      passages: Array.isArray(raw?.passages) ? raw.passages : [],
+    };
+  } catch { return { sentences: [], passages: [] }; }
+}
+
+/** 语料资源包按需加载：先查 IndexedDB 离线缓存（vocab:deep-corpus），未命中再 fetch；自动合并用户自定义语料 */
 function loadCorpus() {
   if (!corpusPromise) {
     corpusPromise = (async () => {
@@ -20,7 +31,13 @@ function loadCorpus() {
       return json;
     })().catch(err => { corpusPromise = null; throw err; });
   }
-  return corpusPromise;
+  return corpusPromise.then(base => {
+    const custom = readCustomCorpus();
+    return {
+      sentences: [...custom.sentences, ...base.sentences],
+      passages: [...custom.passages, ...base.passages],
+    };
+  });
 }
 
 function el(tag, cls, text) {
@@ -123,7 +140,12 @@ export function mountDeepLearning(rootEl, hooks = {}) {
     const modeBar = el('div', 'vc-dl-modes');
     modeBar.appendChild(btn('vc-dl-mode' + (state.mode === 'sentence' ? ' active' : ''), '长难句精读', () => setMode('sentence')));
     modeBar.appendChild(btn('vc-dl-mode' + (state.mode === 'listening' ? ' active' : ''), '精听挖空', () => setMode('listening')));
-    rootEl.appendChild(modeBar);
+    const topBar = el('div', 'vc-dl-topbar');
+    topBar.appendChild(modeBar);
+    if (hooks.onOpenImport) {
+      topBar.appendChild(btn('vc-btn small', '+ 导入语料', () => hooks.onOpenImport?.('corpus')));
+    }
+    rootEl.appendChild(topBar);
     const content = el('div', 'vc-dl-content');
     rootEl.appendChild(content);
     if (corpusLoading) {
@@ -166,20 +188,11 @@ export function mountDeepLearning(rootEl, hooks = {}) {
     });
     content.appendChild(picker);
 
-    const nav = el('div', 'vc-dl-nav');
-    nav.appendChild(btn('vc-btn small', '← 上一句', () => {
-      if (state.sentenceIndex > 0) { state.sentenceIndex -= 1; render(); }
-    }));
-    nav.appendChild(el('span', 'vc-dl-count', `第 ${state.sentenceIndex + 1} / ${corpus.sentences.length} 句`));
-    nav.appendChild(btn('vc-btn small', '下一句 →', () => {
-      if (state.sentenceIndex < corpus.sentences.length - 1) { state.sentenceIndex += 1; render(); }
-    }));
-    content.appendChild(nav);
-
     const card = el('section', 'vc-dl-card');
     const meta = el('div', 'vc-dl-meta');
     meta.appendChild(el('span', 'vc-badge level', item.level));
     meta.appendChild(el('span', 'vc-chip hit', item.tag));
+    meta.appendChild(el('span', 'vc-dl-count', `第 ${state.sentenceIndex + 1} / ${corpus.sentences.length} 句`));
     card.appendChild(meta);
 
     const tools = el('div', 'vc-dl-tools');
@@ -389,7 +402,7 @@ export function mountDeepLearning(rootEl, hooks = {}) {
 
     const lineNav = el('div', 'vc-dl-nav');
     lineNav.appendChild(btn('vc-btn small', '← 上一句', () => {
-      if (state.lineIndex > 0) { state.lineIndex -= 1; render(); }
+      if (state.lineIndex >0) { state.lineIndex -= 1; render(); }
     }));
     lineNav.appendChild(el('span', 'vc-dl-count', `${passage.level} · 第 ${state.lineIndex + 1} / ${passage.sentences.length} 句`));
     lineNav.appendChild(btn('vc-btn small', '下一句 →', () => {
@@ -614,6 +627,7 @@ export function mountDeepLearning(rootEl, hooks = {}) {
       clearTimeout(toastTimer);
       rootEl.textContent = '';
     },
+    reloadCorpus() { startLoad(); },
     switchTab(tab) {
       state.mode = tab === 'listening' ? 'listening' : 'sentence';
       render();

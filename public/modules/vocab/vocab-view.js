@@ -257,7 +257,7 @@ function firstMeaning(entry) {
 
 function shuffle(arr) {
   const a = arr.slice();
-  for (let i = a.length - 1; i > 0; i--) {
+  for (let i = a.length - 1; i >0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [a[i], a[j]] = [a[j], a[i]];
   }
@@ -267,9 +267,9 @@ function shuffle(arr) {
 /** 稳定种子洗牌：同一种子顺序可复现，刷新不丢 */
 function seededShuffle(arr, seed) {
   const a = arr.slice();
-  let s = (seed >>> 0) || 1;
-  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-  for (let i = a.length - 1; i > 0; i--) {
+  let s = (seed >>>0) || 1;
+  const rnd = () => { s = (s * 1664525 + 1013904223) >>>0; return s / 4294967296; };
+  for (let i = a.length - 1; i >0; i--) {
     const j = Math.floor(rnd() * (i + 1));
     [a[i], a[j]] = [a[j], a[i]];
   }
@@ -809,8 +809,8 @@ export function mountVocabModule(rootEl, hooks = {}) {
     bar.appendChild(seqBtn);
     bar.appendChild(shufBtn);
     if (view.order === 'shuffle') {
-      bar.appendChild(btn('vc-btn tiny', '🔀 重新洗牌', () => {
-        view.seed = (Math.floor(Math.random() * 0xffffffff) >>> 0) || 1;
+      bar.appendChild(btn('vc-btn tiny', '重新洗牌', () => {
+        view.seed = (Math.floor(Math.random() * 0xffffffff) >>>0) || 1;
         store.setUi({ seed: view.seed });
         view.queue = [];
         renderMode();
@@ -829,7 +829,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
     if (view.unitMode && view.entries.length) {
       const st = unitStats();
       bar.appendChild(btn('vc-btn tiny', '‹ 上一关', () => {
-        if (view.unitIndex > 0) { view.unitIndex -= 1; persistUnitIndex(); view.queue = []; renderMode(); }
+        if (view.unitIndex >0) { view.unitIndex -= 1; persistUnitIndex(); view.queue = []; renderMode(); }
       }));
       bar.appendChild(el('span', 'vc-unitlabel', `Unit ${st.idx + 1} / ${st.total}`));
       bar.appendChild(btn('vc-btn tiny', '下一关 ›', () => {
@@ -912,7 +912,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
     meta.appendChild(el('span', 'vc-cardpos', `第 ${view.qIndex + 1} / ${view.queue.length} 张`));
     if (srs) {
       meta.appendChild(el('span', `vc-badge ${srs.status}`, STATUS_LABEL[srs.status] || srs.status));
-      if (srs.wrongCount > 0) meta.appendChild(el('span', 'vc-badge weak', `错 ${srs.wrongCount} 次`));
+      if (srs.wrongCount >0) meta.appendChild(el('span', 'vc-badge weak', `错 ${srs.wrongCount} 次`));
       meta.appendChild(el('span', 'vc-cardpos', `间隔 ${srs.interval} 天 · EF ${srs.ease}`));
     } else {
       meta.appendChild(el('span', 'vc-badge new', '新词'));
@@ -1028,7 +1028,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
     top.appendChild(el('span', 'vc-chip', `✓ ${view.quizRight}　✗ ${view.quizWrong}`));
     wrap.appendChild(top);
 
-    const pool = view.entries.filter((e) => e.trans.length > 0);
+    const pool = view.entries.filter((e) => e.trans.length >0);
     if (pool.length < 4) {
       wrap.appendChild(el('div', 'vc-empty', '该词书含释义的词条不足 4 个，无法出题。'));
       cardArea.appendChild(wrap);
@@ -1089,14 +1089,14 @@ export function mountVocabModule(rootEl, hooks = {}) {
   /* ----- 拼写巩固 ----- */
 
   function renderSpellMode() {
-    const pool = view.entries.filter((e) => /^[A-Za-z][A-Za-z'-]*$/.test(e.word) && e.trans.length > 0);
+    const pool = view.entries.filter((e) => /^[A-Za-z][A-Za-z'-]*$/.test(e.word) && e.trans.length >0);
     if (pool.length === 0) {
       cardArea.appendChild(el('div', 'vc-empty', '该词书没有可拼写练习的词条。'));
       return;
     }
     if (!view.spell) {
       const due = store.getDueWords(pool);
-      const weak = pool.filter((e) => (store.getSrs(e.word)?.wrongCount || 0) > 0);
+      const weak = pool.filter((e) => (store.getSrs(e.word)?.wrongCount || 0) >0);
       const candidates = due.length ? due : weak.length ? weak : pool;
       view.spell = candidates[Math.floor(Math.random() * candidates.length)];
       view.spellHinted = false;
@@ -1169,12 +1169,12 @@ export function mountVocabModule(rootEl, hooks = {}) {
       if (view.statusFilter === 'all') return true;
       const s = store.getSrs(e.word);
       if (view.statusFilter === 'new') return !s;
-      if (view.statusFilter === 'weak') return s && s.wrongCount > 0;
+      if (view.statusFilter === 'weak') return s && s.wrongCount >0;
       if (view.statusFilter === 'due') return s && s.status !== 'mastered' && s.nextReviewAt <= Date.now();
       return s && s.status === view.statusFilter;
     });
     const maxPage = Math.max(0, Math.ceil(view.filtered.length / view.pageSize) - 1);
-    if (view.page > maxPage) view.page = maxPage;
+    if (view.page >maxPage) view.page = maxPage;
   }
 
   function renderBrowseMode() {
@@ -1257,7 +1257,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
 
     const pager = el('div', 'vc-pager');
     const totalPages = Math.max(1, Math.ceil(view.filtered.length / view.pageSize));
-    pager.appendChild(btn('vc-btn small', '← 上一页', () => { if (view.page > 0) { view.page -= 1; renderMode(); } }));
+    pager.appendChild(btn('vc-btn small', '← 上一页', () => { if (view.page >0) { view.page -= 1; renderMode(); } }));
     pager.appendChild(el('span', 'vc-pageinfo', `第 ${view.page + 1} / ${totalPages} 页 · 共 ${view.filtered.length} 词`));
     pager.appendChild(btn('vc-btn small', '下一页 →', () => { if (view.page < totalPages - 1) { view.page += 1; renderMode(); } }));
     wrap.appendChild(pager);
@@ -1443,7 +1443,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
 
     const nav = el('div', 'vc-essay-nav');
     const prev = btn('vc-btn tiny', '‹ 上一篇', () => {
-      if (curIdx > 0) {
+      if (curIdx >0) {
         view.essayId = list[curIdx - 1].id;
         essaySelect.value = view.essayId;
         view.cloze = false;
@@ -1675,6 +1675,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
     search.addEventListener('keydown', (e) => e.stopPropagation());
     essayFilterBar.appendChild(search);
     essayFilterBar.appendChild(btn('vc-btn small' + (essayImportOpen ? ' primary' : ''), '+ 导入作文', () => {
+      if (hooks.onOpenImport) { hooks.onOpenImport('essay'); return; }
       essayImportOpen = !essayImportOpen;
       renderEssayImportBox();
       rebuildEssayFilterBar();
@@ -1858,16 +1859,16 @@ export function mountVocabModule(rootEl, hooks = {}) {
     updateCheck();
 
     const practiceRow = el('div', 'vc-essaytools');
-    practiceRow.appendChild(btn('vc-btn small', '📨 发送草稿到辅助学习', () => {
+    practiceRow.appendChild(btn('vc-btn small', '发送草稿到辅助学习', () => {
       if (!textarea.value.trim()) { toast('请先写点内容再发送', 'warn'); return; }
       askTutor({ type: 'writing', title: essay.title, level: essay.level, text: textarea.value, wordCount: countWords(textarea.value) });
     }));
-    practiceRow.appendChild(btn('vc-btn small', '💾 保存练习记录', () => {
+    practiceRow.appendChild(btn('vc-btn small', '保存练习记录', () => {
       if (!textarea.value.trim()) { toast('请先写点内容', 'warn'); return; }
       store.saveWritingRecord({ type: 'practice', essayId: essay.id, title: essay.title, level: essay.level, wordCount: countWords(textarea.value), text: textarea.value.slice(0, 4000) });
       toast('练习记录已保存');
     }));
-    const aiBtn = btn('vc-btn small primary', '🤖 考纲 14 档 AI 批改', () => evaluateWriting(essay, textarea.value, aiBtn, aiResult));
+    const aiBtn = btn('vc-btn small primary', '考纲 14 档 AI 批改', () => evaluateWriting(essay, textarea.value, aiBtn, aiResult));
     practiceRow.appendChild(aiBtn);
     writingRight.appendChild(practiceRow);
 
@@ -1948,7 +1949,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
       ? data.sentence_edits.filter((e) => e && typeof e.original === 'string' && typeof e.improved === 'string' && e.original.trim() && e.improved.trim()).slice(0, 5)
       : [];
     if (edits.length) {
-      box.appendChild(el('div', 'vc-subtitle', '🔍 逐句精批 · 红绿对照'));
+      box.appendChild(el('div', 'vc-subtitle', '逐句精批 · 红绿对照'));
       for (const ed of edits) {
         const card = el('div', 'vc-diffcard');
         const bad = el('div', 'vc-diff-bad');
@@ -2159,6 +2160,20 @@ export function mountVocabModule(rootEl, hooks = {}) {
       rootEl.classList.remove('vocab-root');
     },
     switchTab,
+    reloadCustomEssays(selectId) {
+      customEssays = loadCustomEssays();
+      view.essayFilter = 'custom';
+      if (selectId) view.essayId = selectId;
+      rebuildEssayFilterBar();
+      rebuildEssayOptions();
+      renderWritingTab();
+      if (view.tab === 'hub') void renderHub();
+    },
+    reloadDeepCorpus(mode) {
+      if (!deepHandle) deepHandle = mountDeepLearning(panels.deep, hooks);
+      deepHandle.reloadCorpus?.();
+      if (mode) deepHandle.switchTab?.(mode);
+    },
     refreshBooks() {
       const p = rebuildBookOptions();
       if (view.tab === 'hub') void renderHub();

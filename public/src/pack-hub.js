@@ -6,6 +6,7 @@ import * as packDb from './pack-db.js';
 import { fetchJsonSmart, searchKbs } from './kb-query.js';
 import { ensureQuizMounted, getQuizApi, ensureVocabMounted, getVocabApi } from './views/modules.js';
 import { OFFICIAL_BANKS, readHiddenBanks, writeHiddenBanks } from '../modules/quiz/quiz-store.js';
+import { renderImportCenter } from './import-center.js';
 
 const CET4_INDEX_URL = '/modules/quiz/assets/cet4-archive/index.json';
 const cet4SetUrl = id => '/modules/quiz/assets/cet4-archive/' + encodeURIComponent(id) + '.json';
@@ -51,11 +52,18 @@ function progress(done, total) {
 
 export function initPackHub(hub) {
   const overlay = byId('packHubOverlay');
-  const panels = { quiz: byId('phPanelQuiz'), kb: byId('phPanelKb'), mine: byId('phPanelMine') };
-  const tabBtns = { quiz: byId('phTabQuiz'), kb: byId('phTabKb'), mine: byId('phTabMine') };
+  const panels = { quiz: byId('phPanelQuiz'), import: byId('phPanelImport'), kb: byId('phPanelKb'), mine: byId('phPanelMine') };
+  const tabBtns = { quiz: byId('phTabQuiz'), import: byId('phTabImport'), kb: byId('phTabKb'), mine: byId('phTabMine') };
 
   const S = {
     tab: 'quiz',
+    importType: 'mistakes',
+    importName: '',
+    importLevel: '雅思',
+    importText: '',
+    importExt: '',
+    importNote: '',
+    importBusy: false,
     archive: null,
     archiveErr: '',
     packs: [],
@@ -90,6 +98,7 @@ export function initPackHub(hub) {
     for (const [key, panel] of Object.entries(panels)) panel.hidden = key !== S.tab;
     for (const [key, b] of Object.entries(tabBtns)) b.setAttribute('aria-pressed', String(key === S.tab));
     if (S.tab === 'quiz') renderQuizPanel();
+    else if (S.tab === 'import') renderImportCenter(panels.import, hub, S);
     else if (S.tab === 'kb') renderKbPanel();
     else renderMinePanel();
   }
@@ -601,7 +610,7 @@ export function initPackHub(hub) {
     for (const hit of test.hits || []) {
       const item = el('div', undefined, 'ph-hit');
       item.append(el('strong', [hit.title, hit.loc].filter(Boolean).join(' · ') || '片段', 'ph-hit-title'));
-      item.append(el('p', hit.text.length > 220 ? hit.text.slice(0, 220) + '…' : hit.text, 'ph-hit-text'));
+      item.append(el('p', hit.text.length >220 ? hit.text.slice(0, 220) + '…' : hit.text, 'ph-hit-text'));
       box.append(item);
     }
     return box;
@@ -693,9 +702,9 @@ export function initPackHub(hub) {
     const chunks = [];
     let buf = '';
     for (const p of paras) {
-      if (buf && buf.length + p.length > max) { chunks.push(buf); buf = ''; }
+      if (buf && buf.length + p.length >max) { chunks.push(buf); buf = ''; }
       buf = buf ? buf + '\n\n' + p : p;
-      while (buf.length > max * 2) { chunks.push(buf.slice(0, max)); buf = buf.slice(max); }
+      while (buf.length >max * 2) { chunks.push(buf.slice(0, max)); buf = buf.slice(max); }
     }
     if (buf) chunks.push(buf);
     return chunks;
@@ -714,7 +723,7 @@ export function initPackHub(hub) {
       return res.paragraphs.map(p => ({ title: name, text: p.text, source: name, loc: p.label }));
     }
     if (/\.(md|txt)$/i.test(name)) {
-      if (file.size > 2 * 1048576) throw new Error('文本文件超过 2MB 上限');
+      if (file.size >2 * 1048576) throw new Error('文本文件超过 2MB 上限');
       const text = await file.text();
       return chunkText(text).map((t, i) => ({ title: name, text: t, source: name, loc: `第 ${i + 1} 段` }));
     }
@@ -730,7 +739,7 @@ export function initPackHub(hub) {
       S.mineNote = `正在切片导入 ${file.name}…`;
       renderActive();
       try {
-        if (file.size > 32 * 1048576) throw new Error('文件超过 32MB 上限');
+        if (file.size >32 * 1048576) throw new Error('文件超过 32MB 上限');
         const parts = await fileToChunks(file);
         if (!parts.length) throw new Error('未提取到文字内容');
         const kbId = 'local:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -811,12 +820,17 @@ export function initPackHub(hub) {
   }
   byId('packHubClose').addEventListener('click', () => hub.closeModals());
 
-  async function open(tab) {
+  async function open(tab, opts = {}) {
     if (tab && panels[tab]) S.tab = tab;
+    if (opts && opts.type) S.importType = opts.type;
     overlay.classList.add('open');
     renderActive();
-    await Promise.all([refreshData(), ensureArchive()]);
-    renderActive();
+    if (S.tab !== 'import') {
+      await Promise.all([refreshData(), ensureArchive()]);
+      renderActive();
+    } else {
+      void Promise.all([refreshData(), ensureArchive()]);
+    }
   }
 
   return { open };

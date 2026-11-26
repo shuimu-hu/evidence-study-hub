@@ -723,7 +723,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
         citationRefs: wrongReply.citationRefs || [],
       });
       if (sess.stuckCount >= 2 && stage.hints.length) {
-        store.addMessage(sess.id, { role: 'tutor', text: '🪜 结构化思路拆解：\n' + stage.hints.join('\n'), move: 'hint', badge: '阶梯提示' });
+        store.addMessage(sess.id, { role: 'tutor', text: '结构化思路拆解：\n' + stage.hints.join('\n'), move: 'hint', badge: '阶梯提示' });
       }
     }
     render();
@@ -765,7 +765,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
     ]);
     store.addMessage(sess.id, {
       role: 'tutor',
-      text: `老师好！我是爱抠细节的零基础学生。🙋 今天请您给我讲懂「${topic}」。\n\n请您先用大白话讲讲：它到底在说什么事？我会随时追问听不懂的地方——黑话、跳步、漏掉的条件我都不放过。`,
+      text: `老师好！我是爱抠细节的零基础学生。今天请您给我讲懂「${topic}」。\n\n请您先用大白话讲讲：它到底在说什么事？我会随时追问听不懂的地方——黑话、跳步、漏掉的条件我都不放过。`,
       move: 'probe', badge: '零基础追问',
     });
     render();
@@ -917,12 +917,12 @@ export function mountTutorModule(rootEl, hooks = {}) {
     };
     if (hooks.onSaveReviewCard) {
       hooks.onSaveReviewCard(card);
-      store.addMessage(sess.id, { role: 'tutor', text: '💾 费曼评分卡已保存到统一复习卡库！', move: 'confirm', badge: '阶段确认' });
+      store.addMessage(sess.id, { role: 'tutor', text: '费曼评分卡已保存到统一复习卡库！', move: 'confirm', badge: '阶段确认' });
     } else {
       const cards = JSON.parse(localStorage.getItem('tutor-review-cards') || '[]');
       cards.push(card);
       localStorage.setItem('tutor-review-cards', JSON.stringify(cards));
-      store.addMessage(sess.id, { role: 'tutor', text: '💾 费曼评分卡已保存到本地！（接入主工作台后将同步到统一复习卡库）', move: 'confirm', badge: '阶段确认' });
+      store.addMessage(sess.id, { role: 'tutor', text: '费曼评分卡已保存到本地！（接入主工作台后将同步到统一复习卡库）', move: 'confirm', badge: '阶段确认' });
     }
     render();
   }
@@ -950,12 +950,12 @@ export function mountTutorModule(rootEl, hooks = {}) {
       'english-vocab': 'adapt 像变色龙调整自己适应环境；adopt 像领养一个孩子（接受外物）；adept 像老师傅手艺熟练（形容词）。',
     };
     const text = analogies[sess.scriptId] || '试着用生活中熟悉的场景来类比这个概念：什么现象和它有相似的结构？';
-    store.addMessage(sess.id, { role: 'tutor', text: '🔄 类比视角：\n' + text, move: 'probe', badge: '启发追问' });
+    store.addMessage(sess.id, { role: 'tutor', text: '类比视角：\n' + text, move: 'probe', badge: '启发追问' });
     render();
   }
 
   function requestRephrase(sess) {
-    store.addMessage(sess.id, { role: 'tutor', text: '🗣️ 请用你自己的话复述目前学到的核心要点（一两句话即可）。我来检验你的理解是否到位。', move: 'probe', badge: '启发追问' });
+    store.addMessage(sess.id, { role: 'tutor', text: '请用你自己的话复述目前学到的核心要点（一两句话即可）。我来检验你的理解是否到位。', move: 'probe', badge: '启发追问' });
     render();
   }
 
@@ -963,9 +963,9 @@ export function mountTutorModule(rootEl, hooks = {}) {
     const script = sess.scriptId ? getScriptById(sess.scriptId) : null;
     const rc = script?.reviewCard;
     if (rc) {
-      store.addMessage(sess.id, { role: 'tutor', text: `📇 复习卡已生成：\n**${rc.title}**\n\nQ: ${rc.front}\n\nA: ${rc.back}`, move: 'summarize', badge: '总结归纳' });
+      store.addMessage(sess.id, { role: 'tutor', text: `复习卡已生成：\n**${rc.title}**\n\nQ: ${rc.front}\n\nA: ${rc.back}`, move: 'summarize', badge: '总结归纳' });
     } else {
-      store.addMessage(sess.id, { role: 'tutor', text: '📇 请告诉我你想把哪些要点存入复习卡，我帮你整理成 Q&A 格式。', move: 'summarize', badge: '总结归纳' });
+      store.addMessage(sess.id, { role: 'tutor', text: '请告诉我你想把哪些要点存入复习卡，我帮你整理成 Q&A 格式。', move: 'summarize', badge: '总结归纳' });
     }
     render();
   }
@@ -977,12 +977,12 @@ export function mountTutorModule(rootEl, hooks = {}) {
       : { title: sess.title, front: sess.topic, back: sess.messages.filter(m => m.role === 'tutor').map(m => m.text).join('\n').slice(0, 500), tags: [sess.courseName], courseName: sess.courseName, sessionId: sess.id, savedAt: Date.now() };
     if (hooks.onSaveReviewCard) {
       hooks.onSaveReviewCard(card);
-      store.addMessage(sess.id, { role: 'tutor', text: '💾 复习卡已保存到统一复习卡库！', move: 'confirm', badge: '阶段确认' });
+      store.addMessage(sess.id, { role: 'tutor', text: '复习卡已保存到统一复习卡库！', move: 'confirm', badge: '阶段确认' });
     } else {
       const cards = JSON.parse(localStorage.getItem('tutor-review-cards') || '[]');
       cards.push(card);
       localStorage.setItem('tutor-review-cards', JSON.stringify(cards));
-      store.addMessage(sess.id, { role: 'tutor', text: '💾 复习卡已保存到本地！（接入主工作台后将同步到统一复习卡库）', move: 'confirm', badge: '阶段确认' });
+      store.addMessage(sess.id, { role: 'tutor', text: '复习卡已保存到本地！（接入主工作台后将同步到统一复习卡库）', move: 'confirm', badge: '阶段确认' });
     }
     render();
   }

@@ -258,7 +258,7 @@ export function initReview(hub) {
     if (!card) {
       const empty = el('div', undefined, 'rv-empty');
       if (today.graded > 0) {
-        empty.append(el('p', `🎉 今日队列已完成，共复习 ${today.graded} 张卡片！`, 'rv-empty-title'));
+        empty.append(el('p', `今日队列已完成，共复习 ${today.graded} 张卡片！`, 'rv-empty-title'));
         empty.append(el('p', 'SM-2 已按你的评定安排好下次复习时间，去「跨模块学情画像」看看未来 7 天负载吧。'));
       } else if (store.getReviewCards().length) {
         empty.append(el('p', '今日没有到期或新卡片，全部安排完毕。', 'rv-empty-title'));
@@ -952,7 +952,7 @@ export function initReview(hub) {
       fChart.append(col);
     });
     focusBlock.append(chartWithScale(fChart, fMax));
-    if (!focusTotal) focusBlock.append(el('p', '还没有专注记录。点顶栏 🍅 胶囊开始一个番茄钟吧。', 'rv-empty-line'));
+    if (!focusTotal) focusBlock.append(el('p', '还没有专注记录。点顶栏 胶囊开始一个番茄钟吧。', 'rv-empty-line'));
     panel.append(focusBlock);
   }
 

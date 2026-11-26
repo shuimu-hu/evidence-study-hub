@@ -169,7 +169,7 @@ export function initFocusTimer(hub) {
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-label', '番茄钟专注计时器');
 
-  panel.append(el('div', '🍅 专注计时', 'fp-title'));
+  panel.append(el('div', '专注计时', 'fp-title'));
 
   const modes = el('div', undefined, 'fp-modes');
   for (const p of PRESETS) {

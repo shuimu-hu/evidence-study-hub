@@ -236,7 +236,7 @@ export function mountScratchpad(hooks = {}) {
     class: 'qz-pad-tool check',
     title: '多模态视觉 AI 批改当前草稿页：指出卡在哪一步、哪里易错，给不泄题的下一步启发',
     onclick: () => checkDraft()
-  }, '🔍 AI 查草稿');
+  }, 'AI 查草稿');
   const btnLearn = h('button', {
     class: 'qz-pad-tool learn',
     title: '把当前题干 + 草稿页 PNG 缩略图带入「辅助学习」引导追问（不含答案与解析）',
@@ -979,26 +979,26 @@ export function mountScratchpad(hooks = {}) {
     const llm = typeof hooks.getLlmConfig === 'function' ? hooks.getLlmConfig() : null;
     if (!llm) {
       aiShow(panel => {
-        panel.append(aiHead('🔍 AI 查草稿'));
+        panel.append(aiHead('AI 查草稿'));
         panel.append(h('p', { class: 'qz-pad-ai-note', text: '未配置模型：视觉批改需要在工作台「模型配置」中填写支持图片输入的多模态模型（OpenAI 兼容接口）。也可以先体验演示效果。' }));
-        panel.append(h('button', { class: 'qz-pad-tool demo', onclick: showDraftDemo }, '✨ 预览视觉批改演示效果'));
+        panel.append(h('button', { class: 'qz-pad-tool demo', onclick: showDraftDemo }, '✦ 预览视觉批改演示效果'));
       });
       return;
     }
     const q = typeof hooks.getQuestionInfo === 'function' ? hooks.getQuestionInfo(R.uid) : null;
     if (!q || !q.stem) {
-      aiShow(panel => { panel.append(aiHead('🔍 AI 查草稿')); panel.append(h('p', { class: 'qz-pad-ai-note', text: '未找到当前题目信息，无法批改。请先选择一道题。' })); });
+      aiShow(panel => { panel.append(aiHead('AI 查草稿')); panel.append(h('p', { class: 'qz-pad-ai-note', text: '未找到当前题目信息，无法批改。请先选择一道题。' })); });
       return;
     }
     const imageDataUrl = pageImage();
     if (!imageDataUrl) {
-      aiShow(panel => { panel.append(aiHead('🔍 AI 查草稿')); panel.append(h('p', { class: 'qz-pad-ai-note', text: '草稿页快照生成失败，请展开草稿纸后重试。' })); });
+      aiShow(panel => { panel.append(aiHead('AI 查草稿')); panel.append(h('p', { class: 'qz-pad-ai-note', text: '草稿页快照生成失败，请展开草稿纸后重试。' })); });
       return;
     }
     aiBusy = true;
     btnCheck.disabled = true;
     aiShow(panel => {
-      panel.append(aiHead('🔍 AI 视觉批改'));
+      panel.append(aiHead('AI 视觉批改'));
       panel.append(h('p', { class: 'qz-pad-ai-note', text: '正在识别手写演算步骤并批改…（多模态视觉模型）' }));
     });
     fetch('/api/quiz/check-draft', {
@@ -1018,7 +1018,7 @@ export function mountScratchpad(hooks = {}) {
       })
       .then(data => {
         aiShow(panel => {
-          panel.append(aiHead('🔍 AI 视觉批改结果'));
+          panel.append(aiHead('AI 视觉批改结果'));
           const body = h('div', { class: 'qz-pad-ai-feedback' });
           body.textContent = String(data.feedback || '（模型未返回内容）');
           panel.append(body);
@@ -1026,10 +1026,10 @@ export function mountScratchpad(hooks = {}) {
       })
       .catch(e => {
         aiShow(panel => {
-          panel.append(aiHead('🔍 AI 查草稿'));
+          panel.append(aiHead('AI 查草稿'));
           panel.append(h('p', { class: 'qz-pad-ai-note err', text: String(e.message || '批改失败，请重试。') }));
           if (/不支持图片|视觉/.test(String(e.message))) {
-            panel.append(h('button', { class: 'qz-pad-tool demo', onclick: showDraftDemo }, '✨ 预览视觉批改演示效果'));
+            panel.append(h('button', { class: 'qz-pad-tool demo', onclick: showDraftDemo }, '✦ 预览视觉批改演示效果'));
           }
         });
       })
@@ -1039,14 +1039,14 @@ export function mountScratchpad(hooks = {}) {
   function showDraftDemo() {
     const thumb = pageThumb();
     aiShow(panel => {
-      panel.append(aiHead('✨ 视觉批改演示（非真实模型）'));
+      panel.append(aiHead('✦ 视觉批改演示（非真实模型）'));
       if (thumb) panel.append(h('img', { class: 'qz-pad-ai-thumb', src: thumb, alt: '当前草稿页 PNG 缩略图' }));
       const card = h('div', { class: 'qz-pad-ai-card' });
       card.append(h('p', { text: '【步骤诊断】示范：已定位当前草稿页的演算推进——开头设元与列式方向正确，推导在中段出现停顿：该行之后没有继续化简，疑似卡在变形方向的选择上。' }));
       card.append(h('p', { text: '【易错点】示范：这一类演算最常见的失误是移项 / 展开时的符号处理，以及忽略题目隐含的取值范围条件。建议逐行回查符号与前提。' }));
       card.append(h('p', { text: '【下一步启发】示范：先不急着算出结果——试着把当前式子与目标形式对比，问自己「还差哪一步变形」？把大问题拆成一个可直接套用定义的小问题。' }));
       panel.append(card);
-      panel.append(h('p', { class: 'qz-pad-ai-note', text: '以上为针对当前草稿页缩略图的步骤诊断示范卡。配置支持视觉的多模态模型后，点击「🔍 AI 查草稿」可获得真实批改。' }));
+      panel.append(h('p', { class: 'qz-pad-ai-note', text: '以上为针对当前草稿页缩略图的步骤诊断示范卡。配置支持视觉的多模态模型后，点击「AI 查草稿」可获得真实批改。' }));
     });
   }
 
@@ -1086,7 +1086,7 @@ export function mountScratchpad(hooks = {}) {
     if (on && (!R.open || R.min)) return;
     R.fullscreen = on;
     btnFullscreen.classList.toggle('on', on);
-    btnFullscreen.textContent = on ? '🗗 还原' : '⛶ 全屏';
+    btnFullscreen.textContent = on ? '还原' : '⛶ 全屏';
     closePopover();
     syncLayout();
     requestAnimationFrame(resize);   // 矢量逻辑坐标无损重绘

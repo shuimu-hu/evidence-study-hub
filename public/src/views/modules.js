@@ -136,6 +136,7 @@ function ensurePractice() {
           } catch { return []; }
         },
         onOpenPackHub: () => hubRef.openPackHub?.('quiz'),
+        onOpenImport: (type) => hubRef.openPackHub?.('import', { type }),
         get courses() { return store.getCourses(); },
         getLlmConfig,
         onSaveReviewCard(card) {
@@ -167,6 +168,7 @@ function ensureVocab() {
   vocabHandle = mountVocabModule(byId('vocabSlot'), {
     getLlmConfig,
     onOpenPackHub: () => hubRef.openPackHub?.('quiz'),
+    onOpenImport: (type) => hubRef.openPackHub?.('import', { type }),
     getOfflineKeys: async () => {
       try {
         const packs = await packDb.listCachedPacks();
