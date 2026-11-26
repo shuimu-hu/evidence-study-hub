@@ -590,9 +590,11 @@ export function mountVocabModule(rootEl, hooks = {}) {
       return card;
     };
 
+    const customEssayCnt = loadCustomEssays().length;
     packGrid.appendChild(makeModuleCard({
       glyph: 'WR', tone: 'writing', tag: '作文语料包',
-      name: '四六级真题作文库', meta: '内置 10 篇精选 + 按需加载 76 篇真题 · 挖空背诵与仿写批改',
+      name: '英语作文与范文工坊',
+      meta: `内置 10 篇 + 按需 76 篇四级真题${customEssayCnt ? ` + 我的 ${customEssayCnt} 篇` : ''} · 支持自定义导入、挖空背诵与仿写`,
       cta: '进入作文工坊 →', offlineKey: 'vocab:cet4-essays',
       onOpen: () => switchTab('writing'),
     }));
@@ -1315,7 +1317,58 @@ export function mountVocabModule(rootEl, hooks = {}) {
     cardArea.appendChild(wrap);
   }
 
-  /* ================= Tab 2 作文背诵 ================= */
+  /* ================= Tab 2 作文背诵（内置 + 76 篇四级真题 + 自定义导入） ================= */
+
+  const CUSTOM_ESSAYS_KEY = 'evidenceVocab.customEssays.v1';
+  const COMMON_HIGHLIGHTS = [
+    'In recent years', 'Nowadays', 'However', 'Moreover', 'Furthermore', 'Nevertheless',
+    'Therefore', 'In conclusion', 'To sum up', 'On the one hand', 'On the other hand',
+    'From my perspective', 'In my view', 'To begin with', 'First and foremost', 'In addition',
+    'As a result', 'For instance', 'For example', 'By contrast', 'In contrast', 'In particular',
+    'contribute to', 'account for', 'lead to', 'result in', 'play a vital role', 'rather than',
+    'as well as', 'provided that', 'not only', 'but also', 'take into consideration', 'it is advisable to'
+  ];
+
+  function autoExtractHighlights(paragraphs) {
+    const joined = paragraphs.join(' ');
+    const lower = joined.toLowerCase();
+    return COMMON_HIGHLIGHTS.filter((p) => lower.includes(p.toLowerCase()));
+  }
+
+  function loadCustomEssays() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(CUSTOM_ESSAYS_KEY) || '[]');
+      return Array.isArray(raw) ? raw.filter((e) => e && e.id && e.title && Array.isArray(e.paragraphs) && e.paragraphs.length) : [];
+    } catch { return []; }
+  }
+
+  let customEssays = loadCustomEssays();
+  function saveCustomEssays() {
+    try { localStorage.setItem(CUSTOM_ESSAYS_KEY, JSON.stringify(customEssays)); } catch { /* 静默降级 */ }
+  }
+
+  function normalizeCustomEssay(raw, idx = 0) {
+    const title = String(raw?.title || '').trim();
+    const paras = Array.isArray(raw?.paragraphs)
+      ? raw.paragraphs.map((p) => String(p || '').trim()).filter(Boolean)
+      : String(raw?.text || raw?.body || raw?.content || '').split(/\n\s*\n+|\r?\n/).map((p) => p.trim()).filter(Boolean);
+    if (!title || !paras.length) return null;
+    const rawHl = Array.isArray(raw?.highlights)
+      ? raw.highlights.map((x) => String(x || '').trim()).filter(Boolean)
+      : String(raw?.highlights || '').split(/[,，;\n]+/).map((x) => x.trim()).filter(Boolean);
+    return {
+      id: String(raw?.id || `custom-essay-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`),
+      title,
+      level: String(raw?.level || '自定义').trim() || '自定义',
+      topic: String(raw?.topic || '自定义范文').trim() || '自定义范文',
+      prompt: String(raw?.prompt || raw?.directions || '').trim(),
+      paragraphs: paras,
+      highlights: rawHl.length ? rawHl : autoExtractHighlights(paras),
+      structure: Array.isArray(raw?.structure) ? raw.structure.map(String) : [],
+      sentences: Array.isArray(raw?.sentences) ? raw.sentences : [],
+      custom: true,
+    };
+  }
 
   /* W6.9 · 历届四级真题作文库：进入作文 Tab 时异步懒加载，失败优雅降级为内置 10 篇 */
   let archiveEssays = [];
@@ -1342,11 +1395,12 @@ export function mountVocabModule(rootEl, hooks = {}) {
       .catch(() => { /* 离线 / 缺失时仅保留内置高分范文 */ });
   }
 
-  const allEssays = () => [...ESSAYS, ...archiveEssays];
+  const allEssays = () => [...customEssays, ...ESSAYS, ...archiveEssays];
 
   function filteredEssays() {
     let list = view.essayFilter === 'builtin' ? ESSAYS.slice()
       : view.essayFilter === 'archive' ? archiveEssays.slice()
+      : view.essayFilter === 'custom' ? customEssays.slice()
       : allEssays();
     if (view.essayYear) list = list.filter((e) => String(e.year) === view.essayYear);
     const kw = view.essaySearch.trim().toLowerCase();
@@ -1456,9 +1510,131 @@ export function mountVocabModule(rootEl, hooks = {}) {
     renderEssayPicker();
   }
 
+  let essayImportOpen = false;
+  const essayImportWrap = el('div', 'vc-essay-import');
+  essayImportWrap.style.display = 'none';
+
+  function renderEssayImportBox() {
+    essayImportWrap.style.display = essayImportOpen ? '' : 'none';
+    if (!essayImportOpen) return;
+    essayImportWrap.textContent = '';
+
+    const head = el('div', 'vc-essay-imp-head');
+    head.appendChild(el('strong', null, '导入自定义作文（雅思 / 托福 / 考研 / 专业英语）'));
+    const fileInput = el('input');
+    fileInput.type = 'file';
+    fileInput.accept = '.json,.txt,.md';
+    fileInput.style.display = 'none';
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const ext = (file.name.split('.').pop() || '').toLowerCase();
+        const added = [];
+        if (ext === 'json') {
+          const parsed = JSON.parse(text);
+          const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.essays) ? parsed.essays : [parsed]);
+          arr.forEach((item, i) => {
+            const norm = normalizeCustomEssay(item, i);
+            if (norm) added.push(norm);
+          });
+        } else {
+          const lines = text.replace(/\r\n/g, '\n').trim().split('\n');
+          const first = (lines[0] || '').replace(/^#+\s*/, '').trim();
+          const rest = lines.slice(1).join('\n').trim();
+          const norm = normalizeCustomEssay({
+            title: first || file.name.replace(/\.(txt|md)$/i, ''),
+            level: '自定义',
+            topic: '导入范文',
+            text: rest || text,
+          });
+          if (norm) added.push(norm);
+        }
+        if (!added.length) { toast('未解析到有效作文（需要标题与正文）', 'warn'); return; }
+        customEssays = [...added, ...customEssays];
+        saveCustomEssays();
+        view.essayFilter = 'custom';
+        view.essayId = added[0].id;
+        essayImportOpen = false;
+        renderEssayImportBox();
+        rebuildEssayFilterBar();
+        rebuildEssayOptions();
+        renderWritingTab();
+        toast(`已导入 ${added.length} 篇作文，已支持挖空与划词`);
+      } catch (err) {
+        toast(`作文导入失败：${err.message}`, 'warn');
+      }
+      fileInput.value = '';
+    });
+    head.append(
+      btn('vc-btn tiny', '⇧ 上传 .json / .txt / .md', () => fileInput.click()),
+      btn('vc-btn tiny', '收起', () => { essayImportOpen = false; renderEssayImportBox(); }),
+      fileInput,
+    );
+    essayImportWrap.appendChild(head);
+
+    const row1 = el('div', 'vc-essay-imp-row');
+    const titleInp = el('input', 'vc-input');
+    titleInp.placeholder = '作文标题（如：IELTS Task 2 · Remote Work）';
+    const levelSel = el('select', 'vc-select');
+    for (const lv of ['雅思', '托福', '考研', 'CET-4', 'CET-6', '自定义']) {
+      const o = el('option', null, lv); o.value = lv; levelSel.appendChild(o);
+    }
+    const topicInp = el('input', 'vc-input');
+    topicInp.placeholder = '题材标签（如：观点议论 / 图表）';
+    row1.append(titleInp, levelSel, topicInp);
+
+    const promptInp = el('input', 'vc-input');
+    promptInp.placeholder = '审题要求 / Directions（可选）';
+    promptInp.style.width = '100%';
+
+    const bodyTa = el('textarea', 'vc-textarea');
+    bodyTa.rows = 5;
+    bodyTa.placeholder = '粘贴英文范文正文（空行分段）…';
+
+    const hlInp = el('input', 'vc-input');
+    hlInp.placeholder = '自定义挖空高亮短语（可选，逗号分隔；留空将自动识别高分连接词）';
+    hlInp.style.width = '100%';
+
+    for (const ctrl of [titleInp, topicInp, promptInp, bodyTa, hlInp]) {
+      ctrl.addEventListener('keydown', (e) => e.stopPropagation());
+    }
+
+    const foot = el('div', 'vc-essay-imp-foot');
+    foot.appendChild(btn('vc-btn primary small', '保存并开始背诵', () => {
+      const norm = normalizeCustomEssay({
+        title: titleInp.value,
+        level: levelSel.value,
+        topic: topicInp.value || '自定义范文',
+        prompt: promptInp.value,
+        text: bodyTa.value,
+        highlights: hlInp.value,
+      });
+      if (!norm) { toast('请填写作文标题与英文正文', 'warn'); return; }
+      customEssays = [norm, ...customEssays];
+      saveCustomEssays();
+      view.essayFilter = 'custom';
+      view.essayId = norm.id;
+      essayImportOpen = false;
+      renderEssayImportBox();
+      rebuildEssayFilterBar();
+      rebuildEssayOptions();
+      renderWritingTab();
+      toast(`已保存作文「${norm.title}」`);
+    }));
+
+    essayImportWrap.append(row1, promptInp, bodyTa, hlInp, foot);
+  }
+
   function rebuildEssayFilterBar() {
     essayFilterBar.textContent = '';
-    const defs = [['all', '全部'], ['builtin', '内置高分范文'], ['archive', `历届四级真题作文（${archiveEssays.length} 篇）`]];
+    const defs = [
+      ['all', '全部'],
+      ['builtin', '内置高分范文'],
+      ['archive', `历届四级真题作文（${archiveEssays.length} 篇）`],
+      ['custom', `我的作文（${customEssays.length}）`],
+    ];
     for (const [v, label] of defs) {
       const b = btn('vc-mode small' + (view.essayFilter === v ? ' active' : ''), label, () => {
         view.essayFilter = v;
@@ -1498,6 +1674,11 @@ export function mountVocabModule(rootEl, hooks = {}) {
     });
     search.addEventListener('keydown', (e) => e.stopPropagation());
     essayFilterBar.appendChild(search);
+    essayFilterBar.appendChild(btn('vc-btn small' + (essayImportOpen ? ' primary' : ''), '+ 导入作文', () => {
+      essayImportOpen = !essayImportOpen;
+      renderEssayImportBox();
+      rebuildEssayFilterBar();
+    }));
   }
 
   const writingLeft = el('div', 'vc-writing-left');
@@ -1506,6 +1687,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
   writingGrid.appendChild(writingLeft);
   writingGrid.appendChild(writingRight);
   panels.writing.appendChild(essayFilterBar);
+  panels.writing.appendChild(essayImportWrap);
   panels.writing.appendChild(essayPickerWrap);
   panels.writing.appendChild(essaySelect);
   panels.writing.appendChild(writingGrid);
@@ -1559,6 +1741,16 @@ export function mountVocabModule(rootEl, hooks = {}) {
     meta.appendChild(el('span', 'vc-chip', essay.topic));
     const [min, max] = LEVEL_TARGET[essay.level] || LEVEL_TARGET['CET-4'];
     meta.appendChild(el('span', 'vc-chip', `考纲建议 ${min}–${max} 词`));
+    if (essay.custom) {
+      meta.appendChild(btn('vc-btn tiny danger', '删除这篇自定义作文', () => {
+        customEssays = customEssays.filter((x) => x.id !== essay.id);
+        saveCustomEssays();
+        rebuildEssayFilterBar();
+        rebuildEssayOptions();
+        renderWritingTab();
+        toast('已删除自定义作文');
+      }));
+    }
     writingLeft.appendChild(meta);
 
     if (essay.prompt) {

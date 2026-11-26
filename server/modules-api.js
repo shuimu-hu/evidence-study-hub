@@ -910,9 +910,60 @@ async function scheduleParseImage(req, res) {
   }
 }
 
+/* ================= API 连通性测试：POST /api/llm/test ================= */
+
+async function llmTestPing(req, res) {
+  if (!tutorOriginGuard(req, res)) return;
+  const llm = req.body?.llm || req.body || null;
+  if (!quizValidLlm(llm)) {
+    return res.status(400).json({ error: '请填写完整的接口地址、API Key 与模型名称。' });
+  }
+  if (!await llmUrlGuard(res, llm.baseUrl)) return;
+  const base = llm.baseUrl.replace(/\/+$/, '');
+  const url = /\/chat\/completions$/.test(base) ? base : base + '/chat/completions';
+  const t0 = Date.now();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12000);
+  try {
+    const upstream = await fetch(url, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${llm.apiKey}` },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        model: llm.model,
+        messages: [{ role: 'user', content: 'hi' }],
+        max_tokens: 4,
+        temperature: 0,
+      }),
+    });
+    const data = await upstream.json().catch(() => ({}));
+    const latencyMs = Date.now() - t0;
+    if (!upstream.ok) {
+      const msg = data?.error?.message || data?.message || `HTTP ${upstream.status}`;
+      return res.status(upstream.status >= 400 && upstream.status < 500 ? 400 : 502).json({
+        ok: false, latencyMs, error: `连接失败（${upstream.status}）：${msg}`,
+      });
+    }
+    return res.json({
+      ok: true,
+      latencyMs,
+      model: data?.model || llm.model,
+      usage: data?.usage || null,
+    });
+  } catch (e) {
+    const latencyMs = Date.now() - t0;
+    const msg = e?.name === 'AbortError' ? '连接超时（12 秒无响应）' : (e?.message || '无法连接到上游接口');
+    return res.status(502).json({ ok: false, latencyMs, error: msg });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /* ================= 挂载 ================= */
 
 export function mountModulesApi(app) {
+  app.post('/api/llm/test', llmTestPing);
   app.post('/api/quiz/generate', quizGenerate);
   app.post('/api/quiz/hint', quizHint);
   app.post('/api/quiz/check-draft', express.json({ limit: '5mb' }), quizCheckDraft);

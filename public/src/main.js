@@ -13,6 +13,9 @@ import { initCourseSpace } from './views/course-space.js';
 import { initFocusTimer } from './focus-timer.js';
 import { initWebdav } from './webdav.js';
 import { initTutorial } from './tutorial.js';
+import { installApiUsageTracker, renderApiUsagePanel, subscribeApiUsage } from './api-usage.js';
+
+installApiUsageTracker();
 
 // 拖拽选择时 click 会落在按下/松开的共同祖先上，仅凭 click 目标判断「点外面」会误关面板
 let mouseDownTarget = null;
@@ -150,15 +153,83 @@ for (const [task, id] of Object.entries(ROUTE_SELECTS)) {
 }
 store.subscribe('profiles', syncRoutingSelects);
 
+const LLM_PRESETS = [
+  { label: 'DeepSeek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+  { label: '通义千问', name: '通义千问', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
+  { label: '智谱 GLM', name: '智谱 GLM', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash' },
+  { label: 'Kimi', name: 'Kimi', baseUrl: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k' },
+  { label: 'OpenAI', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+  { label: 'Gemini', name: 'Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash' },
+];
+const presetsBox = byId('llmPresets');
+if (presetsBox) {
+  for (const p of LLM_PRESETS) {
+    const b = el('button', p.label, 'llm-preset');
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      byId('llmName').value = p.name;
+      byId('llmBase').value = p.baseUrl;
+      byId('llmModel').value = p.model;
+      byId('llmKey').focus();
+    });
+    presetsBox.appendChild(b);
+  }
+}
+
+const apiUsageBlock = byId('apiUsageBlock');
+const llmTestStatus = byId('llmTestStatus');
+subscribeApiUsage(() => {
+  if (llmOverlay.classList.contains('open')) renderApiUsagePanel(apiUsageBlock);
+});
+
 export function openLlmModal() {
   editId = store.getActiveId();
   syncProfileSelect();
   syncRoutingSelects();
   fillLlmFields(store.getProfiles().find(p => p.id === editId));
   syncLlmStatus();
+  if (llmTestStatus) { llmTestStatus.textContent = ''; llmTestStatus.classList.remove('err'); }
+  renderApiUsagePanel(apiUsageBlock);
   llmOverlay.classList.add('open');
   setTimeout(() => byId('llmBase').focus(), 120);
 }
+
+byId('llmTest')?.addEventListener('click', async () => {
+  const baseUrl = byId('llmBase').value.trim().replace(/\/+$/, '');
+  const apiKey = byId('llmKey').value.trim();
+  const model = byId('llmModel').value.trim();
+  if (!baseUrl || !apiKey || !model) {
+    llmTestStatus.textContent = '请先填写接口地址、API Key 与模型名称后再测试';
+    llmTestStatus.classList.add('err');
+    return;
+  }
+  const btn = byId('llmTest');
+  btn.disabled = true;
+  llmTestStatus.classList.remove('err');
+  llmTestStatus.textContent = '正在测试连通性…';
+  try {
+    const res = await fetch('/api/llm/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ baseUrl, apiKey, model }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      llmTestStatus.textContent = data.error || `连接失败（HTTP ${res.status}）`;
+      llmTestStatus.classList.add('err');
+    } else {
+      const tok = data.usage?.total_tokens ? ` · 消耗 ${data.usage.total_tokens} tokens` : '';
+      llmTestStatus.textContent = `✓ 连接成功 · ${data.latencyMs} ms（${data.model || model}${tok}）`;
+      llmTestStatus.classList.remove('err');
+    }
+  } catch (e) {
+    llmTestStatus.textContent = `网络错误：${e.message}`;
+    llmTestStatus.classList.add('err');
+  } finally {
+    btn.disabled = false;
+    renderApiUsagePanel(apiUsageBlock);
+  }
+});
 
 byId('llmBtn').addEventListener('click', openLlmModal);
 byId('llmCancel').addEventListener('click', closeModals);

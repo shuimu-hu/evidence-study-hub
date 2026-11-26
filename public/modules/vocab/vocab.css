@@ -1146,6 +1146,21 @@
   background: color-mix(in srgb, var(--ok) 12%, transparent); font-weight: 600;
 }
 
+/* ---------------- 自定义作文导入面板 ---------------- */
+
+.vocab-root .vc-essay-import {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px 16px; margin-bottom: 14px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+}
+.vocab-root .vc-essay-imp-head {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.vocab-root .vc-essay-imp-head strong { flex: 1; font-size: 13.5px; }
+.vocab-root .vc-essay-imp-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.vocab-root .vc-essay-imp-row .vc-input { flex: 1 1 180px; }
+.vocab-root .vc-essay-imp-foot { display: flex; justify-content: flex-end; gap: 8px; }
+
 /* ---------------- 自定义作文目录条（替代丑陋系统原生 86 行 select） ---------------- */
 
 .vocab-root .vc-essay-picker-wrap { margin-bottom: 14px; }

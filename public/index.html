@@ -444,6 +444,7 @@
       <h3 id="llmTitle">模型与工具设置</h3>
       <p class="llm-hint"><span class="llm-status" id="llmStatus">未配置模型</span><br>「一手检索」直连模式无需任何配置。配置兼容 OpenAI 接口的模型后：一手检索可切换 AI 对话并自动调用检索工具；依据核查将使用当前激活配置（服务端 .env 可作兜底）；辅助学习、循证刷题与英语词卡的 AI 引导 / 出题 / 批改同样复用当前激活配置，未配置时自动降级为本地体验；课表「截图识课表」使用识图模型。思考等级按 reasoning_effort / thinking 参数下发，接口不支持时自动按默认重试。密钥仅保存在本机浏览器，只发送到你填写的接口地址；Tavily key 仅用于搜索增强。</p>
       <div class="f-row"><label for="llmProfile">已存模型配置</label><div class="llm-profile-row"><select id="llmProfile"></select><button class="m-btn" id="llmNew" type="button">新增</button></div></div>
+      <div class="llm-presets" id="llmPresets" role="group" aria-label="常用厂商一键预设"></div>
       <div class="f-row"><label for="llmName">配置名称</label><input id="llmName" placeholder="如：DeepSeek 官方（留空则用模型名）" maxlength="40"></div>
       <div class="f-row"><label for="llmBase">接口地址（Base URL）</label><input id="llmBase" placeholder="https://api.openai.com/v1" maxlength="200"></div>
       <div class="f-row"><label for="llmKey">API Key</label><input id="llmKey" type="password" placeholder="sk-…" maxlength="200" autocomplete="off"></div>
@@ -457,7 +458,9 @@
         <div class="f-row"><label for="routeReasoning">推理核查模型（依据核查 / 辅助学习 / 刷题解析 / 作文批改）</label><select id="routeReasoning"></select></div>
         <div class="f-row"><label for="routeVision">识图模型（草稿纸 AI 查草稿）</label><select id="routeVision"></select></div>
       </details>
-      <div class="m-actions"><button class="m-btn reset" id="llmClear">删除该模型</button><button class="m-btn" id="llmCancel">取消</button><button class="m-btn primary" id="llmSave">保存</button></div>
+      <p class="bk-status" id="llmTestStatus" role="status"></p>
+      <div class="m-actions"><button class="m-btn reset" id="llmClear">删除该模型</button><button class="m-btn" id="llmTest" type="button">测试连接</button><button class="m-btn" id="llmCancel">取消</button><button class="m-btn primary" id="llmSave">保存</button></div>
+      <div class="usage-block" id="apiUsageBlock"></div>
       <div class="backup-block">
         <div class="bk-head"><span>全站学习档案备份</span><span class="bk-safe">不含 API Key</span></div>
         <p class="bk-hint">一键导出课表、复习卡、检索对话、刷题记录与草稿纸、词卡进度、辅助学习会话、DDL、专注记录与本地材料库为一个 JSON 文件；换浏览器或换电脑后导入即可完整恢复。模型密钥与 Tavily Key 不会被导出。</p>
