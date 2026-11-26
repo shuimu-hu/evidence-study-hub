@@ -69,6 +69,20 @@
 }
 
 .vocab-root .vc-tab:hover { color: var(--text); background: var(--hover); }
+.vocab-root .vc-tab:focus { outline: none; }
+.vocab-root .vc-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.vocab-root .vc-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 
 .vocab-root .vc-tab.active {
   background: transparent;
@@ -374,6 +388,15 @@
 }
 
 .vocab-root .vc-back:hover { color: var(--accent); background: var(--hover); }
+
+.vocab-root .vc-study-book {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text);
+  padding: 0 10px 0 4px;
+  border-right: 1px solid var(--border);
+  white-space: nowrap;
+}
 
 .vocab-root .vc-study-select {
   max-width: 220px;
@@ -1093,15 +1116,100 @@
 .vocab-root .vc-jumpquiz { margin-top: 7px; color: var(--accent); }
 
 .vocab-root .vc-deep-root { min-width: 0; }
-.vocab-root .vc-dl-modes { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
-.vocab-root .vc-dl-mode {
-  background: var(--surface); color: var(--text); border: 1px solid var(--border);
-  border-radius: 999px; padding: 8px 16px; font-size: 13px; cursor: pointer;
+.vocab-root .vc-dl-modes {
+  display: inline-flex; gap: 4px; padding: 3px; margin-bottom: 14px;
+  background: var(--surface2); border: 1px solid var(--border); border-radius: 9px;
 }
-.vocab-root .vc-dl-mode.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+.vocab-root .vc-dl-mode {
+  background: transparent; color: var(--muted); border: 0;
+  border-radius: 6px; padding: 6px 14px; font-size: 13px; font-weight: 550; cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.vocab-root .vc-dl-mode:hover { color: var(--text); }
+.vocab-root .vc-dl-mode.active { background: var(--surface); color: var(--text); font-weight: 650; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
 .vocab-root .vc-dl-content { min-width: 0; }
 .vocab-root .vc-dl-content > * { min-width: 0; }
-.vocab-root .vc-dl-picker { max-width: 100%; margin-bottom: 10px; }
+.vocab-root .vc-dl-picker { max-width: 100%; margin-bottom: 12px; }
+.vocab-root .vc-dl-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.vocab-root .vc-dl-pill {
+  background: var(--surface); color: var(--muted);
+  border: 1px solid var(--border); border-radius: 8px;
+  padding: 5px 11px; font-size: 12px; font-weight: 550; cursor: pointer;
+  font-variant-numeric: tabular-nums; transition: all 0.15s;
+}
+.vocab-root .vc-dl-pill:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface2); }
+.vocab-root .vc-dl-pill.active {
+  color: var(--accent); border-color: var(--brand-line); background: var(--brand-soft); font-weight: 650;
+}
+.vocab-root .vc-dl-hlbtn.active {
+  color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+  background: color-mix(in srgb, var(--ok) 12%, transparent); font-weight: 600;
+}
+
+/* ---------------- 自定义作文目录条（替代丑陋系统原生 86 行 select） ---------------- */
+
+.vocab-root .vc-essay-picker-wrap { margin-bottom: 14px; }
+.vocab-root .vc-essay-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px 12px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 10px;
+}
+.vocab-root .vc-essay-cur {
+  flex: 1 1 280px; min-width: 0; display: flex; align-items: center; gap: 8px;
+  background: transparent; border: 0; padding: 2px 0; text-align: left;
+  color: var(--text); cursor: pointer;
+}
+.vocab-root .vc-essay-cur-title {
+  flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.vocab-root .vc-essay-cur-caret { flex: 0 0 auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.vocab-root .vc-essay-cur:hover .vc-essay-cur-caret { color: var(--accent); }
+.vocab-root .vc-essay-nav { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.vocab-root .vc-essay-pos { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 44px; text-align: center; }
+.vocab-root .vc-essay-drawer {
+  margin-top: 8px; padding: 10px; max-height: 280px; overflow-y: auto;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+}
+@media (max-width: 720px) { .vocab-root .vc-essay-drawer { grid-template-columns: 1fr; } }
+.vocab-root .vc-essay-opt {
+  display: flex; flex-direction: column; gap: 2px; text-align: left;
+  padding: 8px 10px; border-radius: 8px; cursor: pointer;
+  background: transparent; border: 1px solid transparent; color: var(--text);
+  transition: background 0.14s, border-color 0.14s;
+}
+.vocab-root .vc-essay-opt:hover { background: var(--surface2); border-color: var(--border); }
+.vocab-root .vc-essay-opt.active { background: var(--brand-soft); border-color: var(--brand-line); }
+.vocab-root .vc-essay-opt-tag { font-size: 10.5px; font-weight: 700; color: var(--accent); }
+.vocab-root .vc-essay-opt-name { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vocab-root .vc-essay-opt-sub { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------------- 自由英文精读与划词查词台 ---------------- */
+
+.vocab-root .vc-lookup-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px 14px; flex-wrap: wrap;
+  padding-bottom: 14px; margin-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+.vocab-root .vc-lookup-switch { display: flex; gap: 6px; flex-wrap: wrap; }
+.vocab-root .vc-lookup-custom { margin-bottom: 16px; }
+.vocab-root .vc-lookup-canvas {
+  max-width: 760px; margin: 0 auto; padding: 12px 4px 28px;
+}
+.vocab-root .vc-lookup-kicker {
+  font-size: 11.5px; font-weight: 600; color: var(--muted);
+  margin-bottom: 14px; letter-spacing: 0.03em;
+}
+.vocab-root .vc-lookup-para {
+  margin: 0 0 16px;
+  font-family: var(--serif);
+  font-size: 18px;
+  line-height: 1.95;
+  color: var(--text);
+  user-select: text;
+}
 .vocab-root .vc-dl-nav { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 14px; }
 .vocab-root .vc-dl-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .vocab-root .vc-dl-card,

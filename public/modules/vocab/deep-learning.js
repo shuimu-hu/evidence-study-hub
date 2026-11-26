@@ -120,10 +120,9 @@ export function mountDeepLearning(rootEl, hooks = {}) {
     stopSpeech();
     if (lookupUninstall) { lookupUninstall(); lookupUninstall = null; }
     rootEl.textContent = '';
-    rootEl.appendChild(el('div', 'vc-tip', '免 API Key 全可用：长难句拆解、逐句翻译自测、浏览器语音精听与挖空判分均在本机完成。'));
     const modeBar = el('div', 'vc-dl-modes');
-    modeBar.appendChild(btn('vc-dl-mode' + (state.mode === 'sentence' ? ' active' : ''), '📚 长难句精读', () => setMode('sentence')));
-    modeBar.appendChild(btn('vc-dl-mode' + (state.mode === 'listening' ? ' active' : ''), '🎧 精听挖空', () => setMode('listening')));
+    modeBar.appendChild(btn('vc-dl-mode' + (state.mode === 'sentence' ? ' active' : ''), '长难句精读', () => setMode('sentence')));
+    modeBar.appendChild(btn('vc-dl-mode' + (state.mode === 'listening' ? ' active' : ''), '精听挖空', () => setMode('listening')));
     rootEl.appendChild(modeBar);
     const content = el('div', 'vc-dl-content');
     rootEl.appendChild(content);
@@ -154,13 +153,17 @@ export function mountDeepLearning(rootEl, hooks = {}) {
 
   function renderSentenceMode(content) {
     const item = currentSentence();
-    const picker = select('vc-select wide vc-dl-picker', corpus.sentences.map((s, i) => ({
-      value: i, label: `${String(i + 1).padStart(2, '0')} · [${s.level}] ${s.tag}`,
-    })), state.sentenceIndex, value => {
-      state.sentenceIndex = Number(value);
-      render();
-    });
+    const picker = el('div', 'vc-dl-picker vc-dl-pills');
+    picker.setAttribute('role', 'tablist');
     picker.setAttribute('aria-label', '选择长难句');
+    corpus.sentences.forEach((s, i) => {
+      const shortTag = String(s.tag || '').split(/[·・]/)[0].trim();
+      const b = btn('vc-dl-pill' + (i === state.sentenceIndex ? ' active' : ''), `${String(i + 1).padStart(2, '0')} · ${shortTag}`, () => {
+        state.sentenceIndex = i;
+        render();
+      }, `[${s.level}] ${s.tag}`);
+      picker.appendChild(b);
+    });
     content.appendChild(picker);
 
     const nav = el('div', 'vc-dl-nav');
@@ -180,13 +183,13 @@ export function mountDeepLearning(rootEl, hooks = {}) {
     card.appendChild(meta);
 
     const tools = el('div', 'vc-dl-tools');
-    const highlightBtn = btn('vc-btn small' + (state.highlight ? ' primary' : ''), state.highlight ? '✓ 语法主干高亮：开' : '语法主干高亮：关', () => {
+    const highlightBtn = btn('vc-btn small vc-dl-hlbtn' + (state.highlight ? ' active' : ''), state.highlight ? '✓ 主干高亮：开' : '主干高亮：关', () => {
       state.highlight = !state.highlight;
       render();
     });
     highlightBtn.setAttribute('aria-pressed', String(state.highlight));
     tools.appendChild(highlightBtn);
-    tools.appendChild(btn('vc-btn small', '🔊 朗读本句', () => speakText(item.sentence)));
+    tools.appendChild(btn('vc-btn small', '♪ 朗读本句', () => speakText(item.sentence)));
     tools.appendChild(btn('vc-btn small', '存复习卡', () => {
       hooks.onSaveReviewCard?.({
         front: item.sentence,
@@ -371,14 +374,17 @@ export function mountDeepLearning(rootEl, hooks = {}) {
 
   function renderListeningMode(content) {
     const passage = currentPassage();
-    const picker = select('vc-select wide vc-dl-picker', corpus.passages.map((item, index) => ({
-      value: index, label: `${String(index + 1).padStart(2, '0')} · [${item.level}] ${item.title}`,
-    })), state.passageIndex, value => {
-      state.passageIndex = Number(value);
-      state.lineIndex = 0;
-      render();
-    });
+    const picker = el('div', 'vc-dl-picker vc-dl-pills');
+    picker.setAttribute('role', 'tablist');
     picker.setAttribute('aria-label', '选择精听短文');
+    corpus.passages.forEach((item, index) => {
+      const b = btn('vc-dl-pill' + (index === state.passageIndex ? ' active' : ''), `${String(index + 1).padStart(2, '0')} · ${item.title}`, () => {
+        state.passageIndex = index;
+        state.lineIndex = 0;
+        render();
+      }, `[${item.level}] ${item.title}`);
+      picker.appendChild(b);
+    });
     content.appendChild(picker);
 
     const lineNav = el('div', 'vc-dl-nav');
@@ -392,7 +398,7 @@ export function mountDeepLearning(rootEl, hooks = {}) {
     content.appendChild(lineNav);
 
     const player = el('section', 'vc-dl-player');
-    player.appendChild(el('h3', null, `🎧 ${passage.title}`));
+    player.appendChild(el('h3', null, passage.title));
     const controls = el('div', 'vc-dl-playercontrols');
     const playBtn = btn('vc-btn primary', state.paused ? '继续播放' : '▶ 播放', () => {
       if (!('speechSynthesis' in window)) { toast('当前浏览器不支持 Web Speech API，仍可对照原文完成听写', 'warn'); return; }
@@ -405,7 +411,7 @@ export function mountDeepLearning(rootEl, hooks = {}) {
       speakCurrentLine(playBtn, pauseBtn, status);
     });
     playBtn.disabled = state.playing && !state.paused;
-    const pauseBtn = btn('vc-btn', state.paused ? '▶ 继续' : '⏸ 暂停', () => {
+    const pauseBtn = btn('vc-btn', state.paused ? '▶ 继续' : '❚❚ 暂停', () => {
       if (!state.playing) return;
       if (state.paused) {
         window.speechSynthesis.resume();
@@ -417,7 +423,7 @@ export function mountDeepLearning(rootEl, hooks = {}) {
       renderPlayerState(playBtn, pauseBtn, status);
     });
     pauseBtn.disabled = !state.playing;
-    controls.append(playBtn, pauseBtn, btn('vc-btn', '⏹ 停止', () => {
+    controls.append(playBtn, pauseBtn, btn('vc-btn', '■ 停止', () => {
       stopSpeech();
       renderPlayerState(playBtn, pauseBtn, status);
     }));

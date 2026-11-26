@@ -623,7 +623,9 @@ export function mountVocabModule(rootEl, hooks = {}) {
   panels.cards.appendChild(cardArea);
 
   const backHubBtn = btn('vc-back', '← 返回书架', () => switchTab('hub'));
-  const bookSelect = el('select', 'vc-select vc-study-select');
+  const studyBookTitle = el('span', 'vc-study-book', 'CET-4 四级');
+  const bookSelect = el('select', 'vc-select vc-sr-only');
+  bookSelect.setAttribute('aria-label', '当前词书');
   bookSelect.addEventListener('change', async () => {
     view.bookId = bookSelect.value;
     await reloadBook();
@@ -663,6 +665,8 @@ export function mountVocabModule(rootEl, hooks = {}) {
     }
     bookSelect.value = opts.some(([v]) => v === cur) ? cur : 'cet4';
     view.bookId = bookSelect.value;
+    const hit = opts.find(([v]) => v === view.bookId);
+    studyBookTitle.textContent = hit ? hit[1] : view.bookId;
   }
 
   const progressBar = el('div', 'vc-progress');
@@ -672,6 +676,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
   const statChips = el('div', 'vc-chips');
 
   dash.appendChild(backHubBtn);
+  dash.appendChild(studyBookTitle);
   dash.appendChild(bookSelect);
   dash.appendChild(modeBar);
   dash.appendChild(el('span', 'vc-tab-sp'));
@@ -837,7 +842,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
   function renderUnitDone() {
     const st = unitStats();
     const done = el('div', 'vc-empty vc-unitdone');
-    done.appendChild(el('p', 'vc-unitdone-title', `🎉 Unit ${st.idx + 1} 通关！`));
+    done.appendChild(el('p', 'vc-unitdone-title', `Unit ${st.idx + 1} 已完成`));
     done.appendChild(el('p', null, `本关 ${st.slice.length} 词已全部过卡 · 全书已通关 ${st.cleared} / ${st.total} 关`));
     const row = el('div', 'vc-graderow');
     if (st.idx < st.total - 1) {
@@ -848,7 +853,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
         renderMode();
       }));
     }
-    row.appendChild(btn('vc-btn', '🔁 重学本关', () => {
+    row.appendChild(btn('vc-btn', '↺ 重学本关', () => {
       view.queue = st.slice.slice();
       view.qIndex = 0;
       renderMode();
@@ -870,7 +875,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
   function contextCard(entry, compact) {
     if (!entry.contextSentence) return null;
     const box = el('div', compact ? 'vc-ctxcard compact' : 'vc-ctxcard');
-    box.appendChild(el('div', 'vc-ctxlabel', `📖 初遇原句${entry.contextSource ? ' · ' + entry.contextSource : ''}`));
+    box.appendChild(el('div', 'vc-ctxlabel', `◈ 初遇原句${entry.contextSource ? ' · ' + entry.contextSource : ''}`));
     const p = el('div', 'vc-ctxtext');
     appendHighlighted(p, entry.contextSentence, entry.word);
     box.appendChild(p);
@@ -889,7 +894,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
     if (view.queue.length === 0) {
       if (view.unitMode && view.entries.length) { renderUnitDone(); return; }
       const done = el('div', 'vc-empty');
-      done.appendChild(el('p', null, '🎉 当前词书没有待学/待复习的词了，全部安排完毕！'));
+      done.appendChild(el('p', null, '当前词书暂无待学或待复习词条，已全部安排完毕。'));
       done.appendChild(btn('vc-btn', '检查词表', () => { view.mode = 'browse'; renderMode(); }));
       cardArea.appendChild(done);
       return;
@@ -1039,7 +1044,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
     if (view.quizDir === 'en2zh') {
       const q = el('div', 'vc-quizq');
       q.appendChild(el('div', 'vc-word', target.word));
-      q.appendChild(btn('vc-btn small', '🔊 发音', () => speak(target.word, 'en-US')));
+      q.appendChild(btn('vc-btn small', '♪ 发音', () => speak(target.word, 'en-US')));
       wrap.appendChild(q);
     } else {
       wrap.appendChild(el('div', 'vc-quizmeaning', firstMeaning(target)));
@@ -1098,7 +1103,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
     const wrap = el('div', 'vc-spell');
     wrap.appendChild(el('div', 'vc-quizmeaning', firstMeaning(target)));
     const soundRow = el('div', 'vc-soundrow');
-    soundRow.appendChild(btn('vc-btn small', '🔊 听发音拼写', () => speak(target.word, 'en-US')));
+    soundRow.appendChild(btn('vc-btn small', '♪ 听发音拼写', () => speak(target.word, 'en-US')));
     const hintLabel = el('span', 'vc-hint');
     soundRow.appendChild(btn('vc-btn small', '首字母提示', () => {
       view.spellHinted = true;
@@ -1224,7 +1229,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
       const s = store.getSrs(e.word);
       row.appendChild(el('span', `vc-badge ${s ? s.status : 'new'}`, s ? (STATUS_LABEL[s.status] || s.status) : '未学'));
       const actions = el('div', 'vc-rowactions');
-      actions.appendChild(btn('vc-btn tiny', '🔊', () => speak(e.word, 'en-US')));
+      actions.appendChild(btn('vc-btn tiny', '♪', () => speak(e.word, 'en-US')));
       if (view.bookId === 'notebook') {
         actions.appendChild(btn('vc-btn tiny danger', '移除', () => {
           store.removeNotebookWord(e.word);
@@ -1290,8 +1295,8 @@ export function mountVocabModule(rootEl, hooks = {}) {
       }
       fileInput.value = '';
     });
-    ioRow.appendChild(btn('vc-btn small', '📥 导入词书 (.json/.csv/.txt)', () => fileInput.click()));
-    ioRow.appendChild(btn('vc-btn small', '📤 导出学习进度 JSON', () => {
+    ioRow.appendChild(btn('vc-btn small', '⇧ 导入词书 (.json/.csv/.txt)', () => fileInput.click()));
+    ioRow.appendChild(btn('vc-btn small', '⇩ 导出学习进度 JSON', () => {
       download(`vocab-progress-${new Date().toISOString().slice(0, 10)}.json`, store.exportProgress());
       toast('进度已导出');
     }));
@@ -1350,13 +1355,93 @@ export function mountVocabModule(rootEl, hooks = {}) {
   }
 
   const essayFilterBar = el('div', 'vc-essayfilter');
-  const essaySelect = el('select', 'vc-select wide');
+  const essaySelect = el('select', 'vc-select wide vc-sr-only');
+  essaySelect.setAttribute('aria-label', '选择作文题目');
+  const essayPickerWrap = el('div', 'vc-essay-picker-wrap');
+  let essayDrawerOpen = false;
   essaySelect.addEventListener('change', () => {
     view.essayId = essaySelect.value;
     view.cloze = false;
     view.allRevealed = false;
+    renderEssayPicker();
     renderWritingTab();
   });
+
+  function renderEssayPicker() {
+    const list = filteredEssays();
+    const curIdx = Math.max(0, list.findIndex((e) => e.id === view.essayId));
+    const cur = list[curIdx] || currentEssay();
+    essayPickerWrap.textContent = '';
+
+    const bar = el('div', 'vc-essay-bar');
+    const info = el('button', 'vc-essay-cur');
+    info.type = 'button';
+    info.setAttribute('aria-expanded', String(essayDrawerOpen));
+    info.append(
+      el('span', 'vc-badge level', cur.level || 'CET-4'),
+      el('span', 'vc-essay-cur-title', `${cur.topic || cur.source || ''} · ${cur.title}`),
+      el('span', 'vc-essay-cur-caret', essayDrawerOpen ? '收起目录 ⌃' : `全部目录 (${list.length}) ⌄`),
+    );
+    info.addEventListener('click', () => {
+      essayDrawerOpen = !essayDrawerOpen;
+      renderEssayPicker();
+    });
+
+    const nav = el('div', 'vc-essay-nav');
+    const prev = btn('vc-btn tiny', '‹ 上一篇', () => {
+      if (curIdx > 0) {
+        view.essayId = list[curIdx - 1].id;
+        essaySelect.value = view.essayId;
+        view.cloze = false;
+        view.allRevealed = false;
+        renderEssayPicker();
+        renderWritingTab();
+      }
+    });
+    prev.disabled = curIdx <= 0;
+    const next = btn('vc-btn tiny', '下一篇 ›', () => {
+      if (curIdx < list.length - 1) {
+        view.essayId = list[curIdx + 1].id;
+        essaySelect.value = view.essayId;
+        view.cloze = false;
+        view.allRevealed = false;
+        renderEssayPicker();
+        renderWritingTab();
+      }
+    });
+    next.disabled = curIdx >= list.length - 1;
+    nav.append(prev, el('span', 'vc-essay-pos', `${list.length ? curIdx + 1 : 0} / ${list.length}`), next);
+    bar.append(info, nav);
+    essayPickerWrap.appendChild(bar);
+
+    if (essayDrawerOpen) {
+      const drawer = el('div', 'vc-essay-drawer');
+      if (!list.length) {
+        drawer.appendChild(el('div', 'vc-empty', '没有匹配的作文篇目。'));
+      } else {
+        for (const es of list) {
+          const item = el('button', 'vc-essay-opt' + (es.id === view.essayId ? ' active' : ''));
+          item.type = 'button';
+          item.append(
+            el('span', 'vc-essay-opt-tag', es.level || 'CET-4'),
+            el('span', 'vc-essay-opt-name', es.title),
+            el('span', 'vc-essay-opt-sub', es.topic || es.source || ''),
+          );
+          item.addEventListener('click', () => {
+            view.essayId = es.id;
+            essaySelect.value = es.id;
+            view.cloze = false;
+            view.allRevealed = false;
+            essayDrawerOpen = false;
+            renderEssayPicker();
+            renderWritingTab();
+          });
+          drawer.appendChild(item);
+        }
+      }
+      essayPickerWrap.appendChild(drawer);
+    }
+  }
 
   function rebuildEssayOptions() {
     const list = filteredEssays();
@@ -1368,6 +1453,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
     }
     if (!list.some((e) => e.id === view.essayId)) view.essayId = list[0]?.id || ESSAYS[0].id;
     essaySelect.value = view.essayId;
+    renderEssayPicker();
   }
 
   function rebuildEssayFilterBar() {
@@ -1420,6 +1506,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
   writingGrid.appendChild(writingLeft);
   writingGrid.appendChild(writingRight);
   panels.writing.appendChild(essayFilterBar);
+  panels.writing.appendChild(essayPickerWrap);
   panels.writing.appendChild(essaySelect);
   panels.writing.appendChild(writingGrid);
 
@@ -1476,7 +1563,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
 
     if (essay.prompt) {
       const dir = el('div', 'vc-essayprompt');
-      dir.appendChild(el('div', 'vc-subtitle', '📋 真题审题要求（Directions）'));
+      dir.appendChild(el('div', 'vc-subtitle', '真题审题要求（Directions）'));
       dir.appendChild(el('p', 'vc-para', essay.prompt));
       writingLeft.appendChild(dir);
     }
@@ -1488,7 +1575,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
     }
 
     const toolRow = el('div', 'vc-essaytools');
-    const clozeBtn = btn('vc-btn small', view.cloze ? '退出挖空模式' : '🕳️ 一键挖空背诵', () => {
+    const clozeBtn = btn('vc-btn small', view.cloze ? '退出挖空模式' : '一键挖空背诵', () => {
       view.cloze = !view.cloze;
       view.allRevealed = false;
       renderWritingTab();
@@ -1502,10 +1589,10 @@ export function mountVocabModule(rootEl, hooks = {}) {
       }));
       toolRow.appendChild(btn('vc-btn small', '✅ 完成默背打卡', () => {
         store.saveWritingRecord({ type: 'recite', essayId: essay.id, title: essay.title, level: essay.level });
-        toast('默背打卡成功，已连续记录 🔥');
+        toast('默背打卡成功，已记录今日进度');
       }));
     }
-    toolRow.appendChild(btn('vc-btn small', '🔊 整段跟读', () => speak(essay.paragraphs.join(' '), 'en-US')));
+    toolRow.appendChild(btn('vc-btn small', '♪ 整段跟读', () => speak(essay.paragraphs.join(' '), 'en-US')));
     toolRow.appendChild(btn('vc-btn small', '⏹ 停止', () => { try { window.speechSynthesis?.cancel(); } catch { /* 忽略 */ } }));
     writingLeft.appendChild(toolRow);
 
@@ -1518,7 +1605,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
         rebuildBookOptions();
       },
     });
-    writingLeft.appendChild(el('div', 'vc-tip', '💡 在范文中划选任意英文单词即可秒查词库并加入生词本。'));
+    writingLeft.appendChild(el('div', 'vc-tip', '提示：在范文中划选任意英文单词即可查词并加入生词本。'));
 
     if (essay.sentences?.length) {
       writingLeft.appendChild(el('div', 'vc-subtitle', '黄金句型（可存入统一复习卡）'));
@@ -1658,7 +1745,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
       box.appendChild(row);
     }
     if (Array.isArray(data.strengths) && data.strengths.length) {
-      box.appendChild(el('div', 'vc-subtitle', '✨ 亮点'));
+      box.appendChild(el('div', 'vc-subtitle', '表达亮点'));
       for (const s of data.strengths) box.appendChild(el('div', 'vc-ailine ok', String(s)));
     }
     if (Array.isArray(data.errors) && data.errors.length) {
@@ -1696,27 +1783,36 @@ export function mountVocabModule(rootEl, hooks = {}) {
       }
     }
     if (data.feedback) {
-      box.appendChild(el('div', 'vc-subtitle', '📌 提升建议'));
+      box.appendChild(el('div', 'vc-subtitle', '提升建议'));
       for (const line of String(data.feedback).split('\n')) {
         if (line.trim()) box.appendChild(el('div', 'vc-ailine', line.trim()));
       }
     }
   }
 
-  /* ================= Tab 3 划词查词演示 ================= */
+  /* ================= Tab 3 自由英文精读与划词查词台 ================= */
 
   const DEMO_PARAS = [
     {
-      label: 'CET-4 难度 · 校园生活',
+      id: 'campus',
+      label: 'CET-4 · 校园生活',
       text: 'University life offers students a precious opportunity to broaden their horizons. Besides attending lectures, many students participate in voluntary activities, which cultivate their sense of responsibility. However, some freshmen find it difficult to balance academic study and social activities. Experts suggest that they should establish a reasonable schedule and stick to it. Only in this way can they make the most of their college years and prepare adequately for their future careers.'
     },
     {
-      label: 'CET-6 难度 · 科技评论',
+      id: 'tech',
+      label: 'CET-6 · 科技评论',
       text: 'The proliferation of artificial intelligence has sparked heated debate about its implications for employment. Optimists maintain that automation will eliminate tedious tasks and generate unprecedented opportunities, whereas pessimists warn that substantial numbers of workers may be displaced. Nevertheless, history demonstrates that technological revolutions ultimately enhance productivity rather than diminish it. The crucial challenge lies in equipping the workforce with adaptable skills through continuous education.'
+    },
+    {
+      id: 'paper',
+      label: '学术摘要 · 循证方法',
+      text: 'Reproducibility remains a cornerstone of empirical inquiry across computational and clinical disciplines. When observational findings are conflated with causal claims, downstream interventions often fail to replicate in randomized cohorts. Pre-registered protocols, transparent data curation, and rigorous sensitivity analyses help researchers distinguish robust signals from spurious correlations.'
     },
   ];
 
   let lookupUninstalls = [];
+  let lookupMode = 'campus';
+  let customLookupText = '';
 
   function renderLookupTab() {
     const panel = panels.lookup;
@@ -1724,42 +1820,92 @@ export function mountVocabModule(rootEl, hooks = {}) {
     for (const u of lookupUninstalls) u();
     lookupUninstalls = [];
 
-    panel.appendChild(el('div', 'vc-tip', '🖱️ 用鼠标划选下面段落中的任意英文单词（含 -s/-ed/-ing 等变形），即刻弹出本地 13,582 词库（CET-4 / CET-6 / 考研）释义卡片，支持发音与一键加入生词本，并自动保存「初遇原句 + 来源」。全站各模块与作文范文区同样默认启用。'));
-
+    const head = el('div', 'vc-lookup-head');
     const nbCount = el('div', 'vc-chips');
-    panel.appendChild(nbCount);
     const refreshNb = () => {
       nbCount.textContent = '';
       const nb = store.getState().notebook;
-      nbCount.appendChild(el('span', 'vc-chip streak', `📚 生词本当前 ${nb.length} 词`));
-      const goBtn = btn('vc-btn small', '去生词本复习 →', async () => {
+      nbCount.appendChild(el('span', 'vc-chip streak', `生词本 · ${nb.length} 词`));
+      const goBtn = btn('vc-btn tiny', '去生词本复习 →', async () => {
         view.bookId = 'notebook';
         view.mode = 'card';
         view.queue = [];
-        rebuildBookOptions();
+        await rebuildBookOptions();
         switchTab('cards');
         await reloadBook();
       });
       nbCount.appendChild(goBtn);
-      for (const e of nb.slice(0, 8)) nbCount.appendChild(el('span', 'vc-chip hit', e.word));
+      for (const e of nb.slice(0, 6)) nbCount.appendChild(el('span', 'vc-chip hit', e.word));
     };
     refreshNb();
     view._refreshNb = refreshNb;
 
+    const switcher = el('div', 'vc-lookup-switch');
     for (const d of DEMO_PARAS) {
-      const box = el('div', 'vc-demobox');
-      box.appendChild(el('div', 'vc-subtitle', d.label));
-      const p = el('p', 'vc-para', d.text);
-      box.appendChild(p);
-      panel.appendChild(box);
-      lookupUninstalls.push(installWordLookup(box, {
+      switcher.appendChild(btn('vc-mode small' + (lookupMode === d.id ? ' active' : ''), d.label, () => {
+        lookupMode = d.id;
+        renderLookupTab();
+      }));
+    }
+    switcher.appendChild(btn('vc-mode small' + (lookupMode === 'custom' ? ' active' : ''), '+ 自定义英文段落', () => {
+      lookupMode = 'custom';
+      renderLookupTab();
+    }));
+
+    head.append(switcher, nbCount);
+    panel.appendChild(head);
+
+    if (lookupMode === 'custom') {
+      const editor = el('div', 'vc-lookup-custom');
+      const ta = el('textarea', 'vc-textarea');
+      ta.rows = 5;
+      ta.placeholder = '粘贴任意英文论文摘要、外刊或阅读段落，下方即刻生成可划词精读区…';
+      ta.value = customLookupText;
+      ta.addEventListener('input', () => {
+        customLookupText = ta.value;
+        renderCustomCanvas();
+      });
+      ta.addEventListener('keydown', (e) => e.stopPropagation());
+      editor.appendChild(ta);
+      panel.appendChild(editor);
+
+      const canvas = el('article', 'vc-lookup-canvas');
+      panel.appendChild(canvas);
+      const renderCustomCanvas = () => {
+        canvas.textContent = '';
+        const txt = customLookupText.trim();
+        if (!txt) {
+          canvas.appendChild(el('p', 'vc-muted', '在上方粘贴英文段落后，用鼠标划选任意单词即可查词并收进生词本。'));
+          return;
+        }
+        canvas.appendChild(el('div', 'vc-lookup-kicker', '自定义精读文本 · 划选单词即时查词'));
+        for (const para of txt.split(/\n+/).filter(Boolean)) {
+          canvas.appendChild(el('p', 'vc-lookup-para', para));
+        }
+      };
+      renderCustomCanvas();
+      lookupUninstalls.push(installWordLookup(canvas, {
         onAdded: (entry) => {
           toast(`已加入生词本：${entry.word}`);
-          rebuildBookOptions();
+          void rebuildBookOptions();
           refreshNb();
         },
       }));
+      return;
     }
+
+    const active = DEMO_PARAS.find((d) => d.id === lookupMode) || DEMO_PARAS[0];
+    const canvas = el('article', 'vc-lookup-canvas');
+    canvas.appendChild(el('div', 'vc-lookup-kicker', `${active.label} · 鼠标划选任意英文词即可查释义并收进生词本`));
+    canvas.appendChild(el('p', 'vc-lookup-para', active.text));
+    panel.appendChild(canvas);
+    lookupUninstalls.push(installWordLookup(canvas, {
+      onAdded: (entry) => {
+        toast(`已加入生词本：${entry.word}`);
+        void rebuildBookOptions();
+        refreshNb();
+      },
+    }));
   }
 
   /* ---------------- 全局快捷键 ---------------- */
