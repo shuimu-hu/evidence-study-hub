@@ -1427,7 +1427,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     } else {
       const md = [
         `# 错题复盘 · ${qs ? '错题本汇总' : (bank()?.name || S.bankId)}`,
-        `>导出于 ${today()} · 共 ${rows.length} 题 · 连续掌握 ${MASTER_TARGET} 次自动出库`,
+        `> 导出于 ${today()} · 共 ${rows.length} 题 · 连续掌握 ${MASTER_TARGET} 次自动出库`,
         ''
       ];
       for (const r of rows) {
@@ -1439,7 +1439,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
           `- 复盘笔记：${r.note || '（未填写）'}`,
           `- 消灭进度：${r.prog}`,
           r.source ? `- 出处：${r.source}` : null, '',
-          r.expl ? `>解析：${r.expl.replace(/\n+/g, '\n> ')}` : '', '');
+          r.expl ? `> 解析：${r.expl.replace(/\n+/g, '\n> ')}` : '', '');
       }
       downloadBlob(md.filter(x => x != null).join('\n'), 'text/markdown;charset=utf-8', `mistakes-review-${S.bankId}-${today()}.md`);
     }
@@ -1892,56 +1892,96 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     wrap.append(lines, ta);
     syncLines();
     const runOut = h('div', { class: 'qz-code-results', style: 'display:none' });
-    const runJsTests = () => {
-      runOut.style.display = '';
-      runOut.textContent = '';
-      const fnName = q.fnName || (q.starterCode.match(/function\s+([a-zA-Z_$][\w$]*)/) || [])[1] || '';
-      if (!fnName || !q.tests?.length) {
-        runOut.append(h('div', { class: 'qz-code-res-head warn', text: '当前题目未配置自动判题样例，可点击下方对照参考实现自评。' }));
-        return;
-      }
+    const judgeCode = (code, fnName, tests) => {
       let fn;
       try {
         // eslint-disable-next-line no-new-func
-        fn = new Function('"use strict";\n' + ta.value + '\nreturn typeof ' + fnName + ' === "function" ? ' + fnName + ' : null;')();
+        fn = new Function('"use strict";\n' + code + '\nreturn typeof ' + fnName + ' === "function" ? ' + fnName + ' : null;')();
       } catch (err) {
-        runOut.append(h('div', { class: 'qz-code-res-head bad', text: '语法错误：' + (err?.message || String(err)) }));
-        return;
+        return { syntaxError: err?.message || String(err) };
       }
-      if (typeof fn !== 'function') {
-        runOut.append(h('div', { class: 'qz-code-res-head bad', text: `未找到函数 ${fnName}(...)，请保留初始函数签名。` }));
-        return;
-      }
-      const t0 = performance.now();
+      if (typeof fn !== 'function') return { noFn: true };
+      const t0 = Date.now();
       let passed = 0;
-      const list = h('div', { class: 'qz-code-res-list' });
-      q.tests.forEach((tc, i) => {
+      const cases = tests.map(tc => {
         let actual, errMsg = '';
         try {
-          const cloned = JSON.parse(JSON.stringify(tc.args));
-          actual = fn(...cloned);
+          actual = fn(...JSON.parse(JSON.stringify(tc.args)));
         } catch (err) {
           errMsg = err?.message || String(err);
         }
         const ok = !errMsg && JSON.stringify(actual) === JSON.stringify(tc.expected);
         if (ok) passed++;
-        const row = h('div', { class: 'qz-code-case ' + (ok ? 'ok' : 'bad') },
-          h('span', { class: 'qz-code-case-tag', text: ok ? `✓ 用例 ${i + 1}` : `✗ 用例 ${i + 1}` }),
-          h('span', { class: 'qz-code-case-io', text: `输入: ${JSON.stringify(tc.args).slice(1, -1)}` }));
-        if (!ok) {
+        return { ok, args: tc.args, expected: tc.expected, actual, errMsg };
+      });
+      return { passed, total: tests.length, ms: Date.now() - t0, cases };
+    };
+    const renderRun = (res, fnName) => {
+      runOut.style.display = '';
+      runOut.textContent = '';
+      if (res.syntaxError) {
+        runOut.append(h('div', { class: 'qz-code-res-head bad', text: '语法错误：' + res.syntaxError }));
+        return;
+      }
+      if (res.noFn) {
+        runOut.append(h('div', { class: 'qz-code-res-head bad', text: `未找到函数 ${fnName}(...)，请保留初始函数签名。` }));
+        return;
+      }
+      if (res.timeout) {
+        runOut.append(h('div', { class: 'qz-code-res-head bad', text: '运行超过 3 秒已强制终止：请检查是否存在死循环或过大的递归。' }));
+        toast('判题超时，沙箱已终止', 'warn', 2400);
+        return;
+      }
+      const list = h('div', { class: 'qz-code-res-list' });
+      res.cases.forEach((c, i) => {
+        const row = h('div', { class: 'qz-code-case ' + (c.ok ? 'ok' : 'bad') },
+          h('span', { class: 'qz-code-case-tag', text: c.ok ? `✓ 用例 ${i + 1}` : `✗ 用例 ${i + 1}` }),
+          h('span', { class: 'qz-code-case-io', text: `输入: ${JSON.stringify(c.args).slice(1, -1)}` }));
+        if (!c.ok) {
           row.append(h('span', {
             class: 'qz-code-case-diff',
-            text: errMsg ? `运行报错: ${errMsg}` : `预期 ${JSON.stringify(tc.expected)} · 实际 ${JSON.stringify(actual)}`
+            text: c.errMsg ? `运行报错: ${c.errMsg}` : `预期 ${JSON.stringify(c.expected)} · 实际 ${JSON.stringify(c.actual)}`
           }));
         }
         list.append(row);
       });
-      const ms = (performance.now() - t0).toFixed(1);
-      const allOk = passed === q.tests.length;
+      const allOk = res.passed === res.total;
       runOut.append(
-        h('div', { class: 'qz-code-res-head ' + (allOk ? 'ok' : 'bad'), text: allOk ? `✓ 全部通过 ${passed}/${q.tests.length} · ${ms} ms` : `通过 ${passed}/${q.tests.length} · ${ms} ms` }),
+        h('div', { class: 'qz-code-res-head ' + (allOk ? 'ok' : 'bad'), text: allOk ? `✓ 全部通过 ${res.passed}/${res.total} · ${res.ms} ms` : `通过 ${res.passed}/${res.total} · ${res.ms} ms` }),
         list);
-      toast(allOk ? `样例全部通过（${passed}/${q.tests.length}）` : `通过 ${passed}/${q.tests.length} 个样例`, allOk ? 'ok' : 'warn', 2000);
+      toast(allOk ? `样例全部通过（${res.passed}/${res.total}）` : `通过 ${res.passed}/${res.total} 个样例`, allOk ? 'ok' : 'warn', 2000);
+    };
+    const runJsTests = () => {
+      const fnName = q.fnName || (q.starterCode.match(/function\s+([a-zA-Z_$][\w$]*)/) || [])[1] || '';
+      runOut.style.display = '';
+      runOut.textContent = '';
+      if (!fnName || !q.tests?.length) {
+        runOut.append(h('div', { class: 'qz-code-res-head warn', text: '当前题目未配置自动判题样例，可点击下方对照参考实现自评。' }));
+        return;
+      }
+      runOut.textContent = '正在沙箱中运行样例…';
+      const code = ta.value, tests = q.tests;
+      let settled = false, worker = null, blobUrl = '', timer = 0;
+      const cleanup = () => {
+        clearTimeout(timer);
+        if (worker) { worker.terminate(); worker = null; }
+        if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = ''; }
+      };
+      const finish = res => { if (settled) return; settled = true; cleanup(); renderRun(res, fnName); };
+      const runSync = () => { if (!settled) finish(judgeCode(code, fnName, tests)); };
+      try {
+        const src = 'const judge = ' + judgeCode.toString() + ';\n' +
+          'self.onmessage = e => { const d = e.data; try { self.postMessage(judge(d.code, d.fnName, d.tests)); } catch (err) { self.postMessage({ syntaxError: "判题结果无法序列化：" + (err && err.message || err) }); } };';
+        blobUrl = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+        worker = new Worker(blobUrl);
+        timer = setTimeout(() => finish({ timeout: true }), 3000);
+        worker.onmessage = e => finish(e.data);
+        worker.onerror = () => { cleanup(); runSync(); };
+        worker.postMessage({ code, fnName, tests });
+      } catch {
+        cleanup();
+        runSync();
+      }
     };
     const headBtns = [
       h('span', { class: 'qz-code-lang', text: q.language || 'javascript' }),
@@ -1950,7 +1990,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     ];
     if (q.tests?.length && (!q.language || q.language === 'javascript')) {
       headBtns.push(h('button', {
-        class: 'qz-btn tiny primary qz-code-run', title: '在本地浏览器沙箱中运行本题样例测试',
+        class: 'qz-btn tiny primary qz-code-run', title: '在本地浏览器沙箱中运行本题样例测试（3 秒超时保护）',
         onclick: runJsTests
       }, '▶ 运行测试'));
     }
