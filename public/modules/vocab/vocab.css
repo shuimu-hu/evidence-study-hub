@@ -39,6 +39,7 @@
 /* ---------------- Tabs（底边线导航，对齐刷题书架，去厚重胶囊框） ---------------- */
 
 .vocab-root .vc-tabs {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -90,15 +91,12 @@
   font-weight: 650;
 }
 
-.vocab-root .vc-tab.active::after {
-  content: "";
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: -5px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--accent);
+/* 页签红线：独立滑块，切换时横向滑动 */
+.vocab-root .vc-tab-ink {
+  position: absolute; left: 0; top: 0; z-index: 1;
+  height: 2px; border-radius: 2px;
+  background: var(--accent); pointer-events: none;
+  transition: transform .32s cubic-bezier(.22, 1, .36, 1), width .32s cubic-bezier(.22, 1, .36, 1);
 }
 
 .vocab-root .vc-tab-sp { flex: 1; }

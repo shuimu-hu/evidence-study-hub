@@ -9,6 +9,8 @@ import * as store from './vocab-store.js';
 import * as packDb from '../../src/pack-db.js';
 import { installWordLookup } from './word-lookup.js';
 import { mountDeepLearning } from './deep-learning.js';
+import { slideTabPanels } from '../../src/tab-slide.js';
+import { createTabInk, syncTabInk } from '../../src/tab-ink.js';
 
 /* ---------------- 内置范文数据（原创编写，结构参考四六级考纲题材） ---------------- */
 
@@ -378,6 +380,8 @@ export function mountVocabModule(rootEl, hooks = {}) {
     tabButtons.set(id, b);
     tabBar.appendChild(b);
   }
+  const TAB_ORDER = tabDefs.map(([id]) => id);
+  const tabInk = createTabInk(tabBar, 'vc-tab-ink', () => [...tabButtons.values()].find(b => b.classList.contains('active')));
   const tabSpacer = el('span', 'vc-tab-sp');
   tabBar.appendChild(tabSpacer);
   if (hooks.onOpenPackHub) {
@@ -401,10 +405,17 @@ export function mountVocabModule(rootEl, hooks = {}) {
     if (scroller) scroller.scrollTop = 0;
   }
 
-  function switchTab(id) {
+  function switchTab(id, { animate = true } = {}) {
+    const prevId = view.tab;
     view.tab = id;
     for (const [tid, b] of tabButtons) b.classList.toggle('active', tid === id);
+    syncTabInk(tabInk, tabButtons.get(id));
     for (const [tid, p] of Object.entries(panels)) p.style.display = tid === id ? '' : 'none';
+    if (animate && prevId !== id) {
+      // 横向页签：下方界面跟随页签顺序一起左右滑动
+      const dir = TAB_ORDER.indexOf(id) > TAB_ORDER.indexOf(prevId) ? 1 : -1;
+      slideTabPanels(rootEl, panels[prevId], panels[id], dir);
+    }
     if (id === 'hub') { void renderHub(); }
     if (id === 'cards') {
       if (bookLoadedId !== view.bookId || !view.entries.length) void reloadBook();
@@ -2140,7 +2151,7 @@ export function mountVocabModule(rootEl, hooks = {}) {
   rebuildEssayFilterBar();
   rebuildEssayOptions();
   renderWritingTab();
-  switchTab('hub');
+  switchTab('hub', { animate: false });
 
   const credits = el('div', 'vc-credits');
   credits.textContent = '词库数据：KyleBing/english-vocabulary (BSD-3-Clause) · 写作评分提示词设计参考：CET6-Full-Process-Learning (MIT) · 详见 assets/THIRD_PARTY_LICENSES.md';

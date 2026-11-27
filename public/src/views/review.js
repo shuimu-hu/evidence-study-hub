@@ -1,6 +1,7 @@
 // 复习中心：统一知识记忆层（SM-2 集中翻卡 / 全部卡片库 / 跨模块学情画像 / Obsidian & Anki 导出）
 import { byId, el } from '../dom.js';
 import * as store from '../store.js';
+import { createTabInk, syncTabInk } from '../tab-ink.js';
 import { gotoQuizQuestion, gotoVocabWord, gotoQuizChapter, getQuizApi, gotoQuizMistakes } from './modules.js';
 
 const DAY_MS = 86400000;
@@ -133,6 +134,7 @@ export function initReview(hub) {
     tabs.append(b);
   }
   const panels = { today: el('div', undefined, 'rv-panel'), library: el('div', undefined, 'rv-panel'), profile: el('div', undefined, 'rv-panel') };
+  const tabInk = createTabInk(tabs, 'rv-tab-ink', () => tabButtons.get(activeTab));
   rootEl.append(head, tabs, panels.today, panels.library, panels.profile);
 
   function syncTabCounts() {
@@ -149,6 +151,7 @@ export function initReview(hub) {
       b.classList.toggle('active', tid === id);
       b.setAttribute('aria-selected', String(tid === id));
     }
+    syncTabInk(tabInk, tabButtons.get(id));
     for (const [tid, p] of Object.entries(panels)) p.hidden = tid !== id;
     if (id === 'today') { rebuildQueue(); renderToday(); }
     if (id === 'library') renderLibrary();

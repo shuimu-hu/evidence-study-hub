@@ -19,6 +19,8 @@
 import { createQuizStore, KIND_LABEL, LAYOUT_LABEL, CAUSE_TAGS, MASTER_TARGET, isSubjectiveKind } from './quiz-store.js';
 import { mountScratchpad } from './scratchpad.js';
 import { parsePassage, extractLocate, extractTranscript, findLocate, loadHighlights, saveHighlights, mergeRanges } from './reading.js';
+import { slideTabPanels } from '../../src/tab-slide.js';
+import { createTabInk, syncTabInk } from '../../src/tab-ink.js';
 
 const DELIMS = [
   { left: '\\[', right: '\\]', display: true },
@@ -190,8 +192,6 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   const btnAi = h('button', { class: 'qz-btn qz-hub-act', title: '从粘贴的讲义 / 复习卡生成练习题（需模型配置）', onclick: openGenerateModal }, '✦ AI 出题');
   const btnImport = h('button', { class: 'qz-btn qz-hub-act', title: '导入自定义题库（JSON / 文本 / 代码算法题）', onclick: openImportModal }, '⇧ 导入题库');
   const btnPacks = h('button', { class: 'qz-btn qz-hub-act', title: '资源包与知识库中心：海量题库在线按需 / 可选离线下载', onclick: () => hooks.onOpenPackHub?.() }, '资源包中心');
-  const btnExport = h('button', { class: 'qz-btn', title: '导出做题进度、错题本、收藏夹与自定义题库', onclick: exportData }, '⇩ 导出数据');
-  const btnRestore = h('button', { class: 'qz-btn', title: '从导出的 JSON 恢复数据', onclick: () => restoreInput.click() }, '⇪ 导入数据');
   const btnSheet = h('button', { class: 'qz-btn', title: '答题卡：总览作答状态，点击跳题', onclick: () => toggleSheet() }, '▦ 答题卡');
   const pad = mountScratchpad({
     onChange: () => { syncPadButtons(); syncCompare(); },
@@ -214,18 +214,42 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   const btnSegMistakes = h('button', { class: 'qz-seg', role: 'tab', onclick: () => openMistakes('mistakes') }, '错题本', segBadgeM);
   const btnSegFav = h('button', { class: 'qz-seg', role: 'tab', onclick: () => openMistakes('favorites') }, '收藏夹', segBadgeF);
   const btnSegInsights = h('button', { class: 'qz-seg', role: 'tab', onclick: () => setSubview('insights') }, '学情分析');
-  const moreMenu = h('div', { class: 'qz-more-menu', style: 'display:none' },
-    h('button', { class: 'qz-btn', title: '打开错题本，生成可打印错题复盘卷（打印 / 另存 PDF / 离线 HTML）', onclick: () => { moreMenu.style.display = 'none'; openMistakes('mistakes'); } }, '⎙ 打印错题复盘单'),
-    btnExport, btnRestore);
-  const moreWrap = h('div', { class: 'qz-more' },
-    h('button', { class: 'qz-btn qz-hub-act', title: '数据导出 / 导入', 'aria-haspopup': 'true', onclick: () => { moreMenu.style.display = moreMenu.style.display === 'none' ? '' : 'none'; } }, '⋯ 数据'),
-    moreMenu);
-  const onMoreOutside = e => { if (!moreWrap.contains(e.target)) moreMenu.style.display = 'none'; };
+  const hubSeg = h('div', { class: 'qz-hubseg', role: 'tablist', 'aria-label': '刷题子界面' }, btnSegHub, btnSegMistakes, btnSegFav, btnSegInsights);
+  const moreMenu = h('div', { class: 'qz-more-menu', role: 'menu', style: 'display:none' },
+    h('button', { class: 'qz-btn', role: 'menuitem', title: '打开错题本，生成可打印错题复盘卷（打印 / 另存 PDF / 离线 HTML）', onclick: () => { setMoreMenu(false); openMistakes('mistakes'); } }, '⎙ 打印错题复盘单'),
+    h('button', { class: 'qz-btn', role: 'menuitem', title: '导出做题进度、错题本、收藏夹与自定义题库', onclick: () => { setMoreMenu(false); exportData(); } }, '⇩ 导出数据'),
+    h('button', { class: 'qz-btn', role: 'menuitem', title: '从导出的 JSON 恢复数据', onclick: () => { setMoreMenu(false); restoreInput.click(); } }, '⇪ 导入数据'));
+  const morePortal = h('div', { class: 'quiz-root qz-menu-portal' }, moreMenu);
+  const btnMore = h('button', { class: 'qz-btn qz-hub-act', title: '数据导出 / 导入', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => setMoreMenu(moreMenu.style.display === 'none') }, '⋯ 数据');
+  const moreWrap = h('div', { class: 'qz-more' }, btnMore);
+  function positionMoreMenu() {
+    const anchor = btnMore.getBoundingClientRect();
+    const menu = moreMenu.getBoundingClientRect();
+    const gap = 6, edge = 8;
+    const left = Math.max(edge, Math.min(anchor.right - menu.width, window.innerWidth - menu.width - edge));
+    const below = anchor.bottom + gap;
+    const top = below + menu.height <= window.innerHeight - edge
+      ? below
+      : Math.max(edge, anchor.top - menu.height - gap);
+    moreMenu.style.left = `${Math.round(left)}px`;
+    moreMenu.style.top = `${Math.round(top)}px`;
+  }
+  function setMoreMenu(open) {
+    moreMenu.style.display = open ? '' : 'none';
+    btnMore.setAttribute('aria-expanded', String(open));
+    if (open) positionMoreMenu();
+  }
+  const onMoreOutside = e => { if (!moreWrap.contains(e.target) && !moreMenu.contains(e.target)) setMoreMenu(false); };
+  const onMoreLayout = () => { if (moreMenu.style.display !== 'none') positionMoreMenu(); };
   document.addEventListener('mousedown', onMoreOutside);
+  document.addEventListener('scroll', onMoreLayout, true);
+  window.addEventListener('resize', onMoreLayout);
   const hubBar = h('div', { class: 'qz-hubbar' },
-    h('div', { class: 'qz-hubseg', role: 'tablist', 'aria-label': '刷题子界面' }, btnSegHub, btnSegMistakes, btnSegFav, btnSegInsights),
+    hubSeg,
     h('span', { class: 'qz-mode-sp' }),
     btnPacks, btnImport, btnAi, moreWrap);
+  const segInk = createTabInk(hubBar, 'qz-seg-ink',
+    () => [btnSegHub, btnSegMistakes, btnSegFav, btnSegInsights].find(b => b.classList.contains('on')));
 
   const shelfWrap = h('div', { class: 'qz-shelf-wrap', 'aria-label': '题库书架大厅' });
   const mistakesWrap = h('section', { class: 'qz-mistakes', 'aria-label': '错题本与收藏专刷' });
@@ -339,6 +363,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
 
   rootEl.textContent = '';
   rootEl.append(hubBar, shelfWrap, mistakesWrap, insightsPage, examConfigWrap, drillNav, filtersWrap, examBar, examResumeBar, reviewBar, cardWrap, dock, sheetScrim, sheet, toasts, restoreInput);
+  document.body.append(morePortal);
 
   /* ---------- 反馈组件 ---------- */
   function toast(msg, type = 'info', ms = 2600) {
@@ -479,20 +504,38 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     else if (typeof window !== 'undefined' && window.scrollTo) window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
+  /* 横向页签（题库书架 / 错题本 / 收藏夹 / 学情分析）：切换时整块内容横向滑过 */
+  const SEG_ORDER = ['hub', 'mistakes', 'favorites', 'insights'];
+  const segKey = (sv = S.subview, mode = S.listMode) => sv === 'mistakes'
+    ? (mode === 'favorites' ? 'favorites' : 'mistakes')
+    : sv;
+  const segPanel = key => (key === 'hub' ? shelfWrap : key === 'insights' ? insightsPage : mistakesWrap);
+
+  function slideFromSeg(fromKey, toKey) {
+    const from = SEG_ORDER.indexOf(fromKey);
+    const to = SEG_ORDER.indexOf(toKey);
+    if (from < 0 || to < 0 || from === to) return;
+    slideTabPanels(rootEl, segPanel(fromKey), segPanel(toKey), to > from ? 1 : -1);
+  }
+
   function setSubview(sv) {
+    const fromKey = segKey();
     S.subview = sv;
     if (sv !== 'drill') { S.drillUids = null; S.reviewUids = null; }
     syncViewUI();
     renderCard(); renderDock();
     scrollViewTop();
+    slideFromSeg(fromKey, segKey(sv));
   }
 
   function openMistakes(mode) {
+    const fromKey = segKey();
     S.listMode = mode;
     S.subview = 'mistakes';
     syncViewUI();
     renderCard(); renderDock();
     scrollViewTop();
+    slideFromSeg(fromKey, segKey('mistakes', mode));
   }
 
   /** 进入沉浸做题页：按需懒加载题库，精准落位到指定题目 / 筛选 */
@@ -976,6 +1019,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     btnSegMistakes.classList.toggle('on', sv === 'mistakes' && S.listMode === 'mistakes');
     btnSegFav.classList.toggle('on', sv === 'mistakes' && S.listMode === 'favorites');
     btnSegInsights.classList.toggle('on', sv === 'insights');
+    syncTabInk(segInk, [btnSegHub, btnSegMistakes, btnSegFav, btnSegInsights].find(b => b.classList.contains('on')));
     shelfWrap.style.display = sv === 'hub' ? '' : 'none';
     mistakesWrap.style.display = sv === 'mistakes' ? '' : 'none';
     insightsPage.style.display = sv === 'insights' ? '' : 'none';
@@ -3154,6 +3198,9 @@ D. 区间上限就是实际差值
       document.removeEventListener('keydown', onKeydown);
       document.removeEventListener('selectionchange', onDocSelChange);
       document.removeEventListener('mousedown', onMoreOutside);
+      document.removeEventListener('scroll', onMoreLayout, true);
+      window.removeEventListener('resize', onMoreLayout);
+      morePortal.remove();
       clearTimeout(searchTimer);
       clearTimeout(locateTimer);
       teardownSplit();

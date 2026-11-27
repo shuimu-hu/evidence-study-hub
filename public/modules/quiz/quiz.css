@@ -71,6 +71,7 @@ body.light .quiz-root {
 
 /* ---------- 大厅单行顶栏（≤48px）：去套娃极简底边线导航 ---------- */
 .qz-hubbar {
+  position: relative;
   display: flex; align-items: center; gap: 4px;
   min-height: 44px; max-height: 48px;
   padding: 0 0 4px; margin-bottom: 20px;
@@ -80,7 +81,7 @@ body.light .quiz-root {
   scrollbar-width: none;
 }
 .qz-hubbar::-webkit-scrollbar { display: none; }
-.qz-hubseg { display: flex; gap: 4px; flex: 0 0 auto; align-items: center; }
+.qz-hubseg { position: relative; display: flex; gap: 4px; flex: 0 0 auto; align-items: center; }
 .qz-seg {
   position: relative;
   display: inline-flex; align-items: center; gap: 6px;
@@ -90,9 +91,12 @@ body.light .quiz-root {
 }
 .qz-seg:hover { color: var(--qz-text); background: var(--hover); }
 .qz-seg.on { background: transparent; color: var(--qz-text); font-weight: 650; }
-.qz-seg.on::after {
-  content: ""; position: absolute; left: 10px; right: 10px; bottom: -5px; height: 2px;
-  border-radius: 2px; background: var(--qz-accent);
+/* 页签红线：独立滑块，切换时横向滑动 */
+.qz-seg-ink {
+  position: absolute; left: 0; top: 0; z-index: 1;
+  height: 2px; border-radius: 2px;
+  background: var(--qz-accent); pointer-events: none;
+  transition: transform .32s cubic-bezier(.22, 1, .36, 1), width .32s cubic-bezier(.22, 1, .36, 1);
 }
 .qz-seg-badge {
   min-width: 17px; height: 17px; padding: 0 5px;
@@ -114,9 +118,10 @@ body.light .quiz-root {
   border-radius: 9px; background: var(--qz-accent); color: var(--qz-accent-ink);
   font-size: 10.5px; font-weight: 800; line-height: 1;
 }
-.qz-more { position: relative; flex: 0 0 auto; }
+.qz-menu-portal { position: static; max-width: none; margin: 0; padding: 0; }
+.qz-more { flex: 0 0 auto; }
 .qz-more-menu {
-  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40;
+  position: fixed; z-index: 40;
   display: flex; flex-direction: column; gap: 6px; padding: 8px;
   background: var(--qz-surface); border: 1px solid var(--qz-border); border-radius: 12px;
   box-shadow: var(--qz-shadow);
@@ -768,7 +773,6 @@ button.qz-chip.on { border-color: var(--qz-accent-line); background: var(--qz-ac
 }
 
 /* ---------- 界面③ · 独立错题本 & 收藏专刷页 ---------- */
-.qz-mistakes { animation: qz-card-in .22s ease; }
 .qz-mistakes-head {
   display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
   padding: 11px 14px; margin-bottom: 10px;
@@ -897,7 +901,6 @@ body.qz-pad-open.qz-pad-l-bottom .quiz-root { padding-bottom: calc(min(48dvh, 46
 .qz-resumebar .sub { font-size: 12px; color: var(--qz-muted); }
 
 /* ---------- 界面④ · 独立学情诊断页 ---------- */
-.qz-insights-page { animation: qz-card-in .22s ease; }
 .qz-insights-page-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .qz-insights-page-head h3 { margin: 0; font-size: 17px; font-weight: 800; }
 .qz-insights-page-head .sub { font-size: 12px; color: var(--qz-muted); }

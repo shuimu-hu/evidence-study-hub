@@ -1,6 +1,8 @@
 import * as cheerio from 'cheerio';
 import { httpGet, decodeHtml, hostOf, normText, mapLimit, sleep, tokenize, UA } from '../util.js';
 import { scoreCandidate, expandTokens, extractYears } from '../router.js';
+import { searchProviders } from '../../search-service.js';
+import { hasEnabledSearchProvider } from '../../../functions/shared/search.js';
 
 // 合法检索栈：仅官方免费 API（Tavily 可选 key）与 robots 允许的公开列表页导航。
 // 不做搜索引擎 SERP 抓取、不做指纹伪装、不绕验证码；原文抓取另受 fetch.js 的 robots/Crawl-delay 闸门约束。
@@ -13,31 +15,11 @@ const cleanUrl = (u) => {
   } catch { return u; }
 };
 
-let tavilyBreaker = 0;
-
-async function tavilySearch(query, limit, key = process.env.TAVILY_API_KEY) {
-  if (!key) return [];
-  const res = await fetch('https://api.tavily.com/search', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-    body: JSON.stringify({ query, max_results: limit, search_depth: 'basic', topic: 'general', include_answer: false, include_raw_content: false }),
-    signal: AbortSignal.timeout(20000),
-  });
-  if (res.status === 401 || res.status === 403) throw new Error('Tavily unauthorized（检查 TAVILY_API_KEY）');
-  if (!res.ok) throw new Error(`Tavily HTTP ${res.status}`);
-  const data = await res.json();
-  return (data.results || []).map(r => ({
-    title: normText(r.title),
-    url: cleanUrl(r.url),
-    snippet: normText(r.content || '').slice(0, 300),
-    issuerHint: null,
-  })).filter(r => r.url?.startsWith('http')).slice(0, limit);
-}
 
 const searchCache = new Map();
 const CACHE_TTL = 5 * 60 * 1000;
 const CACHE_MAX = 50;
-const cacheKey = (query, limit, zh) => `${zh ? 'zh' : 'en'}|${limit}|${query}`;
+const cacheKey = (query, limit, zh, config) => `${zh ? 'zh' : 'en'}|${limit}|${config.order.filter(id => config.providers[id]?.enabled).join(',')}|${query}`;
 function cacheGet(key) {
   const e = searchCache.get(key);
   if (!e) return null;
@@ -177,26 +159,29 @@ async function statsIndexSearch(question, { limit = 8, log, deadline = Date.now(
   }));
 }
 
-export async function webSearch(query, { limit = 8, log, tavilyKey, route, question } = {}) {
+export async function webSearch(query, { limit = 8, log, searchConfig, route, question } = {}) {
   const zh = /[一-鿿]/.test(query);
-  const hasTavily = !!(tavilyKey || process.env.TAVILY_API_KEY);
-  const ck = cacheKey(query, limit, zh);
+  const ck = cacheKey(query, limit, zh, searchConfig);
   const cached = cacheGet(ck);
   if (cached) {
     log?.push({ step: 'search', source: 'cache', query, hits: cached.length });
     return cached;
   }
-  const wantStats = zh && (route?.type === 'statistics' || /统计|公报|生产总值|GDP|增长|产量|收入|支出/.test(query));
+  const wantStats = searchConfig.freeSources && zh && (route?.type === 'statistics' || /统计|公报|生产总值|GDP|增长|产量|收入|支出/.test(query));
   const chains = [
-    ['tavily', hasTavily && !(tavilyBreaker && Date.now() - tavilyBreaker < 600000) ? () => tavilySearch(query, limit, tavilyKey) : null],
+    ['search-provider', hasEnabledSearchProvider(searchConfig) ? async () => {
+      const { results } = await searchProviders(query, searchConfig, { limit, log });
+      return results.map(result => ({ ...result, title: normText(result.title), snippet: normText(result.snippet), issuerHint: result.issuerHint }));
+    } : null],
     ['stats-index', wantStats ? () => statsIndexSearch(question || query, { limit, log }) : null],
   ];
   const active = chains.filter(([, fn]) => fn);
   if (!active.length) {
-    log?.push({ step: 'search', source: 'all', query, hits: 0, note: '无可用合法通道（可配置 Tavily key 启用官方搜索 API）' });
+    log?.push({ step: 'search', source: 'all', query, hits: 0, note: '无可用合法通道（可在搜索服务设置中配置提供商）' });
     return [];
   }
   const collected = [];
+  let providerError = null;
   await mapLimit(active, 2, async ([name, fn]) => {
     try {
       const r = await fn();
@@ -208,10 +193,11 @@ export async function webSearch(query, { limit = 8, log, tavilyKey, route, quest
       }
     } catch (e) {
       log?.push({ step: 'search', source: name, query, error: String(e.message || e) });
-      if (name === 'tavily' && /unauthorized/.test(String(e.message || e))) tavilyBreaker = Date.now();
+      if (name === 'search-provider') providerError = e;
     }
   });
   if (!collected.length) {
+    if (providerError) throw providerError;
     log?.push({ step: 'search', source: 'all', query, hits: 0 });
     return [];
   }

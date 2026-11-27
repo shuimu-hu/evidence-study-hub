@@ -3,48 +3,78 @@ import { JSDOM } from 'jsdom';
 import { Readability } from '@mozilla/readability';
 import { extractText, getDocumentProxy } from 'unpdf';
 import { httpGet, decodeHtml, normText, hostOf, truncate, sleep } from '../util.js';
+import { fetchJinaText } from '../../../functions/shared/jina.js';
+import { assertSafeExternalUrl } from '../../net-guard.js';
 
 const robotsCache = new Map();
 const hostLastFetch = new Map();
-async function robotsPolicy(host) {
-  const hit = robotsCache.get(host);
+function parseRobots(text) {
+  const groups = [];
+  let current = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/#.*$/, '').trim();
+    const match = line.match(/^([A-Za-z-]+)\s*:\s*(.*)$/);
+    if (!match) continue;
+    const key = match[1].toLowerCase();
+    const value = match[2].trim();
+    if (key === 'user-agent') {
+      if (current?.rules.length) {
+        groups.push(current);
+        current = null;
+      }
+      if (!current) current = { agents: [], rules: [], delay: 0 };
+      current.agents.push(value.toLowerCase());
+    } else if (current && key === 'allow' && value) {
+      current.rules.push({ path: value, allow: true });
+    } else if (current && key === 'disallow' && value) {
+      current.rules.push({ path: value, allow: false });
+    } else if (current && key === 'crawl-delay') {
+      current.delay = Math.max(0, Math.min(Number(value) || 0, 2));
+    }
+  }
+  if (current) groups.push(current);
+  const specific = groups.filter(group => group.agents.some(agent => agent !== '*' && 'evidencestudyhub'.includes(agent)))
+    .sort((a, b) => Math.max(...b.agents.map(agent => agent.length)) - Math.max(...a.agents.map(agent => agent.length)));
+  return specific[0] || groups.find(group => group.agents.includes('*')) || { rules: [], delay: 0 };
+}
+async function robotsPolicy(rawUrl) {
+  const origin = new URL(rawUrl).origin;
+  const hit = robotsCache.get(origin);
   if (hit && Date.now() - hit.t < 600000) return hit;
   const pol = { t: Date.now(), delay: 0, rules: [] };
   try {
-    const { buf, status } = await httpGet(`https://${host}/robots.txt`, { timeout: 8000 });
-    if (status < 400) {
-      let active = false;
-      for (const raw of buf.toString('utf8').split(/\r?\n/)) {
-        const line = raw.replace(/#.*$/, '').trim();
-        const m = line.match(/^([A-Za-z-]+)\s*:\s*(.*)$/);
-        if (!m) continue;
-        const [, k, v] = m;
-        if (/^user-agent$/i.test(k)) { active = v.trim() === '*'; continue; }
-        if (!active) continue;
-        if (/^disallow$/i.test(k)) pol.rules.push({ path: v.trim(), allow: false });
-        else if (/^allow$/i.test(k)) pol.rules.push({ path: v.trim(), allow: true });
-        else if (/^crawl-delay$/i.test(k)) pol.delay = Number(v) || 0;
-      }
-    }
+    const robotsUrl = new URL('/robots.txt', origin).href;
+    const { buf, status } = await httpGet(robotsUrl, {
+      timeout: 8000,
+      validateUrl: raw => assertSafeExternalUrl(raw, { label: 'robots.txt 地址' }),
+    });
+    if (status < 400) Object.assign(pol, parseRobots(buf.toString('utf8')));
   } catch { /* robots 不可达 ≠ 明确禁止 */ }
-  robotsCache.set(host, pol);
+  robotsCache.set(origin, pol);
   return pol;
+}
+function robotsRuleMatches(pattern, path) {
+  const anchored = pattern.endsWith('$');
+  const source = (anchored ? pattern.slice(0, -1) : pattern)
+    .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*/g, '.*');
+  return new RegExp(`^${source}${anchored ? '$' : ''}`).test(path);
 }
 function robotsAllows(pol, path) {
   let best = null;
-  for (const r of pol.rules) {
-    if (!r.path) continue;
-    if (path.startsWith(r.path) && (!best || r.path.length > best.path.length)) best = r;
+  for (const rule of pol.rules) {
+    if (robotsRuleMatches(rule.path, path) && (!best || rule.path.length > best.path.length)) best = rule;
   }
   return !best || best.allow;
 }
 async function robotsGate(url) {
-  const host = hostOf(url);
-  const pol = await robotsPolicy(host);
-  if (!robotsAllows(pol, new URL(url).pathname)) return { ok: false, pol };
-  const wait = (hostLastFetch.get(host) || 0) + pol.delay * 1000 - Date.now();
+  const origin = new URL(url).origin;
+  const pol = await robotsPolicy(url);
+  const target = new URL(url);
+  if (!robotsAllows(pol, `${target.pathname}${target.search}`)) return { ok: false, pol };
+  const wait = (hostLastFetch.get(origin) || 0) + pol.delay * 1000 - Date.now();
   if (wait > 0) await sleep(wait);
-  hostLastFetch.set(host, Date.now());
+  hostLastFetch.set(origin, Date.now());
   return { ok: true, pol };
 }
 
@@ -62,7 +92,7 @@ const ISSUER_BY_HOST = [
   [/acm\.org$/, 'ACM'], [/ieee\.org$/, 'IEEE'],
 ];
 
-export async function fetchDocument(url, { route, meta = {} } = {}) {
+export async function fetchDocument(url, { route, meta = {}, extraction = { jina: { enabled: false, key: '' } } } = {}) {
   const doc = {
     url, finalUrl: url, kind: 'html', access: 'failed', sourceKind: meta.sourceKind || 'unknown',
     title: meta.title || null, authors: meta.authors || null, issuer: meta.issuer || null,
@@ -74,25 +104,84 @@ export async function fetchDocument(url, { route, meta = {} } = {}) {
     retracted: !!meta.retracted,
     windows: [], tables: [], text: '', error: null, paywall: false,
   };
+  let robotsDenied = false;
+  let accessDenied = false;
   try {
-    const gate = await robotsGate(url);
-    if (!gate.ok) throw new Error('robots.txt 禁止抓取该路径');
-    const { buf, ctype, status, finalUrl } = await httpGet(url, { timeout: 30000 });
+    try { url = (await assertSafeExternalUrl(url, { label: '原文地址' })).href; }
+    catch (error) { accessDenied = true; throw error; }
+    doc.url = url;
+    doc.finalUrl = url;
+    const { buf, ctype, status, finalUrl } = await httpGet(url, {
+      timeout: 30000,
+      validateUrl: async raw => {
+        try { return (await assertSafeExternalUrl(raw, { label: '原文地址' })).href; }
+        catch (error) { accessDenied = true; throw error; }
+      },
+      beforeFetch: async raw => {
+        const gate = await robotsGate(raw);
+        if (!gate.ok) {
+          robotsDenied = true;
+          throw new Error('robots.txt 禁止抓取该路径');
+        }
+      },
+    });
     doc.finalUrl = finalUrl || url;
-    if (hostOf(doc.finalUrl) !== hostOf(url)) {
-      const g2 = await robotsGate(doc.finalUrl);
-      if (!g2.ok) throw new Error('robots.txt 禁止抓取重定向目标');
+    if (status >= 400) {
+      accessDenied = [401, 403, 404, 410].includes(status);
+      throw new Error(`HTTP ${status}`);
     }
-    if (status >= 400) throw new Error(`HTTP ${status}`);
     const isPdf = /application\/pdf/i.test(ctype) || /\.pdf($|\?)/i.test(finalUrl) || buf.subarray(0, 5).toString('latin1') === '%PDF-';
     if (isPdf) await extractPdf(doc, buf);
     else extractHtml(doc, decodeHtml(buf, ctype), finalUrl);
     inferMeta(doc, route);
+    if (extraction?.jina?.enabled && ['abstract_only', 'toc_only'].includes(doc.access)) {
+      try {
+        await useJinaFallback(doc, extraction);
+        inferMeta(doc, route);
+      } catch { /* 保留已取得的摘要或目录 */ }
+    }
   } catch (e) {
-    doc.error = String(e.message || e);
+    const directError = String(e.message || e);
+    if (extraction?.jina?.enabled && !robotsDenied && !accessDenied) {
+      try {
+        await useJinaFallback(doc, extraction);
+        inferMeta(doc, route);
+        return doc;
+      } catch (fallbackError) {
+        doc.error = `${directError}；Jina Reader 回退失败：${fallbackError.message || fallbackError}`;
+      }
+    } else doc.error = directError;
     doc.access = 'failed';
   }
   return doc;
+}
+
+async function useJinaFallback(doc, extraction) {
+  const targetGate = await robotsGate(doc.finalUrl);
+  if (!targetGate.ok) throw new Error('robots.txt 禁止抓取该路径');
+  const result = await fetchJinaText(doc.finalUrl, { ...extraction.jina, maxBytes: 1500000, timeout: 30000 });
+  extractJina(doc, result.text);
+}
+
+function extractJina(doc, text) {
+  doc.kind = /\.pdf(?:$|[?#])/i.test(doc.finalUrl) ? 'pdf' : 'html';
+  doc.extraction = 'jina';
+  doc.tables = [];
+  doc.text = text;
+  doc.finalUrl = doc.finalUrl || doc.url;
+  const firstLine = normText(text.split('\n').find(line => line.trim()) || '').replace(/^#{1,6}\s*/, '');
+  if (!doc.title && firstLine && firstLine.length <= 150) doc.title = firstLine;
+  const paragraphs = text.split(/\n+/).map(line => normText(line)).filter(line => line.length > 12);
+  doc.windows = paragraphs.map((paragraph, index) => ({
+    text: paragraph,
+    kind: 'paragraph',
+    locator: `${doc.kind === 'pdf' ? 'PDF 提取' : 'Jina Reader'}正文第 ${index + 1} 段`,
+  }));
+  if (!paragraphs.length) doc.windows.push({ text: truncate(text, 3000), kind: 'paragraph', locator: doc.kind === 'pdf' ? 'PDF 提取正文' : 'Jina Reader 正文' });
+  const hasAbstract = ABSTRACT_MARKERS.test(text.slice(0, 6000));
+  doc.paywall = PAYWALL_MARKERS.test(text.slice(0, 200000));
+  doc.access = text.length > 800 && !doc.paywall ? 'full_text' : hasAbstract && text.length > 100 ? 'abstract_only' : 'toc_only';
+  doc.error = null;
 }
 
 async function extractPdf(doc, buf) {

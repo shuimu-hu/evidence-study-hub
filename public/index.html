@@ -42,6 +42,7 @@
     </div>
 
     <nav class="primary-nav" aria-label="主要功能">
+      <span class="nav-active-pill" id="navPill" aria-hidden="true"></span>
       <button class="nav-item" data-view="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M9.5 20v-5.5h5V20"/></svg><span>今日总览</span></button>
       <button class="nav-item" data-view="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M8.5 11h5M11 8.5v5"/></svg><span>一手检索</span></button>
       <button class="nav-item" data-view="verify"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5c0 4.5 3 8.2 7.5 10 4.5-1.8 7.5-5.5 7.5-10V6Z"/><path d="m9 11.5 2.2 2.2L15.5 9"/></svg><span>依据核查</span></button>
@@ -442,7 +443,7 @@
     </div>
   </div>
 
-  <!-- 模型与工具设置（三页签：模型接入 / 用量与额度 / 备份与同步） -->
+  <!-- 模型与工具设置（四页签：模型接入 / 搜索服务 / 用量与额度 / 备份与同步） -->
   <div class="modal-overlay" id="llmOverlay" role="dialog" aria-modal="true" aria-labelledby="llmTitle">
     <div class="modal modal-wide llm-modal">
       <div class="llm-head">
@@ -451,6 +452,7 @@
       </div>
       <div class="mode-switch llm-tabs" role="tablist" aria-label="设置分区">
         <button id="llmTabModel" type="button" role="tab" aria-pressed="true">模型接入</button>
+        <button id="llmTabSearch" type="button" role="tab" aria-controls="llmPanelSearch" aria-pressed="false">搜索服务</button>
         <button id="llmTabUsage" type="button" role="tab" aria-pressed="false">用量与额度</button>
         <button id="llmTabBackup" type="button" role="tab" aria-pressed="false">备份与同步</button>
       </div>
@@ -458,8 +460,8 @@
       <!-- 页签 1：模型接入 -->
       <div id="llmPanelModel">
         <details class="llm-help-fold">
-          <summary>? 配置与隐私说明（密钥仅存本机浏览器，不上传服务器）</summary>
-          <p class="llm-hint">「一手检索」直连模式无需配置。配置兼容 OpenAI 接口的模型后，检索对话、依据核查、辅助学习、刷题解析、作文批改与课表识图均复用当前配置（服务端 .env 可作兜底）；未配置时自动降级为本地体验。密钥仅保存在本机浏览器并直发你填写的接口地址，绝不写入学习档案备份。</p>
+          <summary>? 配置与隐私说明（密钥仅存本机浏览器，不写入备份）</summary>
+          <p class="llm-hint">「一手检索」的论文、PubMed、官方统计与引语通道无需密钥。普通网页检索请在「搜索服务」配置提供商。兼容 OpenAI 接口的模型可用于检索对话、依据核查、辅助学习等；密钥仅保存在本机浏览器，并由工作台服务端转发，绝不写入学习档案备份。</p>
         </details>
         <div class="f-row" id="llmProfileRow"><label for="llmProfile">已存模型配置</label><div class="llm-profile-row"><select id="llmProfile"></select><button class="m-btn" id="llmNew" type="button">新增</button></div></div>
         <p class="llm-hint" id="llmProfileEmpty" hidden>尚未保存模型配置 · 可点下方厂商一键填入，或手动填写后保存</p>
@@ -473,7 +475,6 @@
           <div class="f-row"><label for="llmKey">API Key</label><input id="llmKey" type="password" placeholder="sk-…" maxlength="200" autocomplete="off"></div>
           <div class="f-row"><label for="llmThink">思考等级</label><select id="llmThink"><option value="auto">自动（接口默认）</option><option value="off">关闭</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></div>
         </div>
-        <div class="f-row"><label for="llmTavily">Tavily API Key（可选 · 搜索增强）</label><input id="llmTavily" type="password" placeholder="tvly-…（留空走免费通道；tavily.com 免费 1000 次/月）" maxlength="200" autocomplete="off"></div>
         <details class="route-block" id="routeBlock">
           <summary>按任务分流（可选）</summary>
           <p class="bk-hint">为不同任务指定不同的已存配置：快速任务走轻量模型，核查与批改走深度推理模型，草稿识图走多模态模型。保持「跟随当前默认配置」则统一使用当前激活模型。</p>
@@ -485,17 +486,34 @@
         <div class="m-actions"><button class="m-btn reset" id="llmClear">删除该模型</button><button class="m-btn" id="llmTest" type="button">测试连接</button><button class="m-btn" id="llmCancel">取消</button><button class="m-btn primary" id="llmSave">保存</button></div>
       </div>
 
-      <!-- 页签 2：用量与额度 -->
+      <!-- 页签 2：搜索服务 -->
+      <div id="llmPanelSearch" role="tabpanel" aria-labelledby="llmTabSearch" hidden>
+        <p class="llm-hint search-privacy">搜索密钥仅保存在本机浏览器；测试或检索时通过工作台发送给你选择的服务，不写入学习档案备份。启用免密钥服务时，检索词会发送给对应服务；启用 Jina 回退时，目标网页 URL 会发送给 Jina。SearXNG 请求会发往你自己的实例，启用前请确认其隐私政策。</p>
+        <h4 class="search-section-title">搜索来源与优先级</h4>
+        <div id="searchProviders"></div>
+        <div class="search-service-help">
+          <p>检索按下方顺序尝试：当前服务失败后，自动尝试下一家已启用服务。可用「上移 / 下移」调整优先级。</p>
+          <p>Keenable、Tavily 与 Firecrawl 支持免密钥模式；共享额度可能限流，配置 Key 后会自动优先使用 Key。</p>
+          <p>连接测试会发起一次真实请求；「全部测试」依次测试所有已启用服务。</p>
+        </div>
+        <div class="m-actions search-actions">
+          <button class="m-btn" id="searchTestAll" type="button">全部测试</button>
+          <button class="m-btn primary" id="searchSave" type="button">保存搜索设置</button>
+        </div>
+        <p class="bk-status" id="searchSettingsStatus" role="status"></p>
+      </div>
+
+      <!-- 页签 3：用量与额度 -->
       <div id="llmPanelUsage" hidden>
         <div class="usage-block usage-block-full" id="apiUsageBlock"></div>
         <div class="m-actions"><button class="m-btn" id="llmCloseUsage" type="button">关闭</button></div>
       </div>
 
-      <!-- 页签 3：备份与同步 -->
+      <!-- 页签 4：备份与同步 -->
       <div id="llmPanelBackup" hidden>
         <div class="backup-block" style="margin-top:0">
           <div class="bk-head"><span>全站学习档案备份</span><span class="bk-safe">不含 API Key</span></div>
-          <p class="bk-hint">一键导出课表、复习卡、检索对话、刷题记录与草稿纸、词卡进度、辅助学习会话、DDL、专注记录与本地材料库为一个 JSON 文件；换浏览器或换电脑后导入即可完整恢复。模型密钥与 Tavily Key 不会被导出。</p>
+          <p class="bk-hint">一键导出课表、复习卡、检索对话、刷题记录与草稿纸、词卡进度、辅助学习会话、DDL、专注记录与本地材料库为一个 JSON 文件；换浏览器或换电脑后导入即可完整恢复。模型与所有搜索服务密钥不导出。</p>
           <div class="bk-actions">
             <button class="m-btn primary" id="backupExport" type="button">导出学习档案</button>
             <button class="m-btn" id="backupImport" type="button">导入学习档案</button>
@@ -505,7 +523,7 @@
         </div>
         <details class="webdav-block" id="webdavBlock" open>
           <summary>WebDAV 云同步（可选 · 坚果云 / Nextcloud）</summary>
-          <p class="bk-hint">把与上方完全相同的一份<strong>不含任何密钥</strong>的学习档案同步到你自己的 WebDAV 网盘，换设备后一键拉取恢复。密码仅经服务端代理发送到你填写的 WebDAV 地址，绝不写入备份文件；默认只在本机记住地址与用户名。</p>
+          <p class="bk-hint">把与上方完全相同的一份<strong>不含任何密钥</strong>的学习档案同步到你自己的 WebDAV 网盘，换设备后一键拉取恢复。模型与所有搜索服务密钥不导出。密码仅经服务端代理发送到你填写的 WebDAV 地址，绝不写入备份文件；默认只在本机记住地址与用户名。</p>
           <div class="f-row"><label for="wdUrl">WebDAV 文件完整 URL</label><input id="wdUrl" placeholder="https://dav.jianguoyun.com/dav/evidence-study-hub/backup.json" maxlength="300" autocomplete="off"></div>
           <div class="f-2col">
             <div class="f-row"><label for="wdUser">用户名</label><input id="wdUser" maxlength="120" autocomplete="off"></div>

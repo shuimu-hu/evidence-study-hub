@@ -61,6 +61,23 @@ const quizHub = await page.evaluate(() => {
     segs: [...document.querySelectorAll('.qz-seg')].map(b => b.textContent.replace(/\d+/g, '').trim()),
   };
 });
+await page.evaluate(() => [...document.querySelectorAll('.qz-hubbar button')].find(b => b.textContent.includes('数据')).click());
+await new Promise(r => setTimeout(r, 100));
+const quizDataMenu = await page.evaluate(() => {
+  const menu = document.querySelector('.qz-more-menu');
+  const trigger = document.querySelector('.qz-more button');
+  const rect = menu.getBoundingClientRect();
+  const triggerRect = trigger.getBoundingClientRect();
+  return {
+    open: getComputedStyle(menu).display !== 'none',
+    itemCount: menu.querySelectorAll('button').length,
+    belowTrigger: rect.top >= triggerRect.bottom,
+    withinViewport: rect.left >= 0 && rect.top >= 0 && rect.right <= window.innerWidth + 1 && rect.bottom <= window.innerHeight + 1,
+    receivesPointer: menu.contains(document.elementFromPoint(rect.left + 12, rect.top + 12)),
+  };
+});
+await page.evaluate(() => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+const quizDataMenuClosed = await page.evaluate(() => getComputedStyle(document.querySelector('.qz-more-menu')).display === 'none');
 // 点进沉浸做题页
 await page.evaluate(() => {
   const card = [...document.querySelectorAll('.qz-shelf-card')].find(c => c.textContent.includes('考研数学（一）'));
@@ -143,6 +160,65 @@ const importOk = await page.evaluate(() => ({
   courses: JSON.parse(localStorage.getItem('schedule')).courses.length,
 }));
 
+// 搜索设置：推荐顺序、免密钥测试、必填 Key 校验与 Jina 持久化
+await page.evaluate(() => document.getElementById('llmBtn').click());
+await page.evaluate(() => document.getElementById('llmTabSearch').click());
+await new Promise(r => setTimeout(r, 450));
+const searchSettings = await page.evaluate(() => ({
+  providers: [...document.querySelectorAll('.search-provider')].map(row => row.dataset.provider),
+  keenableDefault: document.getElementById('searchEnabled-keenable').checked,
+  keylessLabels: ['keenable', 'tavily', 'firecrawl'].every(id => document.querySelector(`label[for="searchKey-${id}"]`).textContent.includes('可选')),
+  jinaPanel: !!document.getElementById('searchJinaEnabled') && !!document.getElementById('searchJinaKey'),
+  inputHeight: document.getElementById('searchKey-keenable').getBoundingClientRect().height,
+  modalOverflow: document.querySelector('.llm-modal').scrollWidth <= document.querySelector('.llm-modal').clientWidth + 1,
+}));
+await page.evaluate(() => {
+  const originalFetch = window.fetch;
+  window.__searchUiRequests = [];
+  window.fetch = async (input, init = {}) => {
+    const url = String(input instanceof URL ? input.href : typeof input === 'string' ? input : input.url);
+    if (url.endsWith('/api/search/test')) {
+      window.__searchUiRequests.push({ url, body: JSON.parse(init.body) });
+      return new Response(JSON.stringify({ ok: true, resultCount: 2, latencyMs: 12 }), { headers: { 'content-type': 'application/json' } });
+    }
+    return originalFetch(input, init);
+  };
+  window.__restoreSearchFetch = () => { window.fetch = originalFetch; };
+});
+for (const id of ['tavily', 'firecrawl']) {
+  await page.evaluate(id => document.getElementById(`searchTest-${id}`).click(), id);
+  await page.waitForFunction(id => document.getElementById(`searchStatus-${id}`).dataset.state === 'ok', {}, id);
+}
+const keylessRequests = await page.evaluate(() => window.__searchUiRequests);
+await page.evaluate(() => document.getElementById('searchTest-brave').click());
+const requiredKeyStatus = await page.evaluate(() => ({
+  state: document.getElementById('searchStatus-brave').dataset.state,
+  requestCount: window.__searchUiRequests.length,
+}));
+await page.evaluate(() => {
+  const jinaEnabled = document.getElementById('searchJinaEnabled');
+  jinaEnabled.checked = true;
+  jinaEnabled.dispatchEvent(new Event('change', { bubbles: true }));
+  const jinaKey = document.getElementById('searchJinaKey');
+  jinaKey.value = 'jina-ui-test-key';
+  jinaKey.dispatchEvent(new Event('input', { bubbles: true }));
+  document.getElementById('searchSave').click();
+});
+const savedJina = await page.evaluate(() => JSON.parse(localStorage.getItem('searchProviders')).extraction.jina);
+await page.evaluate(() => document.getElementById('llmCancel').click());
+await page.evaluate(() => {
+  document.getElementById('llmBtn').click();
+  document.getElementById('llmTabSearch').click();
+});
+const reopenedJina = await page.evaluate(() => ({
+  enabled: document.getElementById('searchJinaEnabled').checked,
+  key: document.getElementById('searchJinaKey').value,
+}));
+await page.evaluate(() => {
+  window.__restoreSearchFetch();
+  document.getElementById('llmCancel').click();
+});
+
 // 移动端首页
 await page.setViewport({ width: 390, height: 844 });
 await page.goto('http://127.0.0.1:8790/', { waitUntil: 'networkidle0' });
@@ -151,11 +227,28 @@ const mobileHome = await page.evaluate(() => ({
   homeVisible: !document.getElementById('view-home').hidden,
   noHOverflow: document.getElementById('homeWrap').scrollWidth <= window.innerWidth + 1,
 }));
+await page.evaluate(() => {
+  document.getElementById('llmBtn').click();
+  document.getElementById('llmTabSearch').click();
+});
+await new Promise(r => setTimeout(r, 450));
+const mobileSearchSettings = await page.evaluate(() => {
+  const panel = document.getElementById('llmPanelSearch');
+  const modal = document.querySelector('.llm-modal');
+  return {
+    noHOverflow: panel.scrollWidth <= panel.clientWidth + 1 && modal.scrollWidth <= modal.clientWidth + 1,
+    controls: [...panel.querySelectorAll('button, input[type="password"], .search-enable-label, .search-free-label')]
+      .filter(node => node.getBoundingClientRect().height > 0)
+      .every(node => node.getBoundingClientRect().height >= 44),
+  };
+});
+await page.evaluate(() => document.getElementById('llmCancel').click());
 
 console.log(JSON.stringify({
   homeDefault, homeCounts, noKeyBadges, emptyGridDirect, courseCount, linkageVisible, courseJumpOk,
-  quizHub, quizDrill, filtersExpand, filtersCollapseAgain, reviewCards: cards, learnActive, tutorCtx, padOpen, padClosed,
+  quizHub, quizDataMenu, quizDataMenuClosed, quizDrill, filtersExpand, filtersCollapseAgain, reviewCards: cards, learnActive, tutorCtx, padOpen, padClosed,
   homeStatsLive, vocabJumpOk, backupSafe, importOk, mobileHome,
+  searchSettings, keylessRequests, requiredKeyStatus, savedJina, reopenedJina, mobileSearchSettings,
   bad, errors: [...new Set(errors)],
 }, null, 2));
 await browser.close();

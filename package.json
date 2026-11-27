@@ -14,6 +14,8 @@
     "test:banks": "node tests/validate-banks.mjs",
     "test:regress": "node tests/regress.mjs",
     "test:search": "node tests/e2e/search-flagship.mjs",
+    "test:search-providers": "node --test tests/search-providers.mjs",
+    "test:qoder-function": "node --test tests/qoder-function.mjs",
     "test:verify": "node tests/e2e/verify-flagship.mjs",
     "test:paper": "node tests/e2e/paper-audit.mjs",
     "test:schedule": "node tests/e2e/schedule-and-verify.mjs",

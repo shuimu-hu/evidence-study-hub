@@ -1,5 +1,6 @@
 // 工作台外壳：主题、侧边栏、视图路由、共享模型配置弹窗、右键菜单基础设施
 import { byId, el } from './dom.js';
+import { apiPath } from './api.js';
 import * as store from './store.js';
 import { initSearch } from './views/search.js';
 import { initVerify } from './views/verify.js';
@@ -45,18 +46,82 @@ mobileQuery.addEventListener('change', e => document.body.classList.toggle('side
 
 // ---- 视图路由 ----
 const VIEW_TITLES = { home: '今日总览', search: '一手检索', verify: '依据核查', learn: '辅助学习', practice: '循证刷题', vocab: '英语词卡', review: '复习中心', schedule: '本周课表' };
+const VIEW_ORDER = Object.keys(VIEW_TITLES);
+const VIEW_SWAP_MS = 440;
+const VIEW_ANIM_CLASSES = ['view-enter', 'view-in-up', 'view-in-down', 'view-out-up', 'view-out-down'];
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const views = {};
 let activeView = null;
+let viewSwapTimer = null;
+
+function clearViewAnim(node) {
+  for (const cls of VIEW_ANIM_CLASSES) node.classList.remove(cls);
+}
+
+// 侧边栏白底滑块：跟随当前激活导航项移动
+const navPill = byId('navPill');
+let navPillPlaced = false;
+
+function syncNavPill() {
+  const activeBtn = document.querySelector('.primary-nav .nav-item.active');
+  if (!navPill || !activeBtn || !activeBtn.offsetWidth) return;
+  if (!navPillPlaced) navPill.style.transition = 'none';
+  navPill.style.width = `${activeBtn.offsetWidth}px`;
+  navPill.style.height = `${activeBtn.offsetHeight}px`;
+  navPill.style.transform = `translate(${activeBtn.offsetLeft}px, ${activeBtn.offsetTop}px)`;
+  if (!navPillPlaced) {
+    navPillPlaced = true;
+    void navPill.offsetWidth;
+    navPill.style.transition = '';
+  }
+}
+
+window.addEventListener('resize', syncNavPill);
+{
+  const navList = document.querySelector('.primary-nav');
+  if (navList && typeof ResizeObserver === 'function') new ResizeObserver(syncNavPill).observe(navList);
+}
 
 export function showView(name) {
   if (!VIEW_TITLES[name]) return;
   if (activeView === name) return;
-  const prev = views[activeView];
+  const prevName = activeView;
+  const prev = views[prevName];
   if (prev?.onLeave) prev.onLeave();
   activeView = name;
-  for (const key of Object.keys(VIEW_TITLES)) {
-    byId('view-' + key).hidden = key !== name;
+
+  const prevEl = prevName ? byId('view-' + prevName) : null;
+  const nextEl = byId('view-' + name);
+  if (viewSwapTimer) { clearTimeout(viewSwapTimer); viewSwapTimer = null; }
+
+  // 只保留离场页与进场页可见，其余立即隐藏，避免过渡期间堆叠
+  for (const key of VIEW_ORDER) {
+    const node = byId('view-' + key);
+    if (!node) continue;
+    if (node !== nextEl && node !== prevEl) node.hidden = true;
+    if (node !== prevEl) clearViewAnim(node);
   }
+
+  // 侧边栏 / 底部导航：按导航顺序决定滑动方向，新旧两页一起纵向滑动
+  if (prevEl && nextEl && !reduceMotion.matches) {
+    const downward = VIEW_ORDER.indexOf(name) > VIEW_ORDER.indexOf(prevName);
+    prevEl.hidden = false;
+    clearViewAnim(prevEl);
+    void prevEl.offsetWidth; // 强制回流，连续快速切换也能重新起动画
+    prevEl.classList.add(downward ? 'view-out-up' : 'view-out-down');
+    nextEl.classList.add(downward ? 'view-in-up' : 'view-in-down');
+    viewSwapTimer = setTimeout(() => {
+      viewSwapTimer = null;
+      prevEl.hidden = true;
+      clearViewAnim(prevEl);
+      clearViewAnim(nextEl);
+    }, VIEW_SWAP_MS);
+  } else {
+    if (prevEl) { prevEl.hidden = true; clearViewAnim(prevEl); }
+    if (nextEl) nextEl.classList.add('view-enter');
+  }
+
+  if (nextEl) nextEl.hidden = false;
   document.querySelectorAll('.nav-item[data-view]').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.view === name);
   });
@@ -65,6 +130,7 @@ export function showView(name) {
     btn.setAttribute('aria-current', btn.dataset.view === name ? 'page' : 'false');
   });
   byId('viewTitle').textContent = VIEW_TITLES[name];
+  syncNavPill();
   rememberView(name);
   const next = views[name];
   if (next?.onShow) next.onShow();
@@ -115,7 +181,6 @@ function fillLlmFields(p) {
   byId('llmKey').value = p?.apiKey || '';
   byId('llmModel').value = p?.model || '';
   byId('llmThink').value = p?.thinking || 'auto';
-  byId('llmTavily').value = store.getTavilyKey();
 }
 
 function syncProfileSelect() {
@@ -193,8 +258,370 @@ subscribeApiUsage(() => {
   if (llmOverlay.classList.contains('open')) renderApiUsagePanel(apiUsageBlock);
 });
 
+// ---- 搜索服务设置：密钥只进入 store 与测试请求，动态文本一律用 textContent ----
+const SEARCH_PROVIDERS = [
+  { id: 'keenable', name: 'Keenable', placeholder: '可选：Keenable API Key', keyless: true, note: '无需 Key 即可使用公开搜索；填写 Key 后自动切换为认证请求。共享免密钥额度可能限流。' },
+  { id: 'tavily', name: 'Tavily', placeholder: '可选：Tavily API Key', keyless: true, note: '留空时使用官方免密钥模式；有 Key 时自动优先使用 Key。共享免密钥额度可能用完。' },
+  { id: 'firecrawl', name: 'Firecrawl', placeholder: '可选：Firecrawl API Key', keyless: true, note: '搜索接口支持免密钥调用；填写 Key 后自动使用认证请求。仅同步搜索，不启动后台爬取。' },
+  { id: 'brave', name: 'Brave', placeholder: '粘贴 Brave Search API Key', keyRequired: true },
+  { id: 'serper', name: 'Serper', placeholder: '粘贴 Serper API Key', keyRequired: true },
+  { id: 'exa', name: 'Exa', placeholder: '粘贴 Exa API Key', keyRequired: true },
+  { id: 'searx', name: 'SearXNG', placeholder: '可选：实例访问密钥', note: '需自行部署 SearXNG 实例，仅支持 HTTPS 公网实例；API Key 可选。' },
+];
+const SEARCH_PROVIDER_IDS = SEARCH_PROVIDERS.map(p => p.id);
+const searchProvidersBox = byId('searchProviders');
+const searchSettingsStatus = byId('searchSettingsStatus');
+const searchTestAllButton = byId('searchTestAll');
+const searchSaveButton = byId('searchSave');
+const searchRows = new Map();
+const searchTestsInFlight = new Set();
+let searchDraft = null;
+let searchAvailability = null;
+
+function readSearchConfig() {
+  const saved = store.getSearchConfig() || {};
+  const savedProviders = saved.providers || {};
+  const providers = {};
+  for (const { id } of SEARCH_PROVIDERS) {
+    const provider = savedProviders[id] || {};
+    providers[id] = {
+      enabled: provider.enabled === true,
+      ...(id === 'searx' ? { url: typeof provider.url === 'string' ? provider.url : '' } : {}),
+      key: typeof provider.key === 'string' ? provider.key : '',
+    };
+  }
+  const savedOrder = Array.isArray(saved.order) ? saved.order : [];
+  const order = [...new Set(savedOrder.filter(id => SEARCH_PROVIDER_IDS.includes(id)))];
+  for (const id of SEARCH_PROVIDER_IDS) {
+    if (!order.includes(id)) order.push(id);
+  }
+  const jina = saved.extraction?.jina || {};
+  return {
+    freeSources: saved.freeSources !== false,
+    providers,
+    order,
+    extraction: { jina: { enabled: jina.enabled === true, key: typeof jina.key === 'string' ? jina.key : '' } },
+  };
+}
+
+function setSearchSettingsStatus(message, isErr = false) {
+  searchSettingsStatus.textContent = message;
+  searchSettingsStatus.classList.toggle('err', isErr);
+}
+
+function markSearchDirty() {
+  setSearchSettingsStatus('有未保存的更改。');
+}
+
+function setSearchProviderStatus(id, message, state = 'idle') {
+  const row = searchRows.get(id);
+  if (!row) return;
+  row.status.textContent = message;
+  row.status.dataset.state = state;
+  row.status.classList.toggle('is-ok', state === 'ok');
+  row.status.classList.toggle('is-err', state === 'err');
+  row.status.classList.toggle('is-pending', state === 'pending');
+}
+
+function syncSearchAvailability(hasProvider = SEARCH_PROVIDER_IDS.some(id => {
+  const provider = searchDraft.providers[id];
+  return provider.enabled && (id === 'searx' ? provider.url : provider.key || SEARCH_PROVIDERS.find(item => item.id === id)?.keyless);
+})) {
+  searchAvailability.hidden = hasProvider;
+  searchAvailability.textContent = '论文/统计等专用通道仍可用；普通网页检索将引导先配置';
+}
+
+function syncSearchButtons() {
+  const busy = searchTestsInFlight.size > 0;
+  searchTestAllButton.disabled = busy;
+  searchSaveButton.disabled = busy || !searchDraft;
+  for (const [id, row] of searchRows) {
+    const index = searchDraft.order.indexOf(id);
+    row.testButton.disabled = busy;
+    row.upButton.disabled = busy || index <= 0;
+    row.downButton.disabled = busy || index >= searchDraft.order.length - 1;
+  }
+}
+
+function searchProviderConfig(id) {
+  const source = searchDraft.providers[id];
+  return id === 'searx'
+    ? { enabled: source.enabled, url: source.url.trim(), key: source.key.trim() }
+    : { enabled: source.enabled, key: source.key.trim() };
+}
+
+function renderSearchSettings(config = readSearchConfig()) {
+  searchDraft = config;
+  searchRows.clear();
+  searchProvidersBox.replaceChildren();
+
+  const freeRow = el('div', undefined, 'search-free-row');
+  const freeLabel = el('label', undefined, 'search-free-label');
+  const freeInput = el('input');
+  freeInput.type = 'checkbox';
+  freeInput.id = 'searchFreeSources';
+  freeInput.checked = searchDraft.freeSources;
+  freeInput.addEventListener('change', () => {
+    searchDraft.freeSources = freeInput.checked;
+    markSearchDirty();
+  });
+  const freeText = el('span');
+  freeText.appendChild(el('strong', '免密钥专用通道'));
+  freeText.appendChild(el('small', '用于论文、统计等专用来源，不调用下方通用搜索 API。'));
+  freeLabel.append(freeInput, freeText);
+  freeRow.appendChild(freeLabel);
+
+  searchAvailability = el('p', '论文/统计等专用通道仍可用；普通网页检索将引导先配置', 'search-availability');
+  searchAvailability.setAttribute('role', 'status');
+
+  const list = el('div', undefined, 'search-provider-list');
+  list.setAttribute('role', 'list');
+  searchDraft.order.forEach((id, index) => {
+    const meta = SEARCH_PROVIDERS.find(p => p.id === id);
+    const config = searchDraft.providers[id];
+    const row = el('div', undefined, 'search-provider');
+    row.dataset.provider = id;
+    row.setAttribute('role', 'listitem');
+
+    const head = el('div', undefined, 'search-provider-head');
+    const identity = el('div', undefined, 'search-provider-identity');
+    const priority = el('span', String(index + 1), 'search-priority');
+    priority.setAttribute('aria-label', `优先级 ${index + 1}`);
+    const name = el('h5', meta.name, 'search-provider-name');
+    identity.append(priority, name);
+
+    const controls = el('div', undefined, 'search-provider-controls');
+    const orderGroup = el('div', undefined, 'search-order-buttons');
+    orderGroup.setAttribute('role', 'group');
+    orderGroup.setAttribute('aria-label', `${meta.name} 优先级`);
+    const upButton = el('button', '上移', 'm-btn search-order-btn');
+    upButton.type = 'button';
+    upButton.id = `searchUp-${id}`;
+    upButton.setAttribute('aria-label', `上移 ${meta.name} 优先级`);
+    upButton.addEventListener('click', () => moveSearchProvider(id, -1, 'up'));
+    const downButton = el('button', '下移', 'm-btn search-order-btn');
+    downButton.type = 'button';
+    downButton.id = `searchDown-${id}`;
+    downButton.setAttribute('aria-label', `下移 ${meta.name} 优先级`);
+    downButton.addEventListener('click', () => moveSearchProvider(id, 1, 'down'));
+    orderGroup.append(upButton, downButton);
+
+    const enableLabel = el('label', undefined, 'search-enable-label');
+    const enableInput = el('input');
+    enableInput.type = 'checkbox';
+    enableInput.id = `searchEnabled-${id}`;
+    enableInput.checked = config.enabled;
+    enableInput.setAttribute('aria-label', `启用 ${meta.name}`);
+    enableInput.addEventListener('change', () => {
+      config.enabled = enableInput.checked;
+      syncSearchAvailability();
+      markSearchDirty();
+      setSearchProviderStatus(id, '配置已更改，请重新测试');
+    });
+    enableLabel.append(enableInput, el('span', '启用'));
+    controls.append(orderGroup, enableLabel);
+    head.append(identity, controls);
+
+    const body = el('div', undefined, 'search-provider-body');
+    const fields = el('div', undefined, 'search-provider-fields');
+    if (id === 'searx') {
+      const urlRow = el('div', undefined, 'f-row');
+      const urlLabel = el('label', '实例 URL', 'f-row-label');
+      urlLabel.htmlFor = 'searchUrl-searx';
+      const urlInput = el('input');
+      urlInput.id = 'searchUrl-searx';
+      urlInput.type = 'url';
+      urlInput.value = config.url;
+      urlInput.placeholder = 'https://search.example.com';
+      urlInput.maxLength = 500;
+      urlInput.autocomplete = 'off';
+      urlInput.spellcheck = false;
+      urlInput.addEventListener('input', () => {
+        config.url = urlInput.value;
+        markSearchDirty();
+        setSearchProviderStatus(id, '配置已更改，请重新测试');
+      });
+      urlRow.append(urlLabel, urlInput);
+      fields.appendChild(urlRow);
+    }
+    const keyRow = el('div', undefined, 'f-row');
+    const keyLabel = el('label', id === 'searx' || meta.keyless ? 'API Key（可选）' : 'API Key', 'f-row-label');
+    keyLabel.htmlFor = `searchKey-${id}`;
+    const keyInput = el('input');
+    keyInput.id = `searchKey-${id}`;
+    keyInput.type = 'password';
+    keyInput.value = config.key;
+    keyInput.placeholder = meta.placeholder;
+    keyInput.maxLength = 500;
+    keyInput.autocomplete = 'off';
+    keyInput.spellcheck = false;
+    keyInput.addEventListener('input', () => {
+      config.key = keyInput.value;
+      markSearchDirty();
+      setSearchProviderStatus(id, '配置已更改，请重新测试');
+    });
+    keyRow.append(keyLabel, keyInput);
+    fields.appendChild(keyRow);
+    if (meta.note) fields.appendChild(el('p', meta.note, 'search-provider-note'));
+
+    const testButton = el('button', '测试', 'm-btn search-provider-test');
+    testButton.type = 'button';
+    testButton.id = `searchTest-${id}`;
+    testButton.setAttribute('aria-label', `测试 ${meta.name} 连接`);
+    testButton.addEventListener('click', () => runSearchProviderTest(id));
+    const status = el('p', '未测试', 'search-provider-status');
+    status.id = `searchStatus-${id}`;
+    status.dataset.state = 'idle';
+    status.setAttribute('role', 'status');
+    body.append(fields, testButton, status);
+    row.append(head, body);
+    list.appendChild(row);
+    searchRows.set(id, { status, testButton, upButton, downButton });
+  });
+
+  const extractionPanel = el('section', undefined, 'search-extraction');
+  extractionPanel.setAttribute('aria-labelledby', 'searchExtractionTitle');
+  const extractionTitle = el('h4', '原文提取增强', 'search-section-title');
+  extractionTitle.id = 'searchExtractionTitle';
+  extractionPanel.appendChild(extractionTitle);
+  const jinaLabel = el('label', undefined, 'search-free-label');
+  const jinaInput = el('input');
+  jinaInput.type = 'checkbox';
+  jinaInput.id = 'searchJinaEnabled';
+  jinaInput.checked = searchDraft.extraction.jina.enabled;
+  jinaInput.addEventListener('change', () => {
+    searchDraft.extraction.jina.enabled = jinaInput.checked;
+    markSearchDirty();
+  });
+  const jinaText = el('span');
+  jinaText.appendChild(el('strong', 'Jina Reader 回退'));
+  jinaText.appendChild(el('small', '直接抓取失败、摘要过短或遇到 PDF 时再启用；不会绕过 robots 或登录限制。'));
+  jinaLabel.append(jinaInput, jinaText);
+  extractionPanel.appendChild(jinaLabel);
+  const jinaKeyRow = el('div', undefined, 'f-row');
+  const jinaKeyLabel = el('label', 'Jina API Key（可选）', 'f-row-label');
+  jinaKeyLabel.htmlFor = 'searchJinaKey';
+  const jinaKeyInput = el('input');
+  jinaKeyInput.id = 'searchJinaKey';
+  jinaKeyInput.type = 'password';
+  jinaKeyInput.value = searchDraft.extraction.jina.key;
+  jinaKeyInput.placeholder = '留空使用免密钥 Reader';
+  jinaKeyInput.maxLength = 500;
+  jinaKeyInput.autocomplete = 'off';
+  jinaKeyInput.spellcheck = false;
+  jinaKeyInput.addEventListener('input', () => {
+    searchDraft.extraction.jina.key = jinaKeyInput.value;
+    markSearchDirty();
+  });
+  jinaKeyRow.append(jinaKeyLabel, jinaKeyInput);
+  extractionPanel.append(jinaKeyRow, el('p', '启用后，目标网页 URL 会发送给 Jina 以提取正文；免密钥 Reader 有共享速率限制。搜索优先级不受此项影响。', 'search-provider-note'));
+
+  searchProvidersBox.append(freeRow, searchAvailability, list, extractionPanel);
+  syncSearchAvailability();
+  syncSearchButtons();
+  setSearchSettingsStatus('');
+}
+
+function moveSearchProvider(id, direction, focusButton) {
+  if (!searchDraft || searchTestsInFlight.size) return;
+  const from = searchDraft.order.indexOf(id);
+  const to = from + direction;
+  if (from < 0 || to < 0 || to >= searchDraft.order.length) return;
+  [searchDraft.order[from], searchDraft.order[to]] = [searchDraft.order[to], searchDraft.order[from]];
+  renderSearchSettings(searchDraft);
+  markSearchDirty();
+  byId(`search${focusButton === 'up' ? 'Up' : 'Down'}-${id}`)?.focus();
+}
+
+async function runSearchProviderTest(id, config = searchProviderConfig(id), freeSources = searchDraft.freeSources) {
+  if (!searchDraft || searchTestsInFlight.has(id)) return false;
+  const meta = SEARCH_PROVIDERS.find(p => p.id === id);
+  if (id === 'searx') {
+    let url = null;
+    try { url = new URL(config.url); } catch { /* 下方统一提示 */ }
+    if (!url || url.protocol !== 'https:' || !url.hostname || url.username || url.password) {
+      setSearchProviderStatus(id, '请填写 HTTPS 公网实例 URL（SearXNG 需自行部署）', 'err');
+      return false;
+    }
+  } else if (meta.keyRequired && !config.key) {
+    setSearchProviderStatus(id, '请先填写 API Key 再测试', 'err');
+    return false;
+  }
+
+  searchTestsInFlight.add(id);
+  syncSearchButtons();
+  setSearchProviderStatus(id, '正在测试…（将发起一次真实请求）', 'pending');
+  try {
+    const response = await fetch(await apiPath('/api/search/test'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: id, config, freeSources }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data?.ok) {
+      const error = new Error(data?.error || `测试失败（HTTP ${response.status}）`);
+      error.code = data?.code;
+      throw error;
+    }
+    const count = Number.isFinite(Number(data.resultCount)) ? Number(data.resultCount) : 0;
+    const latency = Number.isFinite(Number(data.latencyMs)) ? `${Math.max(0, Math.round(Number(data.latencyMs)))} ms` : '耗时未知';
+    setSearchProviderStatus(id, `✓ ${meta.name} 测试成功 · ${count} 条结果 · ${latency}`, 'ok');
+    return true;
+  } catch (error) {
+    const code = error.code ? `（${error.code}）` : '';
+    setSearchProviderStatus(id, `${meta.name} 测试失败：${error.message || '网络错误'}${code}`, 'err');
+    return false;
+  } finally {
+    searchTestsInFlight.delete(id);
+    syncSearchButtons();
+  }
+}
+
+async function testAllSearchProviders() {
+  if (!searchDraft || searchTestsInFlight.size) return;
+  const enabled = searchDraft.order.filter(id => searchDraft.providers[id].enabled);
+  if (!enabled.length) {
+    setSearchSettingsStatus('请先启用至少一家搜索服务，再执行全部测试。', true);
+    return;
+  }
+  const tests = enabled.map(id => ({ id, config: searchProviderConfig(id) }));
+  const freeSources = searchDraft.freeSources;
+  searchTestsInFlight.add('__all__');
+  syncSearchButtons();
+  setSearchSettingsStatus(`正在按优先级测试 ${tests.length} 家已启用服务…`);
+  let succeeded = 0;
+  try {
+    for (const { id, config } of tests) {
+      if (await runSearchProviderTest(id, config, freeSources)) succeeded += 1;
+    }
+    const failed = tests.length - succeeded;
+    setSearchSettingsStatus(
+      failed
+        ? `全部测试完成：${succeeded}/${tests.length} 家成功，${failed} 家失败；请查看各服务状态。`
+        : `全部测试完成：${succeeded}/${tests.length} 家成功；各服务已发起一次真实请求。`,
+      failed > 0,
+    );
+  } finally {
+    searchTestsInFlight.delete('__all__');
+    syncSearchButtons();
+  }
+}
+
+searchTestAllButton.addEventListener('click', testAllSearchProviders);
+searchSaveButton.addEventListener('click', () => {
+  if (!searchDraft || searchTestsInFlight.size) return;
+  try {
+    store.setSearchConfig(searchDraft);
+    syncSearchAvailability(store.hasEnabledSearchProvider());
+    setSearchSettingsStatus('搜索设置已保存。');
+  } catch (error) {
+    setSearchSettingsStatus(`保存失败：${error.message || '请稍后重试'}`, true);
+  }
+});
+
 const llmTabs = {
   model: { btn: byId('llmTabModel'), panel: byId('llmPanelModel') },
+  search: { btn: byId('llmTabSearch'), panel: byId('llmPanelSearch') },
   usage: { btn: byId('llmTabUsage'), panel: byId('llmPanelUsage') },
   backup: { btn: byId('llmTabBackup'), panel: byId('llmPanelBackup') },
 };
@@ -219,9 +646,16 @@ export function openLlmModal(tab = 'model') {
   syncLlmStatus();
   if (llmTestStatus) { llmTestStatus.textContent = ''; llmTestStatus.classList.remove('err'); }
   renderApiUsagePanel(apiUsageBlock);
-  switchLlmTab(tab === 'usage' || tab === 'backup' ? tab : 'model');
+  renderSearchSettings();
+  const activeTab = ['model', 'search', 'usage', 'backup'].includes(tab) ? tab : 'model';
+  switchLlmTab(activeTab);
   llmOverlay.classList.add('open');
-  if (tab === 'model') setTimeout(() => byId('llmBase').focus(), 120);
+  if (activeTab === 'model') setTimeout(() => byId('llmBase').focus(), 120);
+  if (activeTab === 'search') setTimeout(() => byId('searchFreeSources')?.focus(), 120);
+}
+
+export function openLlmTab(tab = 'model') {
+  openLlmModal(tab);
 }
 
 byId('llmTest')?.addEventListener('click', async () => {
@@ -285,7 +719,6 @@ byId('llmSave').addEventListener('click', () => {
     ? editId
     : 'p' + Date.now() + Math.random().toString(36).slice(2, 6);
   store.upsertProfile({ id, name: byId('llmName').value.trim() || model, baseUrl, apiKey, model, thinking: byId('llmThink').value });
-  store.setTavilyKey(byId('llmTavily').value.trim());
   syncLlmStatus();
   closeModals();
 });
@@ -300,7 +733,7 @@ store.subscribe('profiles', syncLlmStatus);
 syncProfileSelect();
 syncLlmStatus();
 
-// ---- 全站学习档案备份（严格不含 llmProfiles / tavilyKey / llmRouting / webdavConnection 等任何密钥与本机配置） ----
+// ---- 全站学习档案备份（严格不含模型配置、搜索服务配置、任务路由、WebDAV 连接等任何密钥与本机配置） ----
 const BACKUP_KEYS = ['schedule', 'reviewCards', 'chats', 'evidenceQuiz.v1', 'evidenceQuiz.scratchpad.v1', 'vocabModule.v1', 'tutor-module-state', 'hub.verifyRuns.v1', 'deadlines', 'focusLogs', 'verifyMaterials'];
 const backupStatus = byId('backupStatus');
 function setBackupStatus(msg, isErr) {
@@ -401,7 +834,7 @@ export const ICONS = {
 };
 
 // ---- 初始化各视图 ----
-const hub = { showView, currentView, closeSidebarOnMobile, openLlmModal, closeModals, openCtx, closeCtx, downInside, ICONS };
+const hub = { showView, currentView, closeSidebarOnMobile, openLlmModal, openLlmTab, closeModals, openCtx, closeCtx, downInside, ICONS };
 views.home = initHome(hub);
 views.search = initSearch(hub);
 views.verify = initVerify(hub);

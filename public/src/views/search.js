@@ -1,9 +1,10 @@
 // 模块 1：一手检索。默认「直连一手检索」；配置模型后可切换「AI 对话 + 自动调工具」。
 import { byId, el, safeLink } from '../dom.js';
-import { streamPost } from '../api.js';
+import { apiPath, streamPost } from '../api.js';
 import * as store from '../store.js';
 import { sendToVerify } from './verify.js';
 import { askTutor } from './modules.js';
+import { mountChatRail } from '../chat-rail.js';
 
 export const EXAMPLES = [
   {
@@ -55,6 +56,9 @@ function stepText(e) {
     if (e.phase === 'thinking') return { status: 'run', text: `模型思考中（第 ${e.iteration} 轮${e.effort && e.effort !== 'auto' ? '·思考' + (THINK_LABEL[e.effort] || e.effort) : ''}）…` };
     if (e.phase === 'thinking_fallback') return { status: 'warn', text: '接口不接受思考等级参数，已按接口默认重试' };
     if (e.phase === 'tool_call') return { status: 'ok', text: `模型调用工具 ${e.name}：${e.args?.question || JSON.stringify(e.args || {})}` };
+    if (e.phase === 'tool_skipped') return { status: 'skip', text: '相同查询已检索，跳过重复调用，等待模型更换角度' };
+    if (e.phase === 'tool_error') return { status: 'fail', text: `工具调用失败：${e.error || e.code || '未知错误'}` };
+    if (e.phase === 'search_complete') return { status: 'ok', text: e.reason === 'runtime_limit' ? '检索达到本次运行上限，开始综合已有证据' : '继续检索没有新增信息，开始综合已有证据' };
     if (e.phase === 'tool_done') return { status: 'ok', text: `工具返回：${e.verdict}（证据 ${e.evidence} 条），交回模型作答` };
     return { status: 'info', text: e.phase };
   }
@@ -96,8 +100,8 @@ function stageFor(e) {
     return null;
   }
   if (e.type === 'llm') {
-    if (e.phase === 'tool_call') return 1;
-    if (e.phase === 'tool_done') return 3;
+    if (e.phase === 'tool_call' || e.phase === 'tool_skipped' || e.phase === 'tool_error') return 1;
+    if (e.phase === 'tool_done' || e.phase === 'search_complete') return e.phase === 'search_complete' ? 4 : 3;
     return null;
   }
   if (e.step === 'fetch' || e.step === 'fetch-round2' || e.step === 'oa-fallback') return 2;
@@ -269,6 +273,15 @@ export function initSearch(hub) {
   const current = () => chats.find(c => c.id === currentId);
   const save = () => store.saveChats();
 
+  // 左侧消息轮次导航点：点击跳转到对应提问
+  mountChatRail({
+    host: view,
+    scroller: chatArea,
+    list: messagesEl,
+    itemSelector: '.msg.user',
+    isVisible: () => !messagesEl.hidden,
+  });
+
   // ---- 检索通道 / 年份快筛（直连与 AI 对话共用） ----
   let filterScope = 'all';
   let filterYears = 0;
@@ -390,6 +403,9 @@ export function initSearch(hub) {
         renderLlmAnswer(bubble, m.text || '', m.toolResults, lastUserText);
         const badgeText = tokenBadgeText(m.usage);
         if (badgeText) bubble.appendChild(el('div', badgeText, 'token-badge'));
+      } else if (m.kind === 'search_setup') {
+        const bubble = addBubble(m.role, '');
+        bubble.appendChild(renderSearchSetup());
       } else if (m.kind === 'stopped') {
         const bubble = addBubble(m.role, '');
         bubble.classList.add('evidence-wrap');
@@ -431,6 +447,8 @@ export function initSearch(hub) {
   }
 
   function openChat(id) {
+    // Re-rendering during a live stream detaches the bubble receiving chunks.
+    const keepLiveMessages = id === currentId && activeStream?.chat?.id === id;
     if (id !== currentId) stopActiveStream('interrupt');
     hub.showView('search');
     currentId = id;
@@ -438,7 +456,7 @@ export function initSearch(hub) {
     if (!chat) return;
     if (mode === 'batch') { mode = 'direct'; syncMode(); }
     showChatMode();
-    renderMessages(chat);
+    if (!keepLiveMessages) renderMessages(chat);
     renderRecent();
     updateHeader();
     hub.closeSidebarOnMobile();
@@ -983,6 +1001,21 @@ export function initSearch(hub) {
     return '检索失败：' + s;
   }
 
+  function renderSearchSetup() {
+    const wrap = el('div', undefined, 'search-setup');
+    wrap.appendChild(el('p', '普通网页检索需要先配置搜索服务。论文、PubMed、官方统计和引语考证仍可使用免密钥通道。'));
+    const button = el('button', '配置搜索服务', 'm-btn primary');
+    button.type = 'button';
+    button.addEventListener('click', () => hub.openLlmModal('search'));
+    wrap.appendChild(button);
+    return wrap;
+  }
+
+  function appendFailure(bubble, error) {
+    if (error?.code === 'search_not_configured') bubble.appendChild(renderSearchSetup());
+    else bubble.appendChild(el('div', failText(error)));
+  }
+
   async function runDirect(chat, bubble, question) {
     busy = true;
     const ctrl = new AbortController();
@@ -996,10 +1029,10 @@ export function initSearch(hub) {
     const steps = run.steps;
     let report = null;
     try {
-      await streamPost('/api/primary-sources/stream', { question, ...filterParams(), tavilyKey: store.getTavilyKey() || undefined }, (ev, data) => {
+      await streamPost(await apiPath('/api/primary-sources/stream'), { question, ...filterParams(), ...store.searchPayload() }, (ev, data) => {
         if (ev === 'step') { steps.push(data); const s = stepText(data); wl.add(s.status, s.text, data); }
         else if (ev === 'report') report = data;
-        else if (ev === 'error') throw new Error(data.error);
+        else if (ev === 'error') throw Object.assign(new Error(data.error), { code: data.code, status: data.status });
       }, { signal: ctrl.signal });
       if (!report) throw new Error('服务未返回检索报告');
       wl.finish();
@@ -1012,9 +1045,8 @@ export function initSearch(hub) {
         bubble.appendChild(el('div', note, 'stream-stopped-note'));
         pushAssistant(chat, { role: 'assistant', kind: 'stopped', text: note, steps });
       } else {
-        const hint = failText(e);
-        bubble.appendChild(el('div', hint));
-        pushAssistant(chat, { role: 'assistant', text: hint });
+        appendFailure(bubble, e);
+        pushAssistant(chat, { role: 'assistant', kind: e.code === 'search_not_configured' ? 'search_setup' : 'text', text: failText(e) });
       }
     } finally {
       if (activeStream === run) { activeStream = null; busy = false; syncStopBtn(); }
@@ -1040,10 +1072,10 @@ export function initSearch(hub) {
         role: m.role,
         content: m.kind === 'evidence' ? (m.report?.text || m.text || '') : (m.text || ''),
       }));
-      await streamPost('/api/chat/stream', { messages, llm: store.profileForTask('fast'), enableTools: true, ...filterParams(), tavilyKey: store.getTavilyKey() || undefined }, (ev, data) => {
+      await streamPost(await apiPath('/api/chat/stream'), { messages, llm: store.profileForTask('fast'), enableTools: true, ...filterParams(), ...store.searchPayload() }, (ev, data) => {
         if (ev === 'step') { steps.push(data); const s = stepText(data); wl.add(s.status, s.text, data); }
         else if (ev === 'answer') out = data;
-        else if (ev === 'error') throw new Error(data.error);
+        else if (ev === 'error') throw Object.assign(new Error(data.error), { code: data.code, status: data.status });
       }, { signal: ctrl.signal });
       if (!out) throw new Error('服务未返回回答');
       wl.finish();
@@ -1063,9 +1095,8 @@ export function initSearch(hub) {
         bubble.appendChild(el('div', note, 'stream-stopped-note'));
         pushAssistant(chat, { role: 'assistant', kind: 'stopped', text: (out?.answer ? out.answer + '\n' : '') + note, steps, usage: out?.usage || null });
       } else {
-        const hint = failText(e);
-        bubble.appendChild(el('div', hint));
-        pushAssistant(chat, { role: 'assistant', text: hint });
+        appendFailure(bubble, e);
+        pushAssistant(chat, { role: 'assistant', kind: e.code === 'search_not_configured' ? 'search_setup' : 'text', text: failText(e) });
       }
     } finally {
       if (activeStream === run) { activeStream = null; busy = false; syncStopBtn(); }
@@ -1226,10 +1257,10 @@ export function initSearch(hub) {
     syncBatchControls();
     try {
       let report = null;
-      await streamPost('/api/primary-sources/stream', { question: item.text.trim(), tavilyKey: store.getTavilyKey() || undefined }, (ev, data) => {
+      await streamPost(await apiPath('/api/primary-sources/stream'), { question: item.text.trim(), ...store.searchPayload() }, (ev, data) => {
         if (ev === 'step') item.steps.push(data);
         else if (ev === 'report') report = data;
-        else if (ev === 'error') throw new Error(data.error);
+        else if (ev === 'error') throw Object.assign(new Error(data.error), { code: data.code, status: data.status });
       }, { signal: controller.signal });
       if (!report) throw new Error('服务未返回检索报告');
       item.report = report;

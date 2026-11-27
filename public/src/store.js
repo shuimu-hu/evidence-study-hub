@@ -79,10 +79,106 @@ function persistProfiles() {
   emit('profiles');
 }
 
-export function getTavilyKey() { return localStorage.getItem('tavilyKey') || ''; }
+// ---- 搜索服务（密钥仅存本机，不进入学习档案备份） ----
+export const SEARCH_PROVIDER_IDS = ['keenable', 'tavily', 'firecrawl', 'brave', 'serper', 'exa', 'searx'];
+const defaultSearchConfig = () => ({
+  freeSources: true,
+  providers: {
+    keenable: { enabled: false, key: '' },
+    tavily: { enabled: false, key: '' },
+    firecrawl: { enabled: false, key: '' },
+    brave: { enabled: false, key: '' },
+    serper: { enabled: false, key: '' },
+    exa: { enabled: false, key: '' },
+    searx: { enabled: false, url: '', key: '' },
+  },
+  extraction: { jina: { enabled: false, key: '' } },
+  order: [...SEARCH_PROVIDER_IDS],
+});
+function mergeProviderOrder(savedOrder) {
+  const saved = Array.isArray(savedOrder) ? savedOrder.filter(id => SEARCH_PROVIDER_IDS.includes(id)) : [];
+  const order = [...new Set(saved)];
+  if (order.length === SEARCH_PROVIDER_IDS.length) return order;
+  if (!order.includes('keenable')) order.unshift('keenable');
+  if (!order.includes('firecrawl')) {
+    const anchor = order.includes('tavily') ? order.indexOf('tavily') + 1 : order.indexOf('keenable') + 1;
+    order.splice(anchor, 0, 'firecrawl');
+  }
+  for (const id of SEARCH_PROVIDER_IDS) if (!order.includes(id)) order.push(id);
+  return order;
+}
+function loadSearchConfig() {
+  const config = defaultSearchConfig();
+  const saved = read('searchProviders', null);
+  if (saved && typeof saved === 'object') {
+    config.freeSources = saved.freeSources !== false;
+    for (const id of SEARCH_PROVIDER_IDS) {
+      const item = saved.providers?.[id];
+      if (!item || typeof item !== 'object') continue;
+      config.providers[id] = {
+        ...config.providers[id],
+        enabled: item.enabled === true,
+        key: typeof item.key === 'string' ? item.key.trim().slice(0, 500) : '',
+        ...(id === 'searx' ? { url: typeof item.url === 'string' ? item.url.trim().slice(0, 1000) : '' } : {}),
+      };
+    }
+    const jina = saved.extraction?.jina;
+    if (jina && typeof jina === 'object') config.extraction.jina = {
+      enabled: jina.enabled === true,
+      key: typeof jina.key === 'string' ? jina.key.trim().slice(0, 500) : '',
+    };
+    config.order = mergeProviderOrder(saved.order);
+  } else {
+    const legacyKey = localStorage.getItem('tavilyKey') || '';
+    if (legacyKey) {
+      config.providers.tavily = { enabled: true, key: legacyKey.trim().slice(0, 500) };
+      config.order = ['tavily', ...config.order.filter(id => id !== 'tavily')];
+    } else config.providers.keenable.enabled = true;
+  }
+  return config;
+}
+let searchConfig = loadSearchConfig();
+export function getSearchConfig() {
+  return structuredClone(searchConfig);
+}
+export function setSearchConfig(next) {
+  const clean = defaultSearchConfig();
+  clean.freeSources = next?.freeSources !== false;
+  for (const id of SEARCH_PROVIDER_IDS) {
+    const item = next?.providers?.[id];
+    if (!item || typeof item !== 'object') continue;
+    clean.providers[id] = {
+      ...clean.providers[id],
+      enabled: item.enabled === true,
+      key: typeof item.key === 'string' ? item.key.trim().slice(0, 500) : '',
+      ...(id === 'searx' ? { url: typeof item.url === 'string' ? item.url.trim().slice(0, 1000) : '' } : {}),
+    };
+  }
+  const jina = next?.extraction?.jina;
+  if (jina && typeof jina === 'object') clean.extraction.jina = {
+    enabled: jina.enabled === true,
+    key: typeof jina.key === 'string' ? jina.key.trim().slice(0, 500) : '',
+  };
+  clean.order = mergeProviderOrder(next?.order);
+  searchConfig = clean;
+  write('searchProviders', searchConfig);
+  localStorage.removeItem('tavilyKey');
+  emit('searchConfig');
+}
+export function hasEnabledSearchProvider() {
+  return SEARCH_PROVIDER_IDS.some(id => {
+    const p = searchConfig.providers[id];
+    return p.enabled && (id === 'searx' ? !!p.url : !!p.key || ['keenable', 'tavily', 'firecrawl'].includes(id));
+  });
+}
+export function searchPayload() {
+  return { search: getSearchConfig() };
+}
+export function getTavilyKey() { return searchConfig.providers.tavily.key || ''; }
 export function setTavilyKey(key) {
-  if (key) localStorage.setItem('tavilyKey', key);
-  else localStorage.removeItem('tavilyKey');
+  searchConfig.providers.tavily.key = String(key || '').trim();
+  searchConfig.providers.tavily.enabled = !!searchConfig.providers.tavily.key;
+  setSearchConfig(searchConfig);
 }
 
 // ---- 按任务分流（fast / reasoning / vision，空串 = 跟随当前默认激活配置） ----

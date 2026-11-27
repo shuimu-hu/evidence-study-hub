@@ -86,6 +86,9 @@ const OLD_WORK = { ...OA_WORK, display_name: 'Old Paper Of Attention', doi: 'htt
 const origFetch = globalThis.fetch;
 let hits = [];
 let llmCalls = 0;
+let llmMode = 'default';
+let multiRoundIndex = 0;
+const llmBodies = [];
 globalThis.fetch = async (input, init = {}) => {
   const url = String(typeof input === 'string' ? input : input.url);
   const u = new URL(url);
@@ -94,13 +97,33 @@ globalThis.fetch = async (input, init = {}) => {
   if (host === '127.0.0.1' && (u.port === '8803' || u.port === '8801')) return origFetch(input, init);
   hits.push(url);
   if (host === '127.0.0.1' && u.port === '8804') {
+    llmBodies.push(JSON.parse(init.body));
     llmCalls++;
+    if (llmMode === 'multi-round' && llmCalls <= 4) {
+      multiRoundIndex++;
+      const angles = ['官方机构', '适用条件', '最新版本', '反方证据'];
+      return reply({ choices: [{ message: { role: 'assistant', content: null, tool_calls: [{ id: `long-${llmCalls}`, type: 'function', function: { name: 'search_primary_sources', arguments: JSON.stringify({ question: `${Q_PAPER} ${angles[multiRoundIndex - 1]}`, scope: 'paper' }) } }] } }] });
+    }
+    if (llmMode === 'repeat' && llmCalls <= 3) {
+      return reply({ choices: [{ message: { role: 'assistant', content: null, tool_calls: [{ id: `repeat-${llmCalls}`, type: 'function', function: { name: 'search_primary_sources', arguments: JSON.stringify({ question: Q_PAPER }) } }] } }] });
+    }
+    if (llmMode === 'multi-round') return reply({ choices: [{ message: { role: 'assistant', content: '四个检索角度均取得 BLEU 28.4 的原始论文证据。[1][2][3][4]' } }] });
     if (llmCalls === 1) {
-      return reply({ choices: [{ message: { role: 'assistant', content: null, tool_calls: [{ id: 't1', type: 'function', function: { name: 'search_primary_sources', arguments: JSON.stringify({ question: '论文《Attention Is All You Need》在 WMT 2014 英德翻译任务上的 BLEU 值为 28.4，是否属实？' }) } }] } }] });
+      return reply({ choices: [{ message: { role: 'assistant', content: null, tool_calls: [{ id: 't1', type: 'function', function: { name: 'search_primary_sources', arguments: JSON.stringify({ question: Q_PAPER }) } }] } }] });
     }
     return reply({ choices: [{ message: { role: 'assistant', content: '已核实：BLEU 为 28.4[1]。' } }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } });
   }
-  if (host === 'api.openalex.org') return reply({ results: [OA_WORK, OLD_WORK] });
+  if (host === 'api.tavily.com') return reply({ results: [{ title: 'Fetch API', url: 'https://developer.mozilla.org/docs/Web/API/Fetch_API', content: 'Browser compatibility documentation.' }] });
+  if (host === 'api.openalex.org') {
+    const suffix = llmMode === 'multi-round' ? `-${multiRoundIndex || 1}` : '';
+    const work = suffix ? {
+      ...OA_WORK,
+      primary_location: { ...OA_WORK.primary_location, landing_page_url: `https://mock-papers.test/paper1${suffix}` },
+      best_oa_location: { pdf_url: `https://mock-papers.test/paper${suffix}.pdf`, landing_page_url: `https://mock-papers.test/paper1${suffix}` },
+      open_access: { is_oa: true, oa_url: `https://mock-papers.test/paper1${suffix}` },
+    } : OA_WORK;
+    return reply({ results: [work, OLD_WORK] });
+  }
   if (host === 'export.arxiv.org') return reply('<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"></feed>', 'application/atom+xml');
   if (host === 'api.crossref.org') {
     if (u.pathname.startsWith('/works/')) {
@@ -127,6 +150,7 @@ mountChatRoutes(apiApp);
 const apiServer = await new Promise(r => { const s = apiApp.listen(8803, '127.0.0.1', () => r(s)); });
 const API = 'http://127.0.0.1:8803';
 const Q_PAPER = '论文《Attention Is All You Need》在 WMT 2014 英德翻译任务上的 BLEU 值为 28.4，是否属实？';
+const WEB_SEARCH_CONFIG = { providers: { tavily: { enabled: true, key: 'mock-provider-key' } } };
 
 try {
   // scope=paper + date_from：路由覆盖 + OpenAlex 年份下限 + 元数据全量透传 + Crossref 撤稿回写
@@ -164,13 +188,13 @@ try {
 
   // scope=tech：强制技术文档通道
   const ev4 = [];
-  await searchPrimarySources({ question: 'fetch api 的浏览器兼容性如何？', scope: 'tech' }, { onEvent: ev => ev4.push(ev) });
+  await searchPrimarySources({ question: 'fetch api 的浏览器兼容性如何？', scope: 'tech' }, { onEvent: ev => ev4.push(ev), searchConfig: WEB_SEARCH_CONFIG });
   const r4 = ev4.find(e => e.type === 'phase' && e.phase === 'route')?.route;
   ok('api-scope-tech-route', r4?.type === 'tech' && r4?.scope === 'tech', r4);
 
   // 默认 scope=all
   const ev5 = [];
-  await searchPrimarySources({ question: '你好，帮我查一下资料' }, { onEvent: ev => ev5.push(ev) });
+  await searchPrimarySources({ question: '你好，帮我查一下资料' }, { onEvent: ev => ev5.push(ev), searchConfig: WEB_SEARCH_CONFIG });
   ok('api-scope-default-all', ev5.find(e => e.type === 'phase' && e.phase === 'route')?.route?.scope === 'all');
 
   // HTTP 端点：POST /api/primary-sources 接收 scope / date_from
@@ -193,6 +217,7 @@ try {
 
   // HTTP 端点：POST /api/chat 注入 scope / date_from 为工具默认过滤条件
   llmCalls = 0;
+  llmBodies.length = 0;
   const chatOut = await (await origFetch(API + '/api/chat', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -204,10 +229,63 @@ try {
   ok('http-chat-tool-defaults', chatOut.toolResults?.[0]?.route?.scope === 'paper' && chatOut.toolResults?.[0]?.route?.date_from === '2023-01-01', chatOut.toolResults?.[0]?.route);
   ok('http-chat-answer-cited', typeof chatOut.answer === 'string' && chatOut.answer.includes('[1]'), chatOut.answer);
 
+  // 自主补检：四轮不同查询后强制综合，引用编号跨工具累计
+  llmCalls = 0;
+  llmBodies.length = 0;
+  multiRoundIndex = 0;
+  llmMode = 'multi-round';
+  const longOut = await (await origFetch(API + '/api/chat', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      messages: [{ role: 'user', content: Q_PAPER }],
+      llm: { baseUrl: 'http://127.0.0.1:8804/v1', apiKey: 'sk-mock', model: 'mock' },
+      scope: 'paper',
+    }),
+  })).json();
+  ok('http-chat-beyond-three-rounds', longOut.iterations === 5 && longOut.toolResults?.length === 4, { iterations: longOut.iterations, reports: longOut.toolResults?.length });
+  ok('http-chat-long-cited-answer', /\[1\].*\[2\].*\[3\].*\[4\]/.test(longOut.answer), longOut.answer);
+  ok('http-chat-model-finalizes', llmBodies.at(-1)?.tool_choice === 'auto' && !!llmBodies.at(-1)?.tools);
+  let expectedCitation = 1;
+  const citationStarts = longOut.toolResults.map((report, index) => {
+    const toolMessage = llmBodies[index + 1]?.messages.filter(message => message.role === 'tool').at(-1);
+    const payload = JSON.parse(toolMessage?.content || '{}');
+    ok(`http-chat-citation-start-${index + 1}`, payload.citation_start === expectedCitation && payload.citation_end === expectedCitation + (report.evidence?.length || 0) - 1, payload);
+    expectedCitation += report.evidence?.length || 0;
+    return payload.citation_start;
+  });
+  ok('http-chat-citations-cumulative', citationStarts.every((start, index) => index === 0 || start > citationStarts[index - 1]), citationStarts);
+
+  // 完全相同的查询只执行一次，连续两轮无新增后停止检索
+  llmCalls = 0;
+  llmBodies.length = 0;
+  llmMode = 'repeat';
+  const repeatOut = await (await origFetch(API + '/api/chat', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      messages: [{ role: 'user', content: Q_PAPER }],
+      llm: { baseUrl: 'http://127.0.0.1:8804/v1', apiKey: 'sk-mock', model: 'mock' },
+      scope: 'paper',
+    }),
+  })).json();
+  const skipped = llmBodies.at(-1).messages.filter(message => message.role === 'tool').map(message => JSON.parse(message.content))
+    .filter(payload => payload.skipped);
+  ok('http-chat-duplicate-executes-once', repeatOut.toolResults?.length === 1, repeatOut.toolResults?.length);
+  ok('http-chat-duplicate-skips-twice', skipped.length === 2 && skipped.every(payload => payload.reason === 'duplicate_query'), skipped);
+  ok('http-chat-stagnation-stops', repeatOut.iterations === 4 && llmBodies.at(-1)?.tool_choice === 'none' && !llmBodies.at(-1)?.tools, { iterations: repeatOut.iterations, lastChoice: llmBodies.at(-1)?.tool_choice });
+  llmMode = 'default';
+
   // SYSTEM_PROMPT 行内引用规范
   const chatSrc = await readFile(new URL('../../server/chat.js', import.meta.url), 'utf8');
   ok('chat-prompt-cite-rule', chatSrc.includes('方括号序号') && chatSrc.includes('不得编造不存在的编号'));
   ok('chat-tool-schema-scope', chatSrc.includes("scope: { type: 'string', enum: ['all', 'paper', 'statistics', 'pubmed', 'tech']"));
+  const systemPrompt = llmBodies[0]?.messages.find(message => message.role === 'system')?.content || '';
+  ok('chat-prompt-autonomous-search', /自主检索/.test(systemPrompt) && /比较、推荐/.test(systemPrompt), systemPrompt.slice(0, 120));
+  ok('chat-prompt-query-rewrite', /改写为适合搜索引擎/.test(systemPrompt) && /同一轮发起多个工具调用/.test(systemPrompt));
+  ok('chat-prompt-follow-up-search', /不设固定检索轮数/.test(systemPrompt) && /持续补检直到证据足以支持回答/.test(systemPrompt));
+  ok('chat-prompt-no-three-round-limit', !/最多进行三轮|最多.{0,8}三轮/.test(systemPrompt));
+  ok('chat-prompt-global-citations', /citation_start/.test(systemPrompt) && /跨工具调用和跨轮次不重新从 1 开始/.test(systemPrompt));
+  ok('chat-prompt-current-date', /当前日期是 \d{4}-\d{2}-\d{2}/.test(systemPrompt));
+  ok('chat-tool-query-rewrite-schema', /自由改写/.test(llmBodies[0]?.tools?.[0]?.function?.parameters?.properties?.question?.description || ''));
 } finally {
   globalThis.fetch = origFetch;
   apiServer.close();
@@ -361,7 +439,12 @@ try {
     document.getElementById('sendBtn').click();
   }, Q_PAPER);
   ok('direct-report-rendered', await waitFor(() => page.evaluate(() => !!document.querySelector('.evidence-card'))));
-  ok('direct-request-scope-date', captured.primary[0]?.scope === 'paper' && captured.primary[0]?.date_from === DF, captured.primary[0]);
+  const expectedDateFrom = await page.evaluate(() => {
+    const date = new Date();
+    date.setFullYear(date.getFullYear() - 3);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  });
+  ok('direct-request-scope-date', captured.primary[0]?.scope === 'paper' && captured.primary[0]?.date_from === expectedDateFrom, captured.primary[0]);
 
   /* ---------- C. 来源速览 + 共识仪表 + 撤稿警示 ---------- */
   const dash = await page.evaluate(() => ({
@@ -456,7 +539,12 @@ try {
     document.getElementById('sendBtn').click();
   });
   ok('ai-inline-cites', await waitFor(() => page.evaluate(() => document.querySelectorAll('.inline-cite').length === 2)));
-  ok('ai-request-scope-date', captured.chat[0]?.scope === 'paper' && captured.chat[0]?.date_from === DF, { scope: captured.chat[0]?.scope, date_from: captured.chat[0]?.date_from });
+  const expectedChatDateFrom = await page.evaluate(() => {
+    const date = new Date();
+    date.setFullYear(date.getFullYear() - 3);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  });
+  ok('ai-request-scope-date', captured.chat[0]?.scope === 'paper' && captured.chat[0]?.date_from === expectedChatDateFrom, { scope: captured.chat[0]?.scope, date_from: captured.chat[0]?.date_from });
   const aiSafety = await page.evaluate(() => {
     const bubbles = [...document.querySelectorAll('.msg.assistant .bubble')];
     const last = bubbles[bubbles.length - 1];

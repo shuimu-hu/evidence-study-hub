@@ -6,6 +6,7 @@ import { FEYNMAN_SCRIPTS, getScriptById, matchReply } from './tutor-demos.js';
 import * as store from './tutor-store.js';
 import { mountConceptLabs, renderMindmap, buildMindmapData, generateAcceptanceQuiz, exportSessionNote } from './concept-canvas.js';
 import { mountCourseWorkspace, courseNoteMarkdown } from './course-workspace.js';
+import { mountChatRail } from '../../src/chat-rail.js';
 
 const MOVE_LABELS = {
   diagnose: '诊断定位', probe: '启发追问', hint: '阶梯提示',
@@ -37,6 +38,11 @@ const TI = {
 
 export function mountTutorModule(rootEl, hooks = {}) {
   rootEl.classList.add('tutor-root');
+  // 左侧消息轮次导航点（布局每次整页重建，故挂在稳定的视图容器上）
+  const chatRail = mountChatRail({
+    host: rootEl.closest('.view') || rootEl,
+    itemSelector: '.tutor-msg-user',
+  });
   let currentScript = null;
   let llmBusy = false;
   let streamText = '';
@@ -106,6 +112,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
     }
     renderMath();
     if (!streamPaused) scrollChat();
+    chatRail.attach(rootEl.querySelector('#tutor-messages'));
   }
 
   function buildLayout(st, sess) {
