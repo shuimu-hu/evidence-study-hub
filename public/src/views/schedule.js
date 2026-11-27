@@ -1,4 +1,4 @@
-// 模块 4：本周课表（Notion Calendar / Cron 级网格 + WakeUp 多时间段 + AI 截图识课表 / 免 Key 文本导入）
+// 模块 4：本周课表（Notion Calendar / Cron 级网格 + WakeUp 多时间段 + AI 截图识课表 / 文本导入）
 import { byId, el } from '../dom.js';
 import * as store from '../store.js';
 import { buildIcs, parseIcs } from '../ics.js';
@@ -666,7 +666,7 @@ export function initSchedule(hub) {
     }
   });
 
-  // ---- 统一导入弹窗：AI 截图识课表 / 免 Key 教务文本 ----
+  // ---- 统一导入弹窗：AI 截图识课表 / 教务文本 ----
   const importOverlay = byId('ttImportOverlay');
   let imgDataUrl = '';
   let previewRows = [];
@@ -760,7 +760,7 @@ export function initSchedule(hub) {
     if (!imgDataUrl) { setImgStatus('请先选择、拖入或 Ctrl+V 粘贴课表截图。', true); return; }
     const llm = store.analyzeLlmConfig('vision');
     if (!llm || !llm.apiKey) {
-      setImgStatus('未配置识图模型：请在右上角「模型与工具设置 → 按任务分流 → 识图模型」填写支持视觉的多模态模型；也可切到「粘贴教务文本」免 Key 导入。', true);
+      setImgStatus('未配置识图模型：请在右上角「模型与工具设置 → 按任务分流 → 识图模型」填写支持视觉的多模态模型；也可切到「粘贴教务文本」导入。', true);
       byId('ttImgToText').hidden = false;
       return;
     }
@@ -776,7 +776,7 @@ export function initSchedule(hub) {
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || '识别失败，请重试。');
       const rows = (Array.isArray(data.courses) ? data.courses : []).map(normalizeImportRow).filter(r => r.name);
-      if (!rows.length) throw new Error('未识别到课程，请换更清晰的截图，或改用免 Key 文本导入。');
+      if (!rows.length) throw new Error('未识别到课程，请换更清晰的截图，或改用文本导入。');
       setImgStatus(`识别到 ${rows.length} 个课程时间段，请在下方预览校对后入库。`);
       showPreview(rows);
     } catch (err) {
@@ -787,7 +787,7 @@ export function initSchedule(hub) {
     }
   });
 
-  // ---- 免 Key 教务文本本地解析 ----
+  // ---- 教务文本本地解析 ----
   function parseScheduleText(text) {
     const rows = [];
     let skipped = 0;

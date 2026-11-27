@@ -110,6 +110,7 @@ function ensureLearn() {
     onDrillQuiz(topic, courseName) {
       void drillCourseInQuiz(courseName || topic);
     },
+    onOpenCourseIngest: () => hubRef.openPackHub?.('import', { type: 'course' }),
     // W6.8 Studio：验收题一键入库「循证刷题」并直接开刷
     async onImportQuizBank(name, questions) {
       hubRef.showView('practice');

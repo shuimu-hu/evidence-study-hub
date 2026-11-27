@@ -1,4 +1,4 @@
-// 模块 1：一手检索。默认「直连一手检索」免 Key；配置模型后可切换「AI 对话 + 自动调工具」。
+// 模块 1：一手检索。默认「直连一手检索」；配置模型后可切换「AI 对话 + 自动调工具」。
 import { byId, el, safeLink } from '../dom.js';
 import { streamPost } from '../api.js';
 import * as store from '../store.js';

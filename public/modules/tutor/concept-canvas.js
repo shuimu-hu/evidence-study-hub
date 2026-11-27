@@ -404,7 +404,7 @@ export function mountConceptLabs(container, state = {}) {
     body.replaceChildren(card);
     card._redraw?.();
   };
-  wrap.append(h('p', 'cc-head', '◧ 概念实验室 · 先预测 → 单变量滑块实验 → 结论对照（免 Key，本地实时计算）'), tabs, body);
+  wrap.append(h('p', 'cc-head', '◧ 概念实验室 · 先预测 → 单变量滑块实验 → 结论对照（本地实时计算）'), tabs, body);
   container.append(wrap);
   paint();
   return { destroy() { container.replaceChildren(); } };
@@ -437,8 +437,18 @@ export function buildMindmapData(sess) {
   if (qa.length) branches.push({ label: '核心问答', children: qa });
   const refs = String(sess?.context || '').split(/\n\s*\n/).map(s => s.trim()).filter(Boolean).slice(0, 6);
   if (refs.length) branches.push({ label: '参考依据', children: refs.map((p, i) => ({ label: `[P${i + 1}] ` + p.replace(/\s+/g, ' ').slice(0, 30) })) });
-  const mat = String(sess?.material || '').split(/\n+/).map(s => s.trim()).filter(Boolean).slice(0, 4);
-  if (mat.length) branches.push({ label: '材料要点', children: mat.map(t => ({ label: t.slice(0, 30) })) });
+  const materialLines = String(sess?.material || '').split(/\n+/).map(s => s.trim()).filter(Boolean);
+  const timestampHeadings = materialLines
+    .filter(line => /^###\s+\[(?:\d{1,3}:)?\d{2}:\d{2}\]/.test(line))
+    .map(line => line.replace(/^###\s+/, '').trim())
+    .slice(0, 6);
+  const mat = timestampHeadings.length ? timestampHeadings : materialLines
+    .filter(line => !/^(标题|课程|来源|所选分P|跳转)：/.test(line))
+    .filter(line => !/^-\s*P\d+(?:\s|$)/.test(line))
+    .filter(line => !/^https?:\/\//i.test(line))
+    .map(line => line.replace(/^###\s+/, '').trim())
+    .slice(0, 4);
+  if (mat.length) branches.push({ label: '材料要点', children: mat.map(t => ({ label: t })) });
   if (!branches.length) branches.push({ label: '开始对话后自动提炼', children: [{ label: '提问 / 挂载材料 / 设定目标' }] });
   return { topic, branches };
 }
@@ -471,7 +481,22 @@ export function renderMindmap(container, data, state = {}) {
   wrap.append(bar, svgBox);
   container.append(wrap);
 
-  const nodeW = label => Math.min(230, Math.max(76, [...label].reduce((w, ch) => w + (ch.charCodeAt(0) > 255 ? 12 : 6.6), 0) + 22));
+  const charWidth = ch => (ch.codePointAt(0) > 255 ? 12 : 6.8);
+  const textWidth = text => [...String(text || '')].reduce((width, ch) => width + charWidth(ch), 0);
+  const nodeW = label => Math.min(230, Math.max(76, textWidth(label) + 22));
+  const fitLabel = (text, maxWidth) => {
+    const value = String(text || '');
+    if (textWidth(value) <= maxWidth) return value;
+    let fitted = '';
+    let width = 0;
+    for (const ch of value) {
+      const nextWidth = charWidth(ch);
+      if (width + nextWidth + 12 > maxWidth) break;
+      fitted += ch;
+      width += nextWidth;
+    }
+    return `${fitted}…`;
+  };
   const ROW = 34, COL = 250;
 
   function layout() {
@@ -487,14 +512,15 @@ export function renderMindmap(container, data, state = {}) {
         node.y = row++ * ROW + 24;
       }
       node.x = depth * COL + 14;
-      node.w = nodeW(label);
       node.collapsed = collapsed;
       node.hasChildren = !!children?.length;
+      const toggleable = node.hasChildren && key != null;
+      node.w = nodeW(toggleable ? `${label} ${collapsed ? '⊕' : '⊖'}` : label);
       nodes.push(node);
       for (const ch of node.children) edges.push([node, ch]);
       return node;
     };
-    place(String(data.topic).slice(0, 24), 0, data.branches, null, true);
+    place(String(data.topic), 0, data.branches, null, true);
     return { nodes, edges, height: Math.max(200, row * ROW + 40), width: Math.max(...nodes.map(n => n.x + n.w)) + 30 };
   }
 
@@ -517,7 +543,7 @@ export function renderMindmap(container, data, state = {}) {
       g.append(svgEl('rect', { x: n.x, y: n.y - 13, width: n.w, height: 26, rx: 13, fill: n.depth >= 2 ? 'rgba(128,128,128,.08)' : fill, stroke, 'stroke-width': 1.2 }));
       const label = n.label + (toggleable ? (n.collapsed ? ' ⊕' : ' ⊖') : '');
       const text = svgEl('text', { x: n.x + 11, y: n.y + 4, 'font-size': 11.5, 'font-family': 'sans-serif', fill: ink });
-      text.textContent = label.length > 26 ? label.slice(0, 25) + '…' : label;
+      text.textContent = fitLabel(label, n.w - 22);
       const title = svgEl('title');
       title.textContent = n.label;
       g.append(text, title);

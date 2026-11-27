@@ -1,7 +1,9 @@
 // import-center.js — 统一导入中心（题库 / 错题 / 作文 / 词书 / 精听语料）
-// 复用 readDocFile (DOCX/PPTX/MD/TXT) 与 readPdf (PDF) 解析管线，纯 DOM 零 innerHTML。
-import { el } from './dom.js';
-import { ensureQuizMounted, getQuizApi, ensureVocabMounted, getVocabApi } from './views/modules.js';
+// 复用 readDocFile (DOCX/PPTX/MD/TXT) 与 readPdf (PDF) 解析管线，全部通过安全 DOM API 构建。
+import { el, safeLink } from './dom.js';
+import { askTutor, ensureQuizMounted, getQuizApi, ensureVocabMounted, getVocabApi } from './views/modules.js';
+import * as store from './store.js';
+import { buildCourseBundle, formatTs, parseTranscript } from './course-ingest.js';
 import * as vocabStore from '../modules/vocab/vocab-store.js';
 
 const CUSTOM_ESSAYS_KEY = 'evidenceVocab.customEssays.v1';
@@ -29,7 +31,24 @@ const TYPES = [
   { id: 'essay', label: '作文范文', accept: '.docx,.pdf,.txt,.md,.json', hint: '支持 DOCX / PDF / TXT / MD / JSON（雅思 / 托福 / 考研 / 四六级），自动高亮连接词支持挖空背诵。' },
   { id: 'vocab', label: '英语词书', accept: '.csv,.txt,.json', hint: '支持 CSV / TXT / JSON（含 Anki 制表符导出），导入后直接出现在英语书架。' },
   { id: 'corpus', label: '精听短文', accept: '.docx,.pdf,.txt,.md', hint: '上传或粘贴任意英文短文，自动按句切分并智能选词生成挖空听写练习（浏览器 TTS 朗读）。' },
+  { id: 'course', label: '网课收课', accept: '.srt,.vtt,.txt,.md,.docx,.pdf', hint: '拉取 B 站公开分P 目录，结合 .srt/.vtt 字幕或课堂逐字稿本地秒级生成时间戳笔记，一键联动思维导图、追问、验收题与复习卡。' },
 ];
+
+const COURSE_SAMPLE_SRT = `1
+00:00:00,000 --> 00:00:07,000
+傅里叶变换把一个复杂信号拆成许多不同频率的简单波形。
+
+2
+00:00:07,000 --> 00:00:15,000
+时域与频域不是两个世界，而是同一件事的两种看法。
+
+3
+00:01:35,000 --> 00:01:44,000
+频域中的尖峰表示信号在这个频率上特别强。
+
+4
+00:03:05,000 --> 00:03:14,000
+理解傅里叶变换的关键，是同时抓住分解、相位和叠加三个动作。`;
 
 async function extractFileText(file) {
   const ext = (file.name.split('.').pop() || '').toLowerCase();
@@ -125,6 +144,327 @@ function buildListeningPassage(title, level, rawText) {
   };
 }
 
+function courseButton(label, className = 'm-btn') {
+  const button = el('button', label, className);
+  button.type = 'button';
+  return button;
+}
+
+function renderCourseIngest(panel, hub, state) {
+  const courses = store.getCourses();
+  const titleInput = el('input', undefined, 'ph-input ph-course-title');
+  titleInput.placeholder = '笔记标题（留空使用网课标题或文件名）';
+  titleInput.value = state.courseTitle || state.courseMeta?.title || '';
+  titleInput.setAttribute('aria-label', '网课笔记标题');
+
+  const sourceCard = el('section', undefined, 'ph-card ph-course-source');
+  const sourceHead = el('div', undefined, 'ph-card-head');
+  sourceHead.append(el('strong', 'B 站公开目录（可选）'), el('span', '只读取公开元数据，不下载字幕', 'ph-faint'));
+  const sourceRow = el('div', undefined, 'ph-connect ph-course-source-row');
+  const sourceInput = el('input', undefined, 'ph-input');
+  sourceInput.type = 'text';
+  sourceInput.placeholder = '粘贴 bilibili.com/video/BV... 链接或 BV 号';
+  sourceInput.value = state.courseInput || '';
+  sourceInput.setAttribute('aria-label', 'B 站视频链接或 BV 号');
+  const fetchButton = courseButton(state.courseBusy ? '拉取中…' : '拉取目录', 'm-btn primary');
+  fetchButton.disabled = !!state.courseBusy;
+  const sourceStatus = el('p', state.courseStatus || '', 'ph-note ph-course-status');
+  sourceInput.addEventListener('input', () => { state.courseInput = sourceInput.value; });
+  sourceInput.addEventListener('keydown', event => {
+    if (event.key === 'Enter') { event.preventDefault(); fetchButton.click(); }
+  });
+  sourceRow.append(sourceInput, fetchButton);
+  sourceCard.append(sourceHead, sourceRow, sourceStatus);
+
+  const meta = state.courseMeta;
+  if (meta?.bvid) {
+    const metaInfo = el('div', undefined, 'ph-course-meta');
+    const metaTitle = el('div', undefined, 'ph-course-meta-title');
+    metaTitle.append(el('strong', meta.title), el('span', meta.bvid, 'ph-badge ph-muted'));
+    const metaLine = el('p', `UP 主：${meta.owner} · 总时长：${formatTs(meta.duration)} · ${meta.pages.length} 个分P`, 'ph-desc');
+    metaInfo.append(metaTitle, metaLine);
+    const sourceLink = safeLink(meta.url, '打开 B 站原页', 'ph-course-source-link');
+    if (sourceLink) metaInfo.append(sourceLink);
+    if (meta.desc) metaInfo.append(el('p', meta.desc, 'ph-course-desc'));
+    sourceCard.append(metaInfo);
+
+    if (meta.pages.length) {
+      const pageHead = el('div', undefined, 'ph-course-page-head');
+      pageHead.append(el('span', '选择要收录的分P', 'ph-course-label'));
+      const pageActions = el('div', undefined, 'ph-course-page-actions');
+      const allButton = courseButton('全选', 'm-btn ph-btn ph-ghost');
+      const noneButton = courseButton('清空', 'm-btn ph-btn ph-ghost');
+      allButton.addEventListener('click', () => {
+        state.courseSelectedPages = meta.pages.map(page => page.page);
+        renderImportCenter(panel, hub, state);
+      });
+      noneButton.addEventListener('click', () => {
+        state.courseSelectedPages = [];
+        renderImportCenter(panel, hub, state);
+      });
+      pageActions.append(allButton, noneButton);
+      pageHead.append(pageActions);
+      const pageList = el('div', undefined, 'ph-course-pages' + (meta.pages.length > 12 ? ' is-scroll' : ''));
+      for (const page of meta.pages) {
+        const label = el('label', undefined, 'ph-course-page');
+        const checkbox = el('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = (state.courseSelectedPages || []).includes(page.page);
+        checkbox.setAttribute('aria-label', `选择分P ${page.page}：${page.part}`);
+        checkbox.addEventListener('change', () => {
+          const selected = new Set(state.courseSelectedPages || []);
+          if (checkbox.checked) selected.add(page.page); else selected.delete(page.page);
+          state.courseSelectedPages = [...selected].sort((a, b) => a - b);
+          renderImportCenter(panel, hub, state);
+        });
+        label.append(checkbox, el('span', `P${page.page} · ${page.part}`), el('span', formatTs(page.duration), 'ph-num'));
+        pageList.append(label);
+      }
+      sourceCard.append(pageHead, pageList);
+    }
+  }
+
+  fetchButton.addEventListener('click', async () => {
+    const input = sourceInput.value.trim();
+    if (!input) { sourceStatus.textContent = '请先粘贴 B 站完整链接或 BV 号。'; return; }
+    state.courseBusy = true;
+    state.courseStatus = '正在读取 B 站公开目录…';
+    sourceStatus.textContent = state.courseStatus;
+    fetchButton.disabled = true;
+    fetchButton.textContent = '拉取中…';
+    try {
+      const response = await fetch('/api/course/bilibili-meta', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ input }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || '公开目录读取失败，请稍后重试。');
+      state.courseMeta = data;
+      state.courseSelectedPages = data.pages?.length ? [data.pages[0].page] : [];
+      state.courseStatus = `已读取「${data.title}」的 ${data.pages.length} 个分P。`;
+      if (!state.courseTitle && !titleInput.value.trim()) {
+        state.courseTitle = data.title;
+      }
+    } catch (error) {
+      state.courseStatus = error.message || '公开目录读取失败，你仍可直接粘贴字幕。';
+    } finally {
+      state.courseBusy = false;
+      renderImportCenter(panel, hub, state);
+    }
+  });
+
+  const textCard = el('section', undefined, 'ph-card ph-course-text');
+  textCard.append(el('div', undefined, 'ph-card-head'));
+  textCard.firstChild.append(el('strong', '字幕 / 逐字稿'), el('span', '文件只在浏览器本机解析', 'ph-faint'));
+  const drop = el('div', undefined, 'ph-drop ph-course-drop');
+  drop.tabIndex = 0;
+  drop.setAttribute('role', 'button');
+  drop.setAttribute('aria-label', '上传或拖入网课字幕与逐字稿');
+  drop.append(
+    el('strong', state.importBusy ? '正在解析文件…' : '拖入或点击选择字幕 / 逐字稿'),
+    el('span', '.SRT / .VTT / .TXT / .MD / .DOCX / .PDF · 仅在本机解析，不上传服务器'),
+  );
+  const fileInput = el('input');
+  fileInput.type = 'file';
+  fileInput.accept = '.srt,.vtt,.txt,.md,.docx,.pdf';
+  fileInput.hidden = true;
+  const textarea = el('textarea', undefined, 'ph-textarea ph-course-textarea');
+  textarea.rows = 8;
+  textarea.placeholder = '粘贴 .srt / .vtt 字幕、带 [mm:ss] 的课堂逐字稿，或普通文本…';
+  textarea.value = state.courseText || '';
+  const textTools = el('div', undefined, 'ph-course-text-tools');
+  const sampleButton = courseButton('填入示例字幕', 'm-btn ph-btn ph-ghost');
+  sampleButton.addEventListener('click', () => {
+    state.courseExt = 'srt';
+    state.courseText = COURSE_SAMPLE_SRT;
+    state.courseNote = '已填入傅里叶变换示例字幕，可直接预览或送入 Studio。';
+    textarea.value = COURSE_SAMPLE_SRT;
+    status.textContent = state.courseNote;
+    updatePreview();
+  });
+  textTools.append(sampleButton, el('span', '支持自动合并约 90 秒 / 280 字的细碎字幕', 'ph-faint'));
+
+  const handleFile = async file => {
+    if (!file) return;
+    state.importBusy = true;
+    state.courseExt = (file.name.split('.').pop() || '').toLowerCase();
+    state.courseNote = `正在本机解析「${file.name}」…`;
+    renderImportCenter(panel, hub, state);
+    try {
+      const text = await extractFileText(file);
+      state.courseText = text;
+      if (!state.courseTitle && !titleInput.value.trim()) {
+        state.courseTitle = file.name.replace(/\.[^.]+$/, '');
+      }
+      state.courseNote = `已读取「${file.name}」（${text.length} 字）。`;
+    } catch (error) {
+      state.courseNote = `文件解析失败：${error.message}`;
+    } finally {
+      state.importBusy = false;
+      renderImportCenter(panel, hub, state);
+    }
+  };
+  fileInput.addEventListener('change', () => { void handleFile(fileInput.files?.[0]); fileInput.value = ''; });
+  drop.addEventListener('click', () => { if (!state.importBusy) fileInput.click(); });
+  drop.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); fileInput.click(); }
+  });
+  drop.addEventListener('dragover', event => { event.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', event => {
+    event.preventDefault(); drop.classList.remove('over');
+    void handleFile(event.dataTransfer?.files?.[0]);
+  });
+  textCard.append(drop, fileInput, textarea, textTools);
+
+  let courseSelect = null;
+  if (courses.length) {
+    const courseRow = el('label', undefined, 'ph-course-picker');
+    courseRow.append(el('span', '关联课程（可选）'));
+    courseSelect = el('select', undefined, 'ph-input ph-course-select');
+    const emptyOption = el('option', '不关联课程');
+    emptyOption.value = '';
+    courseSelect.append(emptyOption);
+    for (const course of courses) {
+      const option = el('option', course.name || '未命名课程');
+      option.value = String(course.id);
+      courseSelect.append(option);
+    }
+    courseSelect.value = courses.some(course => String(course.id) === String(state.courseCourseId)) ? String(state.courseCourseId) : '';
+    courseSelect.addEventListener('change', () => {
+      state.courseCourseId = courseSelect.value;
+      updatePreview();
+    });
+    courseRow.append(courseSelect);
+    textCard.append(courseRow);
+  }
+
+  const status = el('p', state.courseNote || '', 'ph-note ph-course-result');
+  const previewCard = el('section', undefined, 'ph-card ph-course-preview');
+  const previewHead = el('div', undefined, 'ph-card-head');
+  const previewTitle = el('strong', '实时解析预览');
+  const previewCount = el('span', '等待字幕或逐字稿', 'ph-badge ph-muted');
+  previewHead.append(previewTitle, previewCount);
+  const previewList = el('div', undefined, 'ph-course-preview-list');
+  previewCard.append(previewHead, previewList);
+
+  const actions = el('div', undefined, 'ph-course-actions');
+  const tutorButton = courseButton('送入辅助学习 Studio', 'm-btn primary ph-course-primary');
+  const materialButton = courseButton('存入课程材料库', 'm-btn');
+  const cardsButton = courseButton('生成复习卡', 'm-btn');
+  const exportButton = courseButton('导出 Markdown', 'm-btn');
+  actions.append(tutorButton, materialButton, cardsButton, exportButton);
+
+  const currentBundle = () => {
+    const sections = parseTranscript(textarea.value, state.courseExt || '');
+    const course = courses.find(item => String(item.id) === String(courseSelect?.value || state.courseCourseId || ''));
+    return {
+      sections,
+      bundle: buildCourseBundle({
+        meta: state.courseMeta || {},
+        selectedPages: state.courseSelectedPages || [],
+        title: titleInput.value.trim() || state.courseMeta?.title || '网课学习笔记',
+        courseId: course?.id || null,
+        courseName: course?.name || '',
+        sections,
+      }),
+      courseName: course?.name || '',
+    };
+  };
+
+  function updatePreview() {
+    const { sections } = currentBundle();
+    previewList.replaceChildren();
+    previewCount.textContent = sections.length ? `${sections.length} 个时间戳分段` : '等待字幕或逐字稿';
+    for (const button of [tutorButton, materialButton, cardsButton, exportButton]) button.disabled = sections.length === 0;
+    if (!sections.length) {
+      previewList.append(el('p', '粘贴字幕或逐字稿后，这里会实时显示时间戳、小标题与正文摘要。', 'ph-note'));
+      return;
+    }
+    for (const section of sections) {
+      const jumpUrl = state.courseMeta?.bvid
+        ? `https://www.bilibili.com/video/${state.courseMeta.bvid}?p=${(state.courseSelectedPages?.[0] || state.courseMeta.pages?.[0]?.page || 1)}&t=${Math.floor(section.startSec)}`
+        : '';
+      const row = el('article', undefined, 'ph-course-preview-item');
+      let badge = jumpUrl ? safeLink(jumpUrl, section.ts, 'ph-course-ts') : el('span', section.ts, 'ph-course-ts');
+      if (!badge) badge = el('span', section.ts, 'ph-course-ts');
+      row.append(badge, el('strong', section.heading, 'ph-course-preview-heading'));
+      row.append(el('p', section.text.length > 180 ? `${section.text.slice(0, 180)}…` : section.text, 'ph-course-preview-text'));
+      previewList.append(row);
+    }
+  }
+
+  titleInput.addEventListener('input', () => {
+    state.courseTitle = titleInput.value;
+    updatePreview();
+  });
+  textarea.addEventListener('input', () => {
+    state.courseText = textarea.value;
+    updatePreview();
+  });
+  tutorButton.addEventListener('click', () => {
+    const { sections, bundle, courseName } = currentBundle();
+    if (!sections.length) return;
+    const title = titleInput.value.trim() || state.courseMeta?.title || '网课学习笔记';
+    void askTutor({
+      sourceModule: '网课收课',
+      title,
+      topic: title,
+      courseName,
+      material: bundle.material,
+      goals: ['梳理本节知识脉络', '厘清关键概念与易错点', '完成 3 道验收题自测'],
+      openMindmap: true,
+    });
+    hub.closeModals();
+  });
+  materialButton.addEventListener('click', () => {
+    const { sections, bundle } = currentBundle();
+    if (!sections.length) return;
+    const title = titleInput.value.trim() || state.courseMeta?.title || '网课学习笔记';
+    const course = courses.find(item => String(item.id) === String(courseSelect?.value || state.courseCourseId || ''));
+    const result = store.addMaterial({ title, courseId: course?.id || null, fileType: 'paste', paragraphs: bundle.paragraphs });
+    state.courseNote = result.error || `已存入课程材料库「${title}」。`;
+    status.textContent = state.courseNote;
+  });
+  cardsButton.addEventListener('click', () => {
+    const { sections, bundle } = currentBundle();
+    if (!sections.length) return;
+    for (const card of bundle.reviewCards) store.addReviewCard(card);
+    state.courseNote = `已生成并存入 ${bundle.reviewCards.length} 张带时间戳溯源的复习卡。`;
+    status.textContent = state.courseNote;
+  });
+  exportButton.addEventListener('click', () => {
+    const { sections, bundle } = currentBundle();
+    if (!sections.length) return;
+    const title = titleInput.value.trim() || state.courseMeta?.title || '网课学习笔记';
+    const safeName = title.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').slice(0, 80) || '网课笔记';
+    const blob = new Blob([bundle.markdown], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = el('a');
+    link.href = url;
+    link.download = `网课笔记-${safeName}.md`;
+    link.style.display = 'none';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    state.courseNote = `已导出「网课笔记-${safeName}.md」。`;
+    status.textContent = state.courseNote;
+  });
+
+  panel.append(
+    titleInput,
+    sourceCard,
+    textCard,
+    status,
+    previewCard,
+    actions,
+  );
+  updatePreview();
+}
+
 export function renderImportCenter(panel, hub, state) {
   panel.replaceChildren();
   const typeId = TYPES.some(t => t.id === state.importType) ? state.importType : 'mistakes';
@@ -145,6 +485,10 @@ export function renderImportCenter(panel, hub, state) {
     typeBar.append(b);
   }
   panel.append(typeBar, el('p', spec.hint, 'ph-desc'));
+  if (typeId === 'course') {
+    renderCourseIngest(panel, hub, state);
+    return;
+  }
 
   const nameRow = el('div', undefined, 'ph-imp-row');
   const nameInp = el('input', undefined, 'ph-input');

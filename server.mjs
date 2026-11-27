@@ -6,6 +6,7 @@ import { mountAnalyzeRoutes, getModelConfig } from './server/analyze.js';
 import { mountModulesApi } from './server/modules-api.js';
 import { mountWebdavRoutes } from './server/webdav.js';
 import { mountPacksProxy } from './server/packs-proxy.js';
+import { mountCourseRoutes } from './server/course-ingest.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 8787);
@@ -34,6 +35,7 @@ mountAnalyzeRoutes(app, envConfig);
 mountModulesApi(app);
 mountWebdavRoutes(app);
 mountPacksProxy(app);
+mountCourseRoutes(app);
 
 const pdfjsRoot = path.resolve(__dirname, 'node_modules/pdfjs-dist');
 app.get('/pdfjs/pdf.mjs', (_req, res) => res.sendFile(path.join(pdfjsRoot, 'build/pdf.mjs')));

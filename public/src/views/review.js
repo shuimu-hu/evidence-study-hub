@@ -4,7 +4,7 @@ import * as store from '../store.js';
 import { gotoQuizQuestion, gotoVocabWord, gotoQuizChapter, getQuizApi, gotoQuizMistakes } from './modules.js';
 
 const DAY_MS = 86400000;
-const MODULE_LABELS = { search: '一手检索', verify: '依据核查', quiz: '循证刷题', vocab: '英语词卡', tutor: '辅助学习', manual: '手动新建' };
+const MODULE_LABELS = { search: '一手检索', verify: '依据核查', quiz: '循证刷题', vocab: '英语词卡', tutor: '辅助学习', course: '网课收课', manual: '手动新建' };
 const STATUS_LABELS = { new: '新卡', learning: '学习中', review: '复习中', mastered: '已掌握' };
 const CAUSE_TAGS = ['概念混淆', '思路卡壳', '计算失误', '审题漏条件', '词汇障碍'];
 const CARD_DELIMS = [

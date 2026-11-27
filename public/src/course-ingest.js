@@ -1,0 +1,272 @@
+const BVID_RE = /BV[0-9A-Za-z]{10}/;
+const SUBTITLE_TIME_RE = /^\s*(?:(\d{1,3}):)?(\d{2}):(\d{2})[,.](\d{3})\s*-->/;
+const LEADING_TIME_RE = /^\s*(?:\[|\(|（|【)?(?:(\d{1,3}):)?(\d{1,2}):(\d{2})(?:\]|\)|）|】)?\s*(?:[-—:：]\s*)?(.*)$/;
+const MAX_SECTIONS = 40;
+const SECTION_WINDOW_SEC = 90;
+const SECTION_TEXT_LIMIT = 280;
+
+export function extractBvid(input) {
+  const match = String(input || '').match(BVID_RE);
+  return match ? match[0] : '';
+}
+
+export function formatTs(sec) {
+  const total = Math.max(0, Math.floor(Number(sec) || 0));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  if (hours > 0) return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
+function clockSeconds(hours, minutes, seconds) {
+  return Math.max(0, (Number(hours) || 0) * 3600 + (Number(minutes) || 0) * 60 + (Number(seconds) || 0));
+}
+
+function decodeEntities(text) {
+  const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+  return String(text || '')
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Math.min(0x10ffff, Number(code))))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(Math.min(0x10ffff, parseInt(code, 16))))
+    .replace(/&([a-z]+);/gi, (match, name) => named[name.toLowerCase()] ?? match);
+}
+
+function cleanInline(text) {
+  return decodeEntities(String(text || '').replace(/<[^>]*>/g, ''))
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\t ]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .trim();
+}
+
+function cleanBlock(text) {
+  return cleanInline(text).replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function parseSubtitleCues(text, isVtt) {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const cues = [];
+  let skipBlock = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim()) {
+      skipBlock = false;
+      continue;
+    }
+    if (isVtt && /^(WEBVTT|NOTE|STYLE|REGION)\b/.test(line.trim())) {
+      skipBlock = !/^WEBVTT\b/.test(line.trim());
+      continue;
+    }
+    if (skipBlock) continue;
+    const match = line.match(SUBTITLE_TIME_RE);
+    if (!match) continue;
+    const startSec = clockSeconds(match[1], match[2], match[3]);
+    const body = [];
+    let j = i + 1;
+    while (j < lines.length && lines[j].trim()) {
+      if (SUBTITLE_TIME_RE.test(lines[j])) break;
+      if (isVtt && /^(NOTE|STYLE|REGION)\b/.test(lines[j].trim())) break;
+      body.push(lines[j]);
+      j++;
+    }
+    const cueText = cleanInline(body.join(' '));
+    if (cueText) cues.push({ startSec, text: cueText });
+    i = j - 1;
+  }
+  return cues;
+}
+
+function parseTimestampedLines(text) {
+  const cues = [];
+  for (const line of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    const match = line.match(LEADING_TIME_RE);
+    if (!match) {
+      if (cues.length && line.trim()) cues[cues.length - 1].text = cleanInline(`${cues[cues.length - 1].text} ${line.trim()}`);
+      continue;
+    }
+    const startSec = clockSeconds(match[1], match[2], match[3]);
+    const cueText = cleanInline(match[4]);
+    if (cueText) cues.push({ startSec, text: cueText });
+  }
+  return cues;
+}
+
+function parsePlainBlocks(text) {
+  const clean = cleanBlock(text.replace(/^\uFEFF/, '').replace(/^WEBVTT[^\n]*\n?/i, ''));
+  return clean.split(/\n\s*\n+/).map(part => cleanBlock(part)).filter(Boolean).map(part => ({ startSec: 0, text: part }));
+}
+
+function headingFromText(text) {
+  const flat = String(text || '').replace(/\s+/g, ' ').replace(/^[#>*\-\d.\s]+/, '').trim();
+  const sentence = flat.match(/^.{2,80}?[。！？!?；;]/)?.[0] || flat;
+  return sentence.length > 24 ? `${sentence.slice(0, 23)}…` : sentence || '未命名段落';
+}
+
+function clusterBlocks(blocks, merge = true) {
+  const sections = [];
+  let current = null;
+  for (const block of blocks) {
+    const text = cleanBlock(block.text);
+    if (!text) continue;
+    const startSec = Math.max(0, Math.floor(Number(block.startSec) || 0));
+    if (!merge || !current) {
+      if (current) sections.push(current);
+      current = { startSec, texts: [text] };
+      if (!merge) {
+        sections.push(current);
+        current = null;
+      }
+      continue;
+    }
+    const chars = current.texts.join(' ').length;
+    const beyondWindow = startSec - current.startSec >= SECTION_WINDOW_SEC;
+    if (beyondWindow || chars + text.length + 1 > SECTION_TEXT_LIMIT) {
+      sections.push(current);
+      current = { startSec, texts: [text] };
+    } else {
+      current.texts.push(text);
+    }
+  }
+  if (current) sections.push(current);
+  if (sections.length > MAX_SECTIONS) {
+    const head = sections.slice(0, MAX_SECTIONS - 1);
+    const tail = sections.slice(MAX_SECTIONS - 1);
+    head.push({ startSec: tail[0].startSec, texts: tail.flatMap(section => section.texts) });
+    sections.splice(0, sections.length, ...head);
+  }
+  return sections.map((section, index) => {
+    const text = section.texts.join('\n\n');
+    return {
+      index: index + 1,
+      startSec: section.startSec,
+      ts: formatTs(section.startSec),
+      heading: headingFromText(text),
+      text,
+    };
+  });
+}
+
+export function parseTranscript(rawText, ext = '') {
+  const text = String(rawText || '').replace(/^\uFEFF/, '').trim();
+  if (!text) return [];
+  const normalizedExt = String(ext || '').toLowerCase().replace(/^\./, '');
+  const isVtt = normalizedExt === 'vtt' || /^WEBVTT\b/i.test(text);
+  const isSubtitle = ['srt', 'vtt'].includes(normalizedExt) || /^\s*\d{1,3}:\d{2}:\d{2}[,.]\d{3}\s*-->/m.test(text);
+  let blocks = [];
+  if (isSubtitle) blocks = parseSubtitleCues(text, isVtt);
+  if (!blocks.length) blocks = parseTimestampedLines(text);
+  if (!blocks.length) return clusterBlocks(parsePlainBlocks(text), false);
+  return clusterBlocks(blocks);
+}
+
+function selectedPageList(meta, selectedPages) {
+  const pages = Array.isArray(meta?.pages) ? meta.pages : [];
+  const requested = Array.isArray(selectedPages) ? selectedPages : [];
+  const selected = requested.map((item, index) => {
+    const source = typeof item === 'object' && item ? item : pages.find(page => String(page.page) === String(item));
+    const page = Math.max(1, Math.floor(Number(source?.page) || index + 1));
+    const known = pages.find(entry => Number(entry.page) === page);
+    return {
+      page,
+      cid: Math.max(0, Math.floor(Number(source?.cid ?? known?.cid) || 0)),
+      part: String(source?.part || known?.part || `第 ${page} 集`).slice(0, 160),
+      duration: Math.max(0, Math.floor(Number(source?.duration ?? known?.duration) || 0)),
+    };
+  }).filter((item, index, list) => list.findIndex(other => other.page === item.page) === index).slice(0, 200);
+  if (selected.length || !pages.length) return selected;
+  const first = pages[0];
+  return [{ page: Math.max(1, Number(first.page) || 1), cid: Number(first.cid) || 0, part: String(first.part || '第 1 集'), duration: Number(first.duration) || 0 }];
+}
+
+function jumpUrlFor(meta, section, firstPage) {
+  const bvid = extractBvid(meta?.bvid || meta?.url || '');
+  if (!bvid) return '';
+  return `https://www.bilibili.com/video/${bvid}?p=${firstPage}&t=${Math.floor(section.startSec)}`;
+}
+
+function pickSections(sections, limit) {
+  if (sections.length <= limit) return sections;
+  const indexes = new Set();
+  for (let i = 0; i < limit; i++) indexes.add(Math.round(i * (sections.length - 1) / (limit - 1)));
+  return [...indexes].sort((a, b) => a - b).map(index => sections[index]);
+}
+
+export function buildCourseBundle({ meta = {}, selectedPages = [], title = '', courseId = null, courseName = '', sections = [] }) {
+  const cleanTitle = String(title || meta.title || '网课学习笔记').trim().slice(0, 120) || '网课学习笔记';
+  const cleanCourseName = String(courseName || '').trim().slice(0, 120);
+  const cleanSections = (Array.isArray(sections) ? sections : []).slice(0, MAX_SECTIONS).map((section, index) => {
+    const startSec = Math.max(0, Math.floor(Number(section?.startSec) || 0));
+    return {
+      index: index + 1,
+      startSec,
+      ts: formatTs(startSec),
+      heading: String(section?.heading || headingFromText(section?.text)).slice(0, 24),
+      text: String(section?.text || '').trim(),
+    };
+  }).filter(section => section.text);
+  const pages = selectedPageList(meta, selectedPages);
+  const firstPage = pages[0]?.page || 1;
+  const bvid = extractBvid(meta?.bvid || meta?.url || '');
+  const sourceUrl = bvid ? `https://www.bilibili.com/video/${bvid}` : '';
+  const linkedSections = cleanSections.map(section => ({ ...section, jumpUrl: jumpUrlFor(meta, section, firstPage) }));
+  const directory = pages.map(page => `- P${page.page} · ${page.part}（${formatTs(page.duration)}）`).join('\n');
+  const sourceLines = [
+    `标题：${cleanTitle}`,
+    cleanCourseName ? `课程：${cleanCourseName}` : '',
+    sourceUrl ? `来源：${sourceUrl}` : '',
+    directory ? `所选分P：\n${directory}` : '',
+  ].filter(Boolean).join('\n');
+  const sectionText = linkedSections.map(section => [
+    `### [${section.ts}] ${section.heading}`,
+    section.text,
+    section.jumpUrl ? `跳转：${section.jumpUrl}` : '',
+  ].filter(Boolean).join('\n\n')).join('\n\n');
+  const material = [sourceLines, sectionText].filter(Boolean).join('\n\n');
+  const paragraphs = [
+    ...(sourceLines ? [{ id: 'course-source', page: `P${firstPage}`, text: sourceLines }] : []),
+    ...linkedSections.map(section => ({
+      id: `course-${section.index}`,
+      page: `P${firstPage} · ${section.ts}`,
+      text: [`[${section.ts}] ${section.heading}`, section.text, section.jumpUrl ? `来源：${section.jumpUrl}` : ''].filter(Boolean).join('\n'),
+    })),
+  ];
+  const markdown = `# ${cleanTitle}\n\n${sourceLines}\n\n${sectionText}\n`;
+  const picked = pickSections(linkedSections, 5);
+  const reviewCards = picked.map(section => ({
+    title: `${cleanTitle} · ${section.heading}`,
+    front: `[${section.ts}] 用自己的话解释「${section.heading}」的核心内容。`,
+    back: `${section.text}\n\n来源：[${section.ts}] ${section.jumpUrl || sourceUrl || '本机逐字稿'}`,
+    tags: ['网课收课', cleanCourseName, section.heading].filter(Boolean),
+    courseId,
+    courseName: cleanCourseName,
+    module: 'course',
+    source: `网课收课 · [${section.ts}]`,
+    jumpUrl: section.jumpUrl,
+  }));
+  const fallbackSource = picked[0] || linkedSections[0];
+  while (reviewCards.length < 3) {
+    const n = reviewCards.length + 1;
+    const ts = fallbackSource?.ts || '00:00';
+    const generic = n % 2 === 0
+      ? {
+        title: `${cleanTitle} · 知识脉络`,
+        front: `[${ts}] 本节「${cleanTitle}」分为哪些核心知识点？`,
+        back: `${linkedSections.map(section => `- [${section.ts}] ${section.heading}`).join('\n') || '请回到逐字稿提炼要点。'}\n\n来源：[${ts}] ${fallbackSource?.jumpUrl || sourceUrl || '本机逐字稿'}`,
+      }
+      : {
+        title: `${cleanTitle} · 自测`,
+        front: `[${ts}] 如何设计一道新题，检验自己是否真正理解本节内容？`,
+        back: `先独立复述「${fallbackSource?.heading || cleanTitle}」，再补一个例子或反例，最后回到原文核对遗漏。\n\n来源：[${ts}] ${fallbackSource?.jumpUrl || sourceUrl || '本机逐字稿'}`,
+      };
+    reviewCards.push({
+      ...generic,
+      tags: ['网课收课', cleanCourseName].filter(Boolean),
+      courseId,
+      courseName: cleanCourseName,
+      module: 'course',
+      source: `网课收课 · [${ts}]`,
+      jumpUrl: fallbackSource?.jumpUrl || '',
+    });
+  }
+  return { material, paragraphs, markdown, reviewCards };
+}

@@ -141,8 +141,9 @@ export function mountTutorModule(rootEl, hooks = {}) {
 
   function buildStudioBar() {
     return `<div class="tutor-studio-bar" role="group" aria-label="Studio 知识转化">
-      <button class="tutor-studio-btn${studio.visual ? ' active' : ''}" data-action="toggle-visual" title="展开 / 收起 3 套免 Key 交互式概念实验室">◧ 交互实验</button>
+      <button class="tutor-studio-btn${studio.visual ? ' active' : ''}" data-action="toggle-visual" title="展开 / 收起 3 套交互式概念实验室">◧ 交互实验</button>
       <button class="tutor-studio-btn${studio.mindmap ? ' active' : ''}" data-action="toggle-mindmap" title="基于本会话即时生成可折叠 / 缩放 / 导出 SVG 的思维导图">✦ 思维导图</button>
+      <button class="tutor-studio-btn" data-action="studio-probe" title="基于当前材料提出一个需要解释与举证的问题">AI 追问</button>
       <button class="tutor-studio-btn" data-action="gen-quiz" title="按当前会话主题生成 3 道概念验收题，一键入库开刷">✓ 生成 3 道验收题</button>
       <button class="tutor-studio-btn" data-action="export-note" title="导出本会话主题 / 目标 / 问答 / 依据为 Markdown 笔记">⇩ 导出笔记</button>
     </div>`;
@@ -198,6 +199,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
       <input class="tutor-input" data-field="topic" placeholder="输入学习主题，如：傅里叶变换的直觉" />
       <textarea class="tutor-textarea" data-field="material" placeholder="粘贴你的材料/题目（可选）" rows="3"></textarea>
       ${buildPdfImport()}
+      <button class="tutor-btn-primary tutor-course-ingest-btn" data-action="open-course-ingest">网课收课（B 站 / 字幕）</button>
       <button class="tutor-btn-primary" data-action="start-free">开始引导学习</button>
       ${!hooks.getLlmConfig?.() ? '<p class="tutor-hint-text">配置任意 OpenAI 兼容模型后即可开启自由研学，也可先点击右侧交互实验卡片体验。</p>' : ''}
     </div>`;
@@ -308,7 +310,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
       <ul class="tutor-goal-list">
         ${sess.goals.map(g => `
           <li class="tutor-goal-item ${sess.completedGoalIds.includes(g.id) ? 'done' : ''}">
-            <span class="tutor-check">${sess.completedGoalIds.includes(g.id) ? '☑' : '☐'}</span>
+            <span class="tutor-check">${sess.completedGoalIds.includes(g.id) ? '✓' : '○'}</span>
             <span>${g.label}</span>
           </li>`).join('')}
       </ul>
@@ -492,7 +494,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
       <div class="tutor-input-row">
         <input class="tutor-input tutor-chat-input" data-field="user-input" placeholder="${llmBusy ? 'AI 回复中，可直接输入插话打断…' : '输入你的思考...'}" />
         <button class="tutor-btn-send" data-action="send">${llmBusy ? '插话发送' : '发送'}</button>
-        ${llmBusy ? `<button class="tutor-btn-pause" data-action="pause-stream" title="${streamPaused ? '继续显示后续内容' : '暂停滚动与输出显示'}">${streamPaused ? '▶ 继续' : '⏸ 暂停'}</button>` : ''}
+        ${llmBusy ? `<button class="tutor-btn-pause" data-action="pause-stream" title="${streamPaused ? '继续显示后续内容' : '暂停滚动与输出显示'}">${streamPaused ? '继续' : '暂停'}</button>` : ''}
         ${llmBusy ? '<button class="tutor-btn-stop" data-action="stop-stream" title="停止生成，保留已输出内容">■ 停止</button>' : ''}
       </div>
     </div>`;
@@ -527,6 +529,8 @@ export function mountTutorModule(rootEl, hooks = {}) {
 
     const startFreeBtn = rootEl.querySelector('[data-action="start-free"]');
     if (startFreeBtn) startFreeBtn.onclick = () => startFreeTopic();
+    const openCourseBtn = rootEl.querySelector('[data-action="open-course-ingest"]');
+    if (openCourseBtn) openCourseBtn.onclick = () => hooks.onOpenCourseIngest?.();
     const startFeynmanBtn = rootEl.querySelector('[data-action="start-feynman-free"]');
     if (startFeynmanBtn) startFeynmanBtn.onclick = () => startFeynmanFree();
 
@@ -620,13 +624,29 @@ export function mountTutorModule(rootEl, hooks = {}) {
     const mindmapBtn = rootEl.querySelector('[data-action="toggle-mindmap"]');
     if (mindmapBtn) mindmapBtn.onclick = () => { studio.mindmap = !studio.mindmap; render(); };
     const genQuizBtn = rootEl.querySelector('[data-action="gen-quiz"]');
+    const probeBtn = rootEl.querySelector('[data-action="studio-probe"]');
+    if (probeBtn && sess) probeBtn.onclick = () => {
+      const llmConfig = hooks.getLlmConfig?.();
+      if (llmConfig && !llmBusy && !streamCtrl) {
+        void callLlmTurn(sess, '请从当前挂载材料中挑出一个最关键的概念或时间戳段落，向我提出一个需要我用自己的话解释并举证的苏格拉底式追问（不要直接给答案）。');
+        return;
+      }
+      if (llmConfig) return;
+      store.addMessage(sess.id, {
+        role: 'tutor',
+        text: '请从挂载材料中任选一个时间戳段落：先复述它的结论，再说明依据或推导步骤。我会针对你跳过的概念、混淆的边界和缺少的例子继续追问。',
+        move: 'probe',
+        badge: 'AI 追问',
+      });
+      render();
+    };
     if (genQuizBtn && sess) genQuizBtn.onclick = async () => {
       if (genQuizBtn.disabled) return;
       genQuizBtn.disabled = true;
       genQuizBtn.textContent = '✓ 生成中…';
       try {
         const { questions, source } = await generateAcceptanceQuiz(sess, hooks.getLlmConfig?.());
-        const label = source === 'model' ? '模型出题' : '免 Key 本地模板';
+        const label = source === 'model' ? '模型出题' : '本地模板';
         if (hooks.onImportQuizBank) {
           store.addMessage(sess.id, { role: 'tutor', text: `✦ 已按本会话主题生成 ${questions.length} 道验收题（${label}），已入库「循证刷题」自定义套卷，正在跳转开刷。`, move: 'confirm', badge: '阶段确认' });
           await hooks.onImportQuizBank(`验收 · ${(sess.topic || sess.title || '主题').slice(0, 16)}`, questions);
@@ -700,7 +720,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
 
     if (matchedQR && matchedQR.correct) {
       store.completeGoals(sess.id, stage.onCorrect.completeGoals);
-      const okText = script.feynman ? '✅ 听懂了！老师讲得明白！' : '✅ 正确！';
+      const okText = script.feynman ? '听懂了！老师讲得明白！' : '正确！';
       store.addMessage(sess.id, { role: 'tutor', text: okText + (stage.onCorrect.nextStage === 'done' ? (script.feynman ? ' 我能完整复述了！' : ' 全部目标达成！') : ''), move: 'confirm', badge: '阶段确认' });
       if (stage.onCorrect.nextStage === 'done') {
         store.advanceStage(sess.id);
@@ -841,7 +861,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
     } catch (e) {
       if (ctrl.signal.aborted) return;   // 手动停止 / 插话打断：半截内容已由 stopStream 留档
       const reason = e?.message && e.message !== 'Failed to fetch' ? `（${String(e.message).slice(0, 160)}）` : '';
-      store.addMessage(sess.id, { role: 'tutor', text: `⚠️ 模型请求失败${reason}，请检查配置或切换到免 Key 体验模式。`, move: 'hint', badge: '提示' });
+      store.addMessage(sess.id, { role: 'tutor', text: `提示：模型请求失败${reason}，请检查配置或切换到内置体验模式。`, move: 'hint', badge: '提示' });
     } finally {
       if (streamCtrl === ctrl) {
         streamCtrl = null;
@@ -994,14 +1014,18 @@ export function mountTutorModule(rootEl, hooks = {}) {
   }
 
   function openWithContext(payload) {
-    const { sourceModule, title, topic, material, question, hiddenAnswer, courseName, context, draftImage } = payload;
+    const { sourceModule, title, topic, material, question, hiddenAnswer, courseName, context, draftImage, goals, openMindmap } = payload;
     const cleanDraft = safeDraftImage(draftImage) || '';
     const sess = store.createSession({ sourceModule, title: title || topic || '跨模块引导', topic, material, question, hiddenAnswer, courseName, context, draftImage: cleanDraft });
-    store.setGoals(sess.id, [
+    const customGoals = Array.isArray(goals)
+      ? goals.map((goal, index) => ({ id: `xg${index + 1}`, label: String(goal || '').trim() })).filter(goal => goal.label).slice(0, 8)
+      : [];
+    store.setGoals(sess.id, customGoals.length ? customGoals : [
       { id: 'xg1', label: '定位错误根因' },
       { id: 'xg2', label: '理解正确思路' },
       { id: 'xg3', label: '独立复述解法' },
     ]);
+    if (openMindmap === true) studio.mindmap = true;
     const llmConfig = (cleanDraft ? hooks.getLlmConfig?.('vision') : null) || hooks.getLlmConfig?.();
     const openingText = cleanDraft
       ? (question ? `已载入本题与你的手写草稿：\n\n${question}` : '已载入你的手写草稿。') + (llmConfig ? '' : '\n\n请在右上角设置中配置支持识图的多模态模型，即可直读手写步骤。')

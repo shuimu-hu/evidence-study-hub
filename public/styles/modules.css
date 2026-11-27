@@ -36,6 +36,7 @@
 .rc-badge.rc-quiz { color: var(--ok); border-color: var(--ok); }
 .rc-badge.rc-vocab { color: var(--warn); border-color: var(--warn); }
 .rc-badge.rc-tutor { color: var(--text-secondary); border-color: var(--border-strong); }
+.rc-badge.rc-course { color: var(--brand); border-color: var(--brand-line); background: var(--brand-soft); }
 .qa-card .qa-title { font-weight: 600; color: var(--text); }
 .qa-card .qa-back { white-space: pre-wrap; }
 .qa-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
