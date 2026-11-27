@@ -178,10 +178,35 @@ function selectedPageList(meta, selectedPages) {
   return [{ page: Math.max(1, Number(first.page) || 1), cid: Number(first.cid) || 0, part: String(first.part || '第 1 集'), duration: Number(first.duration) || 0 }];
 }
 
-function jumpUrlFor(meta, section, firstPage) {
+export function buildOutlineSectionsFromPages(meta, selectedPages) {
+  const bvid = extractBvid(meta?.bvid || meta?.url || '');
+  if (!bvid) return [];
+  const pages = selectedPageList(meta, Array.isArray(selectedPages) ? selectedPages : []);
+  const requested = Array.isArray(selectedPages) ? selectedPages : [];
+  if (!requested.length) return [];
+  const title = String(meta?.title || '网课').trim();
+  const owner = String(meta?.owner || '').trim();
+  const description = String(meta?.desc || '').trim();
+  return pages.map((item, index) => {
+    const durationSec = Math.max(0, Math.floor(Number(item.duration) || 0));
+    const durationLabel = formatTs(durationSec);
+    const text = [
+      `分P序号：P${item.page}`,
+      `分P标题：${item.part}`,
+      `分P时长：${durationLabel}`,
+      `课程标题：${title}`,
+      owner ? `UP 主：${owner}` : '',
+      description ? `课程简介：${description}` : '',
+    ].filter(Boolean).join('\n');
+    return { index: index + 1, page: item.page, startSec: 0, ts: '00:00', durationSec, durationLabel, heading: `P${item.page} · ${item.part}`, text };
+  });
+}
+
+function jumpUrlFor(meta, section, fallbackPage) {
   const bvid = extractBvid(meta?.bvid || meta?.url || '');
   if (!bvid) return '';
-  return `https://www.bilibili.com/video/${bvid}?p=${firstPage}&t=${Math.floor(section.startSec)}`;
+  const page = Math.max(1, Math.floor(Number(section?.page || fallbackPage) || 1));
+  return `https://www.bilibili.com/video/${bvid}?p=${page}&t=${Math.max(0, Math.floor(Number(section?.startSec) || 0))}`;
 }
 
 function pickSections(sections, limit) {
@@ -202,6 +227,7 @@ export function buildCourseBundle({ meta = {}, selectedPages = [], title = '', c
       ts: formatTs(startSec),
       heading: String(section?.heading || headingFromText(section?.text)).slice(0, 24),
       text: String(section?.text || '').trim(),
+      ...(section?.page ? { page: Math.max(1, Math.floor(Number(section.page) || 1)) } : {}),
     };
   }).filter(section => section.text);
   const pages = selectedPageList(meta, selectedPages);
@@ -226,7 +252,7 @@ export function buildCourseBundle({ meta = {}, selectedPages = [], title = '', c
     ...(sourceLines ? [{ id: 'course-source', page: `P${firstPage}`, text: sourceLines }] : []),
     ...linkedSections.map(section => ({
       id: `course-${section.index}`,
-      page: `P${firstPage} · ${section.ts}`,
+      page: `P${section.page || firstPage} · ${section.ts}`,
       text: [`[${section.ts}] ${section.heading}`, section.text, section.jumpUrl ? `来源：${section.jumpUrl}` : ''].filter(Boolean).join('\n'),
     })),
   ];
@@ -272,7 +298,11 @@ export function buildCourseBundle({ meta = {}, selectedPages = [], title = '', c
 }
 
 function courseSentences(text) {
-  return String(text || '').replace(/\s+/g, ' ').split(/(?<=[。！？!?；;])/).map(sentence => sentence.trim()).filter(Boolean);
+  return String(text || '').replace(/\s+/g, ' ').split(/(?<=[。！？!?；;])(?![。！？!?；;])/).map(sentence => sentence.trim()).filter(sentence => sentence && !/^[\s。！？!?；;，,、.…—–-]+$/.test(sentence));
+}
+
+function outlinePartName(value) {
+  return String(value || '').replace(/^P\d+\s*[·•:：-]?\s*/, '').trim() || '未命名分P';
 }
 
 function firstCourseSentence(text, fallback = '') {
@@ -290,15 +320,16 @@ function localGlossary(sections) {
       const key = term.toLowerCase();
       if (!term || seen.has(key)) continue;
       seen.add(key);
-      entries.push({ term, definition: sentence, ts: section.ts, startSec: section.startSec });
+      entries.push({ term, definition: sentence, ts: section.ts, startSec: section.startSec, page: section.page });
       if (entries.length >= 16) return entries;
     }
   }
   return entries;
 }
 
-export function buildLocalCourseNote({ meta = {}, selectedPages = [], title = '', owner = '', sections = [], style = 'exam' } = {}) {
+export function buildLocalCourseNote({ meta = {}, selectedPages = [], title = '', owner = '', sections = [], style = 'exam', sourceMode = 'transcript' } = {}) {
   const normalizedStyle = ['exam', 'academic', 'concise', 'intuitive'].includes(style) ? style : 'exam';
+  const normalizedSourceMode = sourceMode === 'outline' ? 'outline' : 'transcript';
   const cleanTitle = String(title || meta.title || '网课研学').trim().slice(0, 160) || '网课研学';
   const cleanSections = (Array.isArray(sections) ? sections : []).slice(0, MAX_SECTIONS).map((section, index) => ({
     index: index + 1,
@@ -306,17 +337,28 @@ export function buildLocalCourseNote({ meta = {}, selectedPages = [], title = ''
     ts: formatTs(Math.max(0, Math.floor(Number(section?.startSec) || 0))),
     heading: String(section?.heading || headingFromText(section?.text)).slice(0, 80),
     text: String(section?.text || '').trim().slice(0, 4000),
+    ...(section?.page ? { page: Math.max(1, Math.floor(Number(section.page) || 1)) } : {}),
+    ...(section?.durationSec !== undefined ? { durationSec: Math.max(0, Math.floor(Number(section.durationSec) || 0)) } : {}),
+    ...(section?.durationLabel ? { durationLabel: String(section.durationLabel) } : {}),
   })).filter(section => section.text);
   const pages = selectedPageList(meta, selectedPages);
   const bvid = extractBvid(meta?.bvid || meta?.url || '');
   const linkedSections = cleanSections.map(section => ({ ...section, jumpUrl: jumpUrlFor(meta, section, pages[0]?.page || 1) }));
-  const chapterSize = normalizedStyle === 'concise' ? 5 : 4;
+  const chapterSize = normalizedSourceMode === 'outline' ? 1 : normalizedStyle === 'concise' ? 5 : 4;
   const pointLimit = normalizedStyle === 'concise' ? 2 : 3;
+  const cleanOwner = String(owner || meta.owner || '').trim().slice(0, 120);
+  const courseDescription = String(meta.desc || '').trim();
   const chapters = [];
   for (let offset = 0; offset < linkedSections.length; offset += chapterSize) {
     const group = linkedSections.slice(offset, offset + chapterSize);
     const sentences = group.flatMap(section => courseSentences(section.text).map(sentence => ({ sentence, section })));
-    const keyPoints = sentences.slice(0, pointLimit).map(item => item.sentence);
+    const durationLabel = group[0].durationLabel || formatTs(group[0].durationSec || 0);
+    const keyPoints = normalizedSourceMode === 'outline' ? [
+      `本集主题：${outlinePartName(group[0].heading)}（时长 ${durationLabel}）`,
+      `所属课程：${cleanTitle}${cleanOwner ? ` · UP 主：${cleanOwner}` : ''}`,
+      ...(courseDescription && courseDescription !== cleanTitle ? [`课程简介：${courseDescription}`] : []),
+      '研学指引：配好模型点击右上角「AI 深度精编」按本集大纲补全核心公式与易错点，或点击「重新收课」补充字幕/课件获取逐字溯源。',
+    ] : sentences.slice(0, pointLimit).map(item => item.sentence);
     const formulas = sentences.filter(item => /(=|\\frac|\\sum|\\int|\^|≥|≤|→)/.test(item.sentence)).slice(0, 4).map(item => ({
       name: item.section.heading,
       expr: item.sentence,
@@ -332,10 +374,17 @@ export function buildLocalCourseNote({ meta = {}, selectedPages = [], title = ''
       pitfalls,
       rawExcerpt: group.map(section => `[${section.ts}] ${section.text}`).join('\n\n'),
       sectionIndexes: group.map(section => section.index),
+      ...(normalizedSourceMode === 'outline' ? {
+        page: group[0].page,
+        durationSec: group[0].durationSec,
+        durationLabel,
+      } : {}),
     });
   }
   const allPoints = chapters.flatMap(chapter => chapter.keyPoints.map(point => ({ point, chapter })));
-  const takeaways = allPoints.slice(0, normalizedStyle === 'concise' ? 3 : 5).map(item => item.point);
+  const takeaways = normalizedSourceMode === 'outline'
+    ? pages.slice(0, 5).map(page => `P${page.page} · ${outlinePartName(page.part)}（${formatTs(page.duration)}）`)
+    : allPoints.slice(0, normalizedStyle === 'concise' ? 3 : 5).map(item => item.point);
   const glossary = localGlossary(linkedSections);
   const mindmap = {
     topic: cleanTitle,
@@ -343,16 +392,19 @@ export function buildLocalCourseNote({ meta = {}, selectedPages = [], title = ''
       label: chapter.title,
       ts: chapter.ts,
       startSec: chapter.startSec,
+      page: chapter.page,
       detail: chapter.keyPoints[0] || chapter.rawExcerpt.slice(0, 160),
       children: (chapter.keyPoints.length ? chapter.keyPoints : [chapter.rawExcerpt.slice(0, 120)]).map(point => ({
         label: point.length > 34 ? `${point.slice(0, 33)}…` : point,
         ts: chapter.ts,
         startSec: chapter.startSec,
+        page: chapter.page,
         detail: point,
         children: (chapter.formulas.length ? chapter.formulas : chapter.pitfalls.length ? chapter.pitfalls.map(pitfall => ({ name: '边界核对', expr: pitfall })) : [{ name: '原文依据', expr: chapter.rawExcerpt.slice(0, 180) }]).slice(0, 2).map(formula => ({
           label: formula.name,
           ts: chapter.ts,
           startSec: chapter.startSec,
+          page: chapter.page,
           detail: formula.expr,
           children: [],
         })),
@@ -367,6 +419,7 @@ export function buildLocalCourseNote({ meta = {}, selectedPages = [], title = ''
       back: `${point}\n\n原文锚点：[${chapter.ts}] ${chapter.title}`,
       ts: chapter.ts,
       startSec: chapter.startSec,
+      page: chapter.page,
       jumpUrl: source?.jumpUrl || '',
       tags: ['网课研学', normalizedStyle],
       module: 'course',
@@ -376,16 +429,19 @@ export function buildLocalCourseNote({ meta = {}, selectedPages = [], title = ''
     q: `「${chapter.title}」为什么成立？有哪些前提、推导步骤或容易混淆的边界？`,
     ts: chapter.ts,
     startSec: chapter.startSec,
+    page: chapter.page,
   }));
   const now = Date.now();
   return {
     title: cleanTitle,
-    owner: String(owner || meta.owner || '').slice(0, 120),
+    owner: cleanOwner,
     bvid,
     url: bvid ? `https://www.bilibili.com/video/${bvid}` : '',
     pages,
     sections: linkedSections,
-    summary: firstCourseSentence(linkedSections[0]?.text, `本课围绕「${cleanTitle}」展开，按真实时间戳组织知识脉络。`),
+    summary: normalizedSourceMode === 'outline'
+      ? `本讲义基于已选 ${chapters.length} 个分P目录构建；当前仅包含公开目录信息，补充字幕或课件后可升级为逐字时间戳溯源。`
+      : firstCourseSentence(linkedSections[0]?.text, `本课围绕「${cleanTitle}」展开，按真实时间戳组织知识脉络。`),
     takeaways,
     chapters,
     glossary,
@@ -395,6 +451,7 @@ export function buildLocalCourseNote({ meta = {}, selectedPages = [], title = ''
     qa: [],
     style: normalizedStyle,
     source: 'local',
+    sourceMode: normalizedSourceMode,
     createdAt: now,
     updatedAt: now,
   };

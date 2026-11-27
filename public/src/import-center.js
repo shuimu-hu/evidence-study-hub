@@ -3,7 +3,7 @@
 import { el, safeLink } from './dom.js';
 import { askTutor, ensureQuizMounted, getQuizApi, ensureVocabMounted, getVocabApi } from './views/modules.js';
 import * as store from './store.js';
-import { buildCourseBundle, buildLocalCourseNote, formatTs, parseTranscript } from './course-ingest.js';
+import { buildCourseBundle, buildLocalCourseNote, buildOutlineSectionsFromPages, formatTs, parseTranscript } from './course-ingest.js';
 import * as vocabStore from '../modules/vocab/vocab-store.js';
 
 const CUSTOM_ESSAYS_KEY = 'evidenceVocab.customEssays.v1';
@@ -31,7 +31,7 @@ const TYPES = [
   { id: 'essay', label: '作文范文', accept: '.docx,.pdf,.txt,.md,.json', hint: '支持 DOCX / PDF / TXT / MD / JSON（雅思 / 托福 / 考研 / 四六级），自动高亮连接词支持挖空背诵。' },
   { id: 'vocab', label: '英语词书', accept: '.csv,.txt,.json', hint: '支持 CSV / TXT / JSON（含 Anki 制表符导出），导入后直接出现在英语书架。' },
   { id: 'corpus', label: '精听短文', accept: '.docx,.pdf,.txt,.md', hint: '上传或粘贴任意英文短文，自动按句切分并智能选词生成挖空听写练习（浏览器 TTS 朗读）。' },
-  { id: 'course', label: '网课收课', accept: '.srt,.vtt,.txt,.md,.docx,.pdf', hint: '拉取 B 站公开分P 目录，结合 .srt/.vtt 字幕或课堂逐字稿本地秒级生成时间戳笔记，一键联动思维导图、追问、验收题与复习卡。' },
+  { id: 'course', label: '网课收课', accept: '.srt,.vtt,.txt,.md,.docx,.pptx,.pdf', hint: '拉取 B 站公开分P 目录，无字幕也可按所选分P直接研学；补充 .srt/.vtt 字幕或 .docx/.pptx/.pdf 课件后，可升级为逐字时间戳笔记并联动思维导图、追问、验收题与复习卡。' },
 ];
 
 const COURSE_SAMPLE_SRT = `1
@@ -50,17 +50,31 @@ const COURSE_SAMPLE_SRT = `1
 00:03:05,000 --> 00:03:14,000
 理解傅里叶变换的关键，是同时抓住分解、相位和叠加三个动作。`;
 
+export function paragraphsToText(res) {
+  const paragraphs = Array.isArray(res?.paragraphs) ? res.paragraphs : [];
+  const text = paragraphs
+    .map(item => typeof item === 'string' ? item : String(item?.text || ''))
+    .map(item => item.trim())
+    .filter(Boolean)
+    .join('\n\n');
+  return text || String(res?.text || '').trim();
+}
+
 async function extractFileText(file) {
   const ext = (file.name.split('.').pop() || '').toLowerCase();
   if (ext === 'pdf') {
     const { readPdf } = await import('./views/pdf-import.js');
-    const res = await readPdf(file);
-    return (res?.paragraphs || []).join('\n\n') || String(res?.text || '');
+    const res = await readPdf(file, { signal: new AbortController().signal, onPage: () => {} });
+    const text = paragraphsToText(res);
+    if (!text) throw new Error('该 PDF 未提取到可选中文字（可能是纯扫描图片），请粘贴文本或换用带文字层的 PDF。');
+    return text;
   }
   if (ext === 'docx' || ext === 'pptx') {
     const { readDocFile } = await import('./views/doc-import.js');
     const res = await readDocFile(file);
-    return (res?.paragraphs || []).join('\n\n') || String(res?.text || '');
+    const text = paragraphsToText(res);
+    if (!text) throw new Error('该文档未提取到有效文本内容。');
+    return text;
   }
   return file.text();
 }
@@ -221,6 +235,12 @@ function renderCourseIngest(panel, hub, state) {
         pageList.append(label);
       }
       sourceCard.append(pageHead, pageList);
+      const shortcut = courseButton('按已选分P直接进入研学工作台 →', 'm-btn ph-course-shortcut');
+      shortcut.dataset.action = 'course-outline-enter';
+      shortcut.disabled = !(state.courseSelectedPages || []).length;
+      shortcut.addEventListener('click', () => tutorButton.click());
+      const shortcutNote = el('p', '无字幕也可直接研学；下方补充字幕或课件可升级为逐字时间戳溯源', 'ph-note ph-course-shortcut-note');
+      sourceCard.append(shortcut, shortcutNote);
     }
   }
 
@@ -264,11 +284,11 @@ function renderCourseIngest(panel, hub, state) {
   drop.setAttribute('aria-label', '上传或拖入网课字幕与逐字稿');
   drop.append(
     el('strong', state.importBusy ? '正在解析文件…' : '拖入或点击选择字幕 / 逐字稿'),
-    el('span', '.SRT / .VTT / .TXT / .MD / .DOCX / .PDF · 仅在本机解析，不上传服务器'),
+    el('span', '.SRT / .VTT / .TXT / .MD / .DOCX / .PPTX / .PDF · 仅在本机解析，不上传服务器'),
   );
   const fileInput = el('input');
   fileInput.type = 'file';
-  fileInput.accept = '.srt,.vtt,.txt,.md,.docx,.pdf';
+  fileInput.accept = '.srt,.vtt,.txt,.md,.docx,.pptx,.pdf';
   fileInput.hidden = true;
   const textarea = el('textarea', undefined, 'ph-textarea ph-course-textarea');
   textarea.rows = 8;
@@ -382,10 +402,16 @@ function renderCourseIngest(panel, hub, state) {
   actions.append(tutorButton, materialButton, cardsButton, exportButton);
 
   const currentBundle = () => {
-    const sections = parseTranscript(textarea.value, state.courseExt || '');
+    const hasTranscript = !!textarea.value.trim();
+    const outlineMode = !hasTranscript && !!state.courseMeta?.bvid && (state.courseSelectedPages || []).length > 0;
+    const sourceMode = outlineMode ? 'outline' : 'transcript';
+    const sections = outlineMode
+      ? buildOutlineSectionsFromPages(state.courseMeta, state.courseSelectedPages)
+      : parseTranscript(textarea.value, state.courseExt || '');
     const course = courses.find(item => String(item.id) === String(courseSelect?.value || state.courseCourseId || ''));
     return {
       sections,
+      sourceMode,
       bundle: buildCourseBundle({
         meta: state.courseMeta || {},
         selectedPages: state.courseSelectedPages || [],
@@ -399,20 +425,27 @@ function renderCourseIngest(panel, hub, state) {
   };
 
   function updatePreview() {
-    const { sections } = currentBundle();
+    const { sections, sourceMode } = currentBundle();
+    const selectedCount = (state.courseSelectedPages || []).length;
+    const outlineMode = sourceMode === 'outline';
+    tutorButton.textContent = outlineMode ? `按已选 ${selectedCount} 个分P进入研学工作台` : '送入辅助学习 Studio';
     previewList.replaceChildren();
-    previewCount.textContent = sections.length ? `${sections.length} 个时间戳分段` : '等待字幕或逐字稿';
+    previewCount.textContent = outlineMode
+      ? `已选 ${selectedCount} 个分P目录（无字幕模式）`
+      : sections.length ? `${sections.length} 个时间戳分段` : '等待字幕或逐字稿';
     for (const button of [tutorButton, materialButton, cardsButton, exportButton]) button.disabled = sections.length === 0;
     if (!sections.length) {
-      previewList.append(el('p', '粘贴字幕或逐字稿后，这里会实时显示时间戳、小标题与正文摘要。', 'ph-note'));
+      previewList.append(el('p', state.courseMeta?.bvid ? '勾选至少一个分P即可直接研学，或粘贴字幕 / 逐字稿获取时间戳溯源。' : '粘贴字幕或逐字稿后，这里会实时显示时间戳、小标题与正文摘要。', 'ph-note'));
       return;
     }
     for (const section of sections) {
+      const page = section.page || state.courseSelectedPages?.[0] || state.courseMeta?.pages?.[0]?.page || 1;
       const jumpUrl = state.courseMeta?.bvid
-        ? `https://www.bilibili.com/video/${state.courseMeta.bvid}?p=${(state.courseSelectedPages?.[0] || state.courseMeta.pages?.[0]?.page || 1)}&t=${Math.floor(section.startSec)}`
+        ? `https://www.bilibili.com/video/${state.courseMeta.bvid}?p=${page}&t=${Math.floor(section.startSec)}`
         : '';
       const row = el('article', undefined, 'ph-course-preview-item');
-      let badge = jumpUrl ? safeLink(jumpUrl, section.ts, 'ph-course-ts') : el('span', section.ts, 'ph-course-ts');
+      const badgeText = outlineMode ? `P${page}` : section.ts;
+      let badge = jumpUrl ? safeLink(jumpUrl, badgeText, 'ph-course-ts') : el('span', badgeText, 'ph-course-ts');
       if (!badge) badge = el('span', section.ts, 'ph-course-ts');
       row.append(badge, el('strong', section.heading, 'ph-course-preview-heading'));
       row.append(el('p', section.text.length > 180 ? `${section.text.slice(0, 180)}…` : section.text, 'ph-course-preview-text'));
@@ -429,7 +462,7 @@ function renderCourseIngest(panel, hub, state) {
     updatePreview();
   });
   tutorButton.addEventListener('click', () => {
-    const { sections, bundle, courseName } = currentBundle();
+    const { sections, bundle, courseName, sourceMode } = currentBundle();
     if (!sections.length) return;
     const title = titleInput.value.trim() || state.courseMeta?.title || '网课学习笔记';
     const courseNote = buildLocalCourseNote({
@@ -439,6 +472,7 @@ function renderCourseIngest(panel, hub, state) {
       owner: state.courseMeta?.owner || '',
       sections,
       style: 'exam',
+      sourceMode,
     });
     void askTutor({
       sourceModule: '网课收课',
