@@ -15,10 +15,10 @@ function splitPage(text) {
   return parts;
 }
 
-export async function readPdf(file, { signal, onPage, keepDoc = false }) {
+export async function readPdf(file, { signal, onPage, keepDoc = false } = {}) {
   const pdfjs = await import("/pdfjs/pdf.mjs");
   const data = new Uint8Array(await file.arrayBuffer());
-  signal.throwIfAborted();
+  signal?.throwIfAborted();
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.mjs";
   const task = pdfjs.getDocument({
     data,
@@ -28,14 +28,14 @@ export async function readPdf(file, { signal, onPage, keepDoc = false }) {
     useWasm: false,
   });
   const abort = () => { void task.destroy().catch(() => {}); };
-  signal.addEventListener("abort", abort, { once: true });
+  signal?.addEventListener("abort", abort, { once: true });
   try {
     const document = await task.promise;
     const paragraphs = [];
     let emptyPages = 0;
     for (let number = 1; number <= document.numPages; number++) {
-      signal.throwIfAborted();
-      onPage(number, document.numPages);
+      signal?.throwIfAborted();
+      onPage?.(number, document.numPages);
       const page = await document.getPage(number);
       const content = await page.getTextContent({ disableNormalization: true });
       page.cleanup();
@@ -52,10 +52,10 @@ export async function readPdf(file, { signal, onPage, keepDoc = false }) {
     }
     // keepDoc：仅在内存保留轻量句柄供「查看原页」Canvas 对照，绝不写入 localStorage；
     // 调用方负责在切换文档时调用 releasePdfDoc 释放。
-    return { paragraphs, emptyPages, pdfDoc: keepDoc && !signal.aborted ? document : null };
+    return { paragraphs, emptyPages, pdfDoc: keepDoc && !signal?.aborted ? document : null };
   } finally {
-    signal.removeEventListener("abort", abort);
-    if (!signal.aborted && !keepDoc) await task.destroy();
+    signal?.removeEventListener("abort", abort);
+    if (!signal?.aborted && !keepDoc) await task.destroy();
   }
 }
 

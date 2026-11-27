@@ -151,6 +151,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
   function buildStudioBar(sess) {
     const courseMode = !!sess?.courseNote;
     return `<div class="tutor-studio-bar" role="group" aria-label="Studio 知识转化">
+      ${courseMode ? '<button class="tutor-studio-btn" data-action="open-course-ingest" title="重新打开网课收课，更换分P或补充字幕与课件">↻ 重新收课</button>' : ''}
       <button class="tutor-studio-btn${studio.visual ? ' active' : ''}" data-action="toggle-visual" title="展开 / 收起 3 套交互式概念实验室">◧ 交互实验</button>
       ${courseMode ? '' : `<button class="tutor-studio-btn${studio.mindmap ? ' active' : ''}" data-action="toggle-mindmap" title="基于本会话即时生成可折叠 / 缩放 / 导出 SVG 的思维导图">✦ 思维导图</button>
       <button class="tutor-studio-btn" data-action="studio-probe" title="基于当前材料提出一个需要解释与举证的问题">AI 追问</button>`}
@@ -397,6 +398,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
     const header = `
       <div class="tutor-chat-header">
         <button class="tutor-btn-icon tutor-back-btn" data-action="toggle-left" title="展开面板">☰</button>
+        <button class="tutor-welcome-back" data-action="back-welcome" title="返回辅助学习，保留当前学习会话"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg><span>返回</span></button>
         <div class="tutor-chat-title">
           <strong>${escHtml(sess.title)}</strong>
           ${sess.courseName ? `<small>${escHtml(sess.courseName)}</small>` : ''}
@@ -541,10 +543,19 @@ export function mountTutorModule(rootEl, hooks = {}) {
       btn.onclick = () => { leftOpen = !leftOpen; render(); };
     });
 
+    const backWelcomeBtn = rootEl.querySelector('[data-action="back-welcome"]');
+    if (backWelcomeBtn) backWelcomeBtn.onclick = () => {
+      store.setActiveSession(null);
+      leftOpen = true;
+      if (streamCtrl) stopStream('已返回辅助学习');
+      else render();
+    };
+
     const startFreeBtn = rootEl.querySelector('[data-action="start-free"]');
     if (startFreeBtn) startFreeBtn.onclick = () => startFreeTopic();
-    const openCourseBtn = rootEl.querySelector('[data-action="open-course-ingest"]');
-    if (openCourseBtn) openCourseBtn.onclick = () => hooks.onOpenCourseIngest?.();
+    rootEl.querySelectorAll('[data-action="open-course-ingest"]').forEach(btn => {
+      btn.onclick = () => hooks.onOpenCourseIngest?.();
+    });
     const startFeynmanBtn = rootEl.querySelector('[data-action="start-feynman-free"]');
     if (startFeynmanBtn) startFeynmanBtn.onclick = () => startFeynmanFree();
 

@@ -71,6 +71,7 @@ export async function fetchBilibiliMeta(bvid, fetchImpl = globalThis.fetch) {
 }
 
 const SYNTHESIS_STYLES = new Set(['exam', 'academic', 'concise', 'intuitive']);
+const SYNTHESIS_SOURCE_MODES = new Set(['transcript', 'outline']);
 const NO_MODEL_MESSAGE = '尚未配置可用模型。已保留课程原文，可在「模型与工具设置」中配置后重试，或继续使用本地精编。';
 const STYLE_PROMPTS = {
   exam: '期末速通风格：提炼高频考点、必背结论、易错边界与做题套路，按“考什么—为什么—怎么用”组织，优先可迁移的解题步骤。',
@@ -106,9 +107,9 @@ function formatSynthesisTimestamp(seconds) {
   return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${secs}` : `${String(minutes).padStart(2, '0')}:${secs}`;
 }
 
-function normalizeSourceSections(sections) {
+function normalizeSourceSections(sections, sourceMode = 'transcript') {
   if (!Array.isArray(sections) || !sections.length) {
-    throw synthesisError('请先提供带时间戳的课程逐字稿。');
+    throw synthesisError(sourceMode === 'outline' ? '请先选择至少一个公开分P。' : '请先提供带时间戳的课程逐字稿。');
   }
   const normalized = sections.slice(0, 240).map((section, index) => {
     if (!section || typeof section !== 'object') return null;
@@ -126,7 +127,7 @@ function normalizeSourceSections(sections) {
       text,
     };
   }).filter(Boolean);
-  if (!normalized.length) throw synthesisError('逐字稿缺少可用的 [mm:ss] 时间戳。');
+  if (!normalized.length) throw synthesisError(sourceMode === 'outline' ? '分P目录缺少可用内容。' : '逐字稿缺少可用的 [mm:ss] 时间戳。');
   return normalized;
 }
 
@@ -135,17 +136,20 @@ function labelTerms(label) {
 }
 
 function resolveSourceAnchor(raw, sections, label = '', parentSource = null) {
+  const requestedPage = cleanDuration(raw?.page ?? parentSource?.page);
+  const pageSources = requestedPage ? sections.filter(section => section.page === requestedPage) : [];
+  const candidates = pageSources.length ? pageSources : sections;
   const tsSeconds = parseSynthesisTimestamp(raw?.ts);
   const rawStart = Number(raw?.startSec);
   const explicit = Number.isSafeInteger(rawStart) && rawStart >= 0 ? rawStart : tsSeconds;
   if (explicit !== null) {
-    return sections.reduce((best, section) => Math.abs(section.startSec - explicit) < Math.abs(best.startSec - explicit) ? section : best, sections[0]);
+    return candidates.reduce((best, section) => Math.abs(section.startSec - explicit) < Math.abs(best.startSec - explicit) ? section : best, candidates[0]);
   }
-  if (raw?.ts !== undefined || raw?.startSec !== undefined) return parentSource || sections[0];
+  if (raw?.ts !== undefined || raw?.startSec !== undefined) return parentSource || candidates[0];
   const terms = labelTerms(label);
-  let best = parentSource || sections[0];
+  let best = parentSource || candidates[0];
   let bestScore = -1;
-  for (const section of sections) {
+  for (const section of candidates) {
     const haystack = `${section.heading} ${section.text}`.toLowerCase();
     const score = terms.reduce((total, term) => total + (haystack.includes(term) ? 1 : 0), 0);
     if (score > bestScore) {
@@ -175,6 +179,7 @@ function normalizeMindmapNode(raw, sections, depth, maxChildren, parentSource = 
     label,
     ts: source.ts,
     startSec: source.startSec,
+    page: source.page,
     detail: cleanText(raw.detail || raw.description, 500),
     children,
   };
@@ -201,6 +206,7 @@ export function normalizeSynthesizedNote(raw, sections, { title = '网课讲义'
         title: chapterTitle,
         startSec: source.startSec,
         ts: source.ts,
+        page: source.page,
         keyPoints: cleanStringArray(chapter.keyPoints, 10, 800),
         formulas: (Array.isArray(chapter.formulas) ? chapter.formulas : []).slice(0, 10)
           .filter(formula => formula && typeof formula === 'object')
@@ -225,16 +231,19 @@ export function normalizeSynthesizedNote(raw, sections, { title = '网课讲义'
       label: chapter.title,
       ts: chapter.ts,
       startSec: chapter.startSec,
+      page: chapter.page,
       detail: chapter.keyPoints[0] || summary,
       children: chapter.keyPoints.slice(0, 5).map(point => ({
         label: point.length > 36 ? `${point.slice(0, 35)}…` : point,
         ts: chapter.ts,
         startSec: chapter.startSec,
+        page: chapter.page,
         detail: point,
         children: chapter.pitfalls.slice(0, 2).map(pitfall => ({
           label: `易错：${pitfall.length > 28 ? `${pitfall.slice(0, 27)}…` : pitfall}`,
           ts: chapter.ts,
           startSec: chapter.startSec,
+          page: chapter.page,
           detail: pitfall,
           children: [],
         })),
@@ -247,7 +256,7 @@ export function normalizeSynthesizedNote(raw, sections, { title = '网课讲义'
     const term = cleanText(item.term, 120);
     if (!term) return null;
     const source = resolveSourceAnchor(item, sources, term);
-    return { term, definition: cleanText(item.definition, 700), ts: source.ts, startSec: source.startSec };
+    return { term, definition: cleanText(item.definition, 700), ts: source.ts, startSec: source.startSec, page: source.page };
   }).filter(Boolean);
 
   const suggestedQuestions = (Array.isArray(raw.suggestedQuestions) ? raw.suggestedQuestions : []).slice(0, 16).map(item => {
@@ -255,7 +264,7 @@ export function normalizeSynthesizedNote(raw, sections, { title = '网课讲义'
     const q = cleanText(item.q || item.question, 500);
     if (!q) return null;
     const source = resolveSourceAnchor(item, sources, q);
-    return { q, ts: source.ts, startSec: source.startSec };
+    return { q, ts: source.ts, startSec: source.startSec, page: source.page };
   }).filter(Boolean);
 
   const reviewCards = (Array.isArray(raw.reviewCards) ? raw.reviewCards : []).slice(0, 30).map(item => {
@@ -265,7 +274,7 @@ export function normalizeSynthesizedNote(raw, sections, { title = '网课讲义'
     const back = cleanText(item.back, 1200);
     if (!title || !front || !back) return null;
     const source = resolveSourceAnchor(item, sources, `${title} ${front}`);
-    return { title, front, back, ts: source.ts, startSec: source.startSec };
+    return { title, front, back, ts: source.ts, startSec: source.startSec, page: source.page };
   }).filter(Boolean);
 
   return {
@@ -280,8 +289,12 @@ export function normalizeSynthesizedNote(raw, sections, { title = '网课讲义'
   };
 }
 
-function buildSynthesisPrompt(style) {
-  return `你是严谨的大学课程精编专家。把逐字稿整理为可复习、可检索、可追溯的旗舰讲义，不得添加课程中没有依据的知识。
+function buildSynthesisPrompt(style, sourceMode = 'transcript') {
+  const sourceInstruction = sourceMode === 'outline'
+    ? `本次输入只有课程标题、简介、UP主与所选分P目录，没有逐字稿。请基于目录结构和对应学科通用知识生成该风格下的分章大纲讲义、核心公式、易错边界、4 层导图与验收复习卡；每个所选分P独立成章，保留 page，不得声称补全内容来自原视频逐字发言。所有 ts 仍只能使用 allowedTimestamps，不得捏造不存在的逐字时间戳。`
+    : `本次输入是带时间戳的课程逐字稿。`;
+  return `你是严谨的大学课程精编专家。把课程材料整理为可复习、可检索、可追溯的旗舰讲义。
+${sourceInstruction}
 本次风格：${STYLE_PROMPTS[style]}
 硬性要求：
 1. 删除口语废话、重复寒暄与无关闲聊，保留准确术语、数字、单位、定理条件和 LaTeX 公式。
@@ -324,7 +337,8 @@ export async function synthesizeCourseNote(input = {}, {
   assertLlmUrl = assertSafeLlmUrl,
 } = {}) {
   const body = input && typeof input === 'object' ? input : {};
-  const sections = normalizeSourceSections(body.sections);
+  const sourceMode = SYNTHESIS_SOURCE_MODES.has(body.sourceMode) ? body.sourceMode : 'transcript';
+  const sections = normalizeSourceSections(body.sections, sourceMode);
   const style = normalizeSynthesisStyle(body.style);
   const llm = normalizeLlmConfig(body.llmConfig) || normalizeLlmConfig(envConfig);
   if (!llm) throw synthesisError(NO_MODEL_MESSAGE);
@@ -347,7 +361,7 @@ export async function synthesizeCourseNote(input = {}, {
     sections,
   };
   const messages = [
-    { role: 'system', content: buildSynthesisPrompt(style) },
+    { role: 'system', content: buildSynthesisPrompt(style, sourceMode) },
     { role: 'user', content: JSON.stringify(userPayload) },
   ];
   const controller = new AbortController();
@@ -380,7 +394,7 @@ export async function synthesizeCourseNote(input = {}, {
   const content = data?.choices?.[0]?.message?.content;
   if (typeof content !== 'string' || !content.trim()) throw synthesisError('模型未返回有效讲义，请重试。', 502);
   const note = normalizeSynthesizedNote(parseModelObject(content), sections, { title: body.title, style });
-  return { ok: true, source: 'model', style, ...note };
+  return { ok: true, source: 'model', sourceMode, style, ...note };
 }
 
 export function mountCourseRoutes(app, { fetchImpl, envConfig = null } = {}) {

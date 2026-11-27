@@ -1,12 +1,12 @@
 import puppeteer from 'puppeteer-core';
 import express from 'express';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { extractBvid as extractServerBvid, mountCourseRoutes } from '../../server/course-ingest.js';
-import { buildCourseBundle, buildLocalCourseNote, extractBvid, formatTs, parseTranscript } from '../../public/src/course-ingest.js';
+import { buildCourseBundle, buildLocalCourseNote, buildOutlineSectionsFromPages, extractBvid, formatTs, parseTranscript } from '../../public/src/course-ingest.js';
 import { buildMindmapData } from '../../public/modules/tutor/concept-canvas.js';
 import { buildCourseSearchIndex, buildLocalEvidenceAnswer, searchCourseEvidence, tokenizeCourseText } from '../../public/modules/tutor/course-workspace.js';
 
@@ -45,6 +45,75 @@ const timestamped = `[00:12] 首先明确问题。
 [01:28] 然后拆解推导。
 (02:31) 最后检查边界条件。`;
 const plainText = '第一段介绍核心概念。\n\n第二段给出推导与例子。';
+
+function minimalPdf() {
+  const content = 'BT /F1 12 Tf 72 720 Td (PDF text layer) Tj ET';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  for (const [index, object] of objects.entries()) {
+    offsets.push(Buffer.byteLength(pdf));
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  }
+  const xref = Buffer.byteLength(pdf);
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets.slice(1)) pdf += `${String(offset).padStart(10, '0')} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(pdf);
+}
+
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function storedZip(files) {
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const nameBytes = Buffer.from(name);
+    const data = Buffer.from(text);
+    const checksum = crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt32LE(checksum, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(nameBytes.length, 26);
+    locals.push(local, nameBytes, data);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt32LE(checksum, 16);
+    central.writeUInt32LE(data.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(nameBytes.length, 28);
+    central.writeUInt32LE(offset, 42);
+    centrals.push(central, nameBytes);
+    offset += local.length + nameBytes.length + data.length;
+  }
+  const centralBuffer = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(Object.keys(files).length, 8);
+  end.writeUInt16LE(Object.keys(files).length, 10);
+  end.writeUInt32LE(centralBuffer.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, centralBuffer, end]);
+}
 
 ok('node-extract-bvid', extractBvid(`https://www.bilibili.com/video/${BV}?p=2`) === BV && extractServerBvid(BV) === BV && extractBvid('not-a-video') === '');
 ok('node-format-ts', formatTs(65) === '01:05' && formatTs(3661) === '1:01:01');
@@ -86,18 +155,34 @@ const searchIndex = buildCourseSearchIndex(localNote);
 const evidenceHits = searchCourseEvidence(searchIndex, '频域尖峰为什么更强', 3);
 ok('node-course-bm25', evidenceHits.length > 0 && evidenceHits[0].ts === '01:35' && evidenceHits[0].ref === 'P1' && evidenceHits[0].text.includes('尖峰'), evidenceHits.map(hit => ({ ts: hit.ts, score: hit.score })));
 ok('node-course-evidence-answer', buildLocalEvidenceAnswer('频域尖峰为什么更强', evidenceHits).includes('[P1]') && tokenizeCourseText('傅里叶变换').includes('傅里'));
+const outlineMeta = {
+  bvid: BV, title: '公开速成课！！', owner: '公开教师', desc: '课程简介',
+  pages: [{ page: 1, cid: 101, part: '信号与频率', duration: 210 }, { page: 2, cid: 102, part: '时域与频域', duration: 220 }],
+};
+const outlineSections = buildOutlineSectionsFromPages(outlineMeta, [1, 2]);
+const outlineNote = buildLocalCourseNote({ meta: outlineMeta, selectedPages: [1, 2], sections: outlineSections, sourceMode: 'outline' });
+ok('node-outline-independent-pages', outlineSections.length === 2 && outlineSections[1].heading === 'P2 · 时域与频域' && outlineNote.sourceMode === 'outline' && outlineNote.chapters.length === 2 && outlineNote.chapters.map(chapter => chapter.page).join(',') === '1,2' && outlineNote.chapters[1].durationLabel === '03:40' && outlineNote.sections[1].jumpUrl.includes('?p=2&t=0'), outlineNote.chapters.map(chapter => chapter.page));
+ok('node-outline-human-copy', outlineNote.chapters[0].keyPoints[0] === '本集主题：信号与频率（时长 03:30）' && outlineNote.chapters[0].keyPoints[1] === '所属课程：公开速成课！！ · UP 主：公开教师' && outlineNote.chapters[0].keyPoints[2] === '课程简介：课程简介' && outlineNote.chapters[0].keyPoints[3].startsWith('研学指引：') && outlineNote.takeaways.join('|') === 'P1 · 信号与频率（03:30）|P2 · 时域与频域（03:40）' && !outlineNote.chapters.flatMap(chapter => chapter.keyPoints).join(' ').includes('分P序号：'), outlineNote.takeaways);
+const punctuationNote = buildLocalCourseNote({
+  meta: { bvid: BV, title: '速成课！！' },
+  selectedPages: [{ page: 1 }],
+  title: '速成课！！',
+  sections: [{ index: 1, startSec: 0, ts: '00:00', heading: '连续标点', text: '速成课！！ 。 ! 下一句。' }],
+});
+ok('node-course-sentences-no-punctuation-fragments', punctuationNote.chapters[0].keyPoints.join('|') === '速成课！！|下一句。', punctuationNote.chapters[0].keyPoints);
 const annotatedNote = { ...localNote, annotations: { [localNote.chapters[0].id]: '独特批注口诀' } };
 const annotationHits = searchCourseEvidence(buildCourseSearchIndex(annotatedNote), '独特批注口诀', 1);
 ok('node-course-annotations-indexed', annotationHits.length === 1, annotationHits.map(hit => hit.ts));
 
 const mockCalls = [];
+let mockCourseTitle = '高等数学 · 傅里叶变换';
 const mockFetch = async (url, options) => {
   mockCalls.push({ url, options });
   return new Response(JSON.stringify({
     code: 0,
     data: {
       bvid: BV,
-      title: '高等数学 · 傅里叶变换',
+      title: mockCourseTitle,
       owner: { name: '数学公开课' },
       duration: 620,
       desc: '公开目录描述'.repeat(100),
@@ -155,6 +240,7 @@ ok('server-8809-up', await waitUp(), serverLog.slice(-500));
 
 const downloadDir = await mkdtemp(path.join(tmpdir(), 'esh-course-download-'));
 let browser;
+let page;
 const consoleErrors = [];
 const badResponses = [];
 const mockedRequests = [];
@@ -168,7 +254,7 @@ try {
     headless: 'new',
     args: ['--no-sandbox', '--disable-gpu', '--force-device-scale-factor=1'],
   });
-  const page = await browser.newPage();
+  page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900 });
   page.on('console', message => {
     if (message.type() === 'error' && !(expectedSynthesisFailure && message.text().includes('503'))) consoleErrors.push(message.text());
@@ -186,7 +272,7 @@ try {
       return request.respond({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(mockMeta.body),
+        body: JSON.stringify({ ...mockMeta.body, title: mockCourseTitle }),
       });
     }
     if (pathname === '/api/course/synthesize') {
@@ -240,6 +326,41 @@ try {
   ok('course-tab-auto-selected', await page.evaluate(() => [...document.querySelectorAll('.ph-imp-tab')].find(button => button.textContent === '网课收课')?.classList.contains('active')));
   ok('zero-courses-hide-select', await page.evaluate(() => !document.querySelector('.ph-course-select')));
   ok('main-disabled-before-transcript', await page.evaluate(() => document.querySelector('.ph-course-primary')?.disabled === true));
+
+  const docxPath = path.join(downloadDir, 'minimal.docx');
+  const docxBytes = storedZip({ 'word/document.xml': '<?xml version="1.0"?><w:document xmlns:w="x"><w:body><w:p><w:r><w:t>中文课程原文</w:t></w:r></w:p><w:p><w:r><w:t>English course paragraph</w:t></w:r></w:p></w:body></w:document>' });
+  await writeFile(docxPath, docxBytes);
+  const docxInput = await page.$('.ph-course-drop + input');
+  await docxInput.uploadFile(docxPath);
+  await page.waitForFunction(() => document.querySelector('.ph-course-textarea')?.value.includes('中文课程原文'));
+  ok('course-docx-real-text', await page.evaluate(() => {
+    const text = document.querySelector('.ph-course-textarea').value;
+    const preview = document.querySelector('.ph-course-preview').textContent;
+    return text.includes('中文课程原文') && text.includes('English course paragraph') && preview.includes('中文课程原文') && !text.includes('[object Object]') && !preview.includes('[object Object]');
+  }));
+  await page.evaluate(() => {
+    const textarea = document.querySelector('.ph-course-textarea');
+    textarea.value = '';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+  const pdfPath = path.join(downloadDir, 'minimal.pdf');
+  await writeFile(pdfPath, minimalPdf());
+  const pdfInput = await page.$('.ph-course-drop + input');
+  await pdfInput.uploadFile(pdfPath);
+  await page.waitForFunction(() => document.querySelector('.ph-course-textarea')?.value.includes('PDF text layer'));
+  ok('course-pdf-real-text', await page.evaluate(() => document.querySelector('.ph-course-textarea').value.includes('PDF text layer') && !document.querySelector('.ph-course-preview').textContent.includes('[object Object]')));
+  ok('read-pdf-no-options-safe', await page.evaluate(async () => {
+    const { readPdf } = await import('/src/views/pdf-import.js');
+    const file = new File([Uint8Array.from(atob('JVBERi0xLjQKJSVFT0Y='), char => char.charCodeAt(0))], 'invalid.pdf');
+    try { await readPdf(file); } catch (error) { return !/signal|onPage/.test(error.message); }
+    return false;
+  }));
+  await page.evaluate(() => {
+    const textarea = document.querySelector('.ph-course-textarea');
+    textarea.value = '';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 
   await page.type('.ph-course-source-row input', `https://www.bilibili.com/video/${BV}`);
   await page.click('.ph-course-source-row button');
@@ -531,10 +652,13 @@ try {
   await isolationFirstResponse;
   await page.waitForSelector('[data-course-answer]');
   const firstCourseId = await page.evaluate(() => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId);
-  await page.click('[data-action="open-course-ingest"]');
+  await page.click('.tutor-chat-header [data-action="open-course-ingest"]');
   await page.waitForSelector('#packHubOverlay.open .ph-course-source');
-  await page.click('.ph-course-primary');
-  await page.waitForFunction(id => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId !== id, {}, firstCourseId);
+  await page.evaluate(() => document.querySelector('.ph-course-primary')?.click());
+  await page.waitForFunction(id => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    return saved.activeSessionId !== id && !!saved.sessions?.find(session => session.id === saved.activeSessionId)?.courseNote;
+  }, {}, firstCourseId);
   await page.waitForSelector('.course-workspace');
   const secondCourseId = await page.evaluate(() => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId);
   await page.waitForSelector('[data-course-tab="mindmap"]', { visible: true });
@@ -627,15 +751,146 @@ try {
     if (document.querySelector('.tutor-layout')?.classList.contains('left-collapsed')) document.querySelector('[data-action="toggle-left"]')?.click();
   });
   await page.waitForFunction(() => !document.querySelector('.tutor-layout')?.classList.contains('left-collapsed'));
+  const mobilePreviousSessionId = await page.evaluate(() => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId);
   await page.evaluate(() => document.querySelector('[data-action="open-course-ingest"]')?.click());
   await page.waitForSelector('#packHubOverlay.open .ph-course-source');
-  await page.click('.ph-course-primary');
-  await page.waitForSelector('.course-workspace');
+  await page.evaluate(() => document.querySelector('.ph-course-primary')?.click());
+  await page.waitForFunction(id => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    return saved.activeSessionId !== id && !!saved.sessions?.find(session => session.id === saved.activeSessionId)?.courseNote && document.querySelector('.tutor-layout')?.classList.contains('left-collapsed') && !!document.querySelector('.course-workspace');
+  }, {}, mobilePreviousSessionId);
   ok('course-mobile-auto-collapses-mentor-drawer', await page.evaluate(() => document.querySelector('.tutor-layout')?.classList.contains('left-collapsed') && !document.querySelector('#tutor-messages, .tutor-input-area') && document.querySelector('.tutor-course-workspace')?.getBoundingClientRect().height >= 580));
+
+  await page.setViewport({ width: 1440, height: 900 });
+  mockCourseTitle = '高等数学速成课！！';
+  await page.evaluate(() => document.querySelector('[data-action="open-course-ingest"]')?.click());
+  await page.waitForSelector('#packHubOverlay.open .ph-course-source');
+  await page.evaluate(() => {
+    const title = document.querySelector('.ph-course-title');
+    title.value = '';
+    title.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const outlineMetaResponse = page.waitForResponse(response => response.url().endsWith('/api/course/bilibili-meta'));
+  await page.click('.ph-course-source-row button');
+  await outlineMetaResponse;
+  await page.waitForFunction(() => document.querySelector('.ph-course-meta-title strong')?.textContent === '高等数学速成课！！');
+  await page.evaluate(() => {
+    const textarea = document.querySelector('.ph-course-textarea');
+    textarea.value = '';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+    const boxes = [...document.querySelectorAll('.ph-course-page input')];
+    [true, true, false].forEach((checked, index) => { if (boxes[index].checked !== checked) boxes[index].click(); });
+  });
+  await page.waitForFunction(() => document.querySelector('.ph-course-primary')?.textContent.includes('按已选 2 个分P进入研学工作台'));
+  ok('outline-mode-unlocks-all-actions', await page.evaluate(() => [...document.querySelectorAll('.ph-course-actions button')].every(button => !button.disabled) && document.querySelector('.ph-course-preview .ph-card-head').textContent.includes('已选 2 个分P目录（无字幕模式）')));
+  const outlinePreviewLinks = await page.evaluate(() => [...document.querySelectorAll('.ph-course-preview a.ph-course-ts')].map(link => link.href));
+  ok('outline-preview-page-links', outlinePreviewLinks.length === 2 && outlinePreviewLinks[0].includes('?p=1&t=0') && outlinePreviewLinks[1].includes('?p=2&t=0'), outlinePreviewLinks);
+  await page.click('[data-action="course-outline-enter"]');
+  await page.waitForFunction(() => document.querySelector('.course-workspace')?.textContent.includes('公开分P目录'));
+  await page.waitForSelector('.course-ws-chapter-heading a.course-ws-page-link');
+  ok('outline-workspace-two-chapters', await page.evaluate(() => {
+    const workspace = document.querySelector('.course-workspace');
+    const links = [...workspace.querySelectorAll('.course-ws-chapter-heading a.course-ws-page-link')].map(link => link.href);
+    return workspace.querySelectorAll('[data-course-chapter]').length === 2 && links.length === 1 && links[0].includes('?p=1&t=0') && workspace.textContent.includes('公开分P目录') && !workspace.textContent.includes('[object Object]');
+  }));
+  const outlineCopyCheck = await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    const note = saved.sessions?.find(item => item.id === saved.activeSessionId)?.courseNote;
+    const punctuationOnly = /^[\s。！？!?；;，,、.…—–-]+$/;
+    const visibleCore = [...document.querySelectorAll('.course-ws-takeaways li, .course-ws-chapter-detail .course-ws-points li')].map(item => item.textContent.trim());
+    const generated = [...(note?.takeaways || []), ...(note?.chapters || []).flatMap(chapter => chapter.keyPoints || [])];
+    return {
+      title: note?.title,
+      workspaceHasTitle: document.querySelector('.course-workspace')?.textContent.includes('高等数学速成课！！'),
+      visibleCore,
+      generated,
+      firstPoint: note?.chapters?.[0]?.keyPoints?.[0],
+      valid: note?.title === '高等数学速成课！！' && document.querySelector('.course-workspace')?.textContent.includes('高等数学速成课！！') && visibleCore.every(text => text && !punctuationOnly.test(text) && !text.includes('分P序号：')) && generated.every(text => !punctuationOnly.test(text) && !text.includes('分P序号：')) && note?.chapters?.[0]?.keyPoints?.[0] === '本集主题：信号与频率（时长 03:30）',
+    };
+  });
+  ok('outline-exclamation-title-human-copy', outlineCopyCheck.valid, outlineCopyCheck);
+  ok('outline-rail-without-duplicate-page-capsules', await page.evaluate(() => {
+    const rail = document.querySelector('.course-ws-chapter-rail');
+    const buttons = [...rail.querySelectorAll('.course-ws-chapter')];
+    return rail.querySelectorAll('a.course-ws-page-link').length === 0 && buttons.map(button => button.querySelector('.course-ws-chapter-ts')?.textContent).join('|') === 'P1 · 03:30|P2 · 03:40' && buttons.map(button => button.querySelector('.course-ws-chapter-title')?.textContent).join('|') === '信号与频率|时域与频域';
+  }));
+  ok('outline-heading-single-bilibili-link', await page.evaluate(() => {
+    const heading = document.querySelector('.course-ws-chapter-heading');
+    const links = [...heading.querySelectorAll('a.course-ws-page-link')];
+    return links.length === 1 && links[0].href.includes('?p=1&t=0') && links[0].textContent === 'P1 · 03:30 ↗' && heading.querySelectorAll('.course-ws-timestamp').length === 0;
+  }));
+  const outlineSavedPages = await page.evaluate(() => {
+    const session = JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions?.find(item => item.courseNote?.sourceMode === 'outline');
+    return session?.courseNote?.chapters?.map(chapter => chapter.page) || [];
+  });
+  ok('outline-session-pages-persisted', outlineSavedPages.join(',') === '1,2', outlineSavedPages);
+  await page.evaluate(() => [...document.querySelectorAll('.course-ws-chapter')][1]?.click());
+  const secondChapterLink = await page.$eval('.course-ws-chapter-heading a.course-ws-page-link', link => link.href);
+  ok('outline-second-chapter-page-link', secondChapterLink.includes('?p=2&t=0'), secondChapterLink);
+  await page.evaluate(() => [...document.querySelectorAll('.course-ws-style')].find(button => button.textContent === '学术严谨')?.click());
+  await page.waitForFunction(() => document.querySelector('.course-ws-style.active')?.textContent === '学术严谨');
+  ok('outline-style-preserves-pages', await page.evaluate(() => {
+    const note = JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions?.find(item => item.courseNote?.sourceMode === 'outline')?.courseNote;
+    return note?.sourceMode === 'outline' && note.chapters.length === 2 && note.chapters.map(chapter => chapter.page).join(',') === '1,2' && !document.querySelector('.course-workspace').textContent.includes('[object Object]');
+  }));
+  const chapterHeadingStyle = await page.$eval('.course-ws-chapter-heading h3', node => {
+    const style = getComputedStyle(node);
+    return { transform: style.textTransform, spacing: style.letterSpacing, margin: style.marginBottom };
+  });
+  ok('chapter-heading-no-global-uppercase', chapterHeadingStyle.transform === 'none' && (chapterHeadingStyle.spacing === '0px' || chapterHeadingStyle.spacing === 'normal') && chapterHeadingStyle.margin === '0px', chapterHeadingStyle);
+
+  await page.click('.tutor-studio-bar [data-action="open-course-ingest"]');
+  await page.waitForSelector('#packHubOverlay.open .ph-course-source');
+  ok('course-reingest-reopens-import-modal', await page.evaluate(() => !!document.querySelector('.tutor-studio-bar [data-action="open-course-ingest"]') && !!document.querySelector('#packHubOverlay.open .ph-course-source')));
+  await page.evaluate(() => document.getElementById('packHubClose').click());
+  await page.waitForFunction(() => !document.getElementById('packHubOverlay')?.classList.contains('open'));
+
+  const navigationCourseId = await page.evaluate(() => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId);
+  const sessionCountBeforeReturn = await page.evaluate(() => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions.length);
+  const desktopBackStyle = await page.$eval('[data-action="back-welcome"]', button => {
+    const style = getComputedStyle(button);
+    const rect = button.getBoundingClientRect();
+    return { display: style.display, border: style.borderTopWidth, width: rect.width, height: rect.height };
+  });
+  ok('course-back-button-compact-borderless-desktop', desktopBackStyle.display !== 'none' && desktopBackStyle.border === '0px' && desktopBackStyle.width > 0 && desktopBackStyle.width < 90 && desktopBackStyle.height <= 30, desktopBackStyle);
+  await page.click('[data-action="back-welcome"]');
+  await page.waitForSelector('.tutor-welcome');
+  ok('course-return-welcome-retains-session', await page.evaluate(({ id, count }) => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    return saved.activeSessionId === null && saved.sessions.length === count && !!document.querySelector(`[data-session="${id}"]`) && !document.querySelector('.course-workspace');
+  }, { id: navigationCourseId, count: sessionCountBeforeReturn }));
+  await page.evaluate(id => document.querySelector(`[data-session="${id}"]`)?.click(), navigationCourseId);
+  await page.waitForFunction(id => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId === id && !!document.querySelector('.course-workspace')?.textContent.includes('公开分P目录'), {}, navigationCourseId);
+  ok('course-return-session-restores-workspace', await page.evaluate(id => {
+    const note = JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions?.find(session => session.id === id)?.courseNote;
+    return note?.sourceMode === 'outline' && note.chapters.map(chapter => chapter.page).join(',') === '1,2' && document.querySelector('.course-ws-style.active')?.textContent === '学术严谨';
+  }, navigationCourseId));
+
+  await page.setViewport({ width: 390, height: 844 });
+  const mobileBackGeometry = await page.evaluate(() => {
+    const button = document.querySelector('[data-action="back-welcome"]');
+    const title = document.querySelector('.tutor-chat-title');
+    const buttonRect = button.getBoundingClientRect();
+    const titleRect = title.getBoundingClientRect();
+    return {
+      display: getComputedStyle(button).display,
+      width: buttonRect.width,
+      titleWidth: titleRect.width,
+      titleFits: titleRect.right <= window.innerWidth + 1,
+      docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+    };
+  });
+  ok('course-back-button-mobile-no-title-squeeze', mobileBackGeometry.display !== 'none' && mobileBackGeometry.width > 0 && mobileBackGeometry.titleWidth >= 60 && mobileBackGeometry.titleFits && mobileBackGeometry.docOverflow <= 1, mobileBackGeometry);
+  await page.evaluate(() => document.querySelector('[data-action="back-welcome"]')?.click());
+  await page.waitForSelector('.tutor-welcome');
+  await page.evaluate(id => document.querySelector(`[data-session="${id}"]`)?.click(), navigationCourseId);
+  await page.waitForFunction(id => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId === id && !!document.querySelector('.course-workspace'), {}, navigationCourseId);
+  ok('course-mobile-return-and-restore', await page.evaluate(() => !document.querySelector('.tutor-welcome') && !!document.querySelector('.course-workspace') && !!document.querySelector(`[data-session="${JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId}"]`)));
+  await page.setViewport({ width: 1440, height: 900 });
 
   ok('zero-console-errors', consoleErrors.length === 0, [...new Set(consoleErrors)]);
   ok('zero-4xx-5xx', badResponses.length === 0, [...new Set(badResponses)]);
-  ok('browser-api-mocked', mockedRequests.length === 1, mockedRequests.length);
+  ok('browser-api-mocked', mockedRequests.length === 2, mockedRequests.length);
 
   const wave7hSources = await Promise.all([
     'public/modules/tutor/tutor-view.js',
@@ -647,9 +902,20 @@ try {
 
   const swText = await (await fetch(BASE + 'sw.js')).text();
   const shellBlock = swText.slice(swText.indexOf('SHELL_ASSETS'), swText.indexOf('];'));
-  ok('sw-v8-course-assets', swText.includes("VERSION = 'quiz-views-v8'") && shellBlock.includes('/src/course-ingest.js') && shellBlock.includes('/modules/tutor/course-workspace.js') && !/[\w-]+\.json/.test(shellBlock));
+  ok('sw-v10-course-assets', swText.includes("VERSION = 'quiz-views-v10'") && shellBlock.includes('/src/course-ingest.js') && shellBlock.includes('/modules/tutor/course-workspace.js') && !/[\w-]+\.json/.test(shellBlock));
 } catch (error) {
-  ok('browser-suite-no-exception', false, error.stack || error.message);
+  const failureState = await page?.evaluate(() => ({
+    activeSessionId: JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId,
+    welcome: !!document.querySelector('.tutor-welcome'),
+    workspace: !!document.querySelector('.course-workspace'),
+    backButtons: document.querySelectorAll('[data-action="back-welcome"]').length,
+    view: document.querySelector('.nav-item.active')?.dataset.view,
+    viewport: window.innerWidth,
+    collapsed: document.querySelector('.tutor-layout')?.classList.contains('left-collapsed'),
+    activeCourseNote: !!JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions?.find(session => session.id === JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId)?.courseNote,
+    workspaceHeight: document.querySelector('.tutor-course-workspace')?.getBoundingClientRect().height,
+  })).catch(() => null);
+  ok('browser-suite-no-exception', false, `${error.stack || error.message}\n${JSON.stringify(failureState)}`);
 } finally {
   await browser?.close().catch(() => {});
   await new Promise(resolve => {

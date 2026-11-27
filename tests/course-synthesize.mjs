@@ -122,6 +122,35 @@ test('missing config and unsafe model URL fail before upstream fetch', async () 
   await assert.rejects(synthesizeCourseNote({ sections: [] }), error => error.status === 400);
 });
 
+test('outline mode uses directory prompt while preserving allowed anchors and pages', async () => {
+  const calls = [];
+  const outlineSections = [
+    { ...sections[0], page: 1 },
+    { ...sections[1], startSec: 0, ts: '00:00', page: 2 },
+  ];
+  const result = await synthesizeCourseNote({
+    title: '傅里叶变换',
+    sections: outlineSections,
+    sourceMode: 'outline',
+    llmConfig: { baseUrl: 'https://8.8.8.8/v1', apiKey: 'secret', model: 'model' },
+  }, {
+    assertLlmUrl: async () => {},
+    fetchImpl: async (url, options) => {
+      calls.push(JSON.parse(options.body));
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(modelNote) } }] }), { status: 200 });
+    },
+  });
+  const system = calls[0].messages[0].content;
+  const payload = JSON.parse(calls[0].messages[1].content);
+  assert.match(system, /没有逐字稿/);
+  assert.match(system, /每个所选分P独立成章/);
+  assert.match(system, /不得捏造不存在的逐字时间戳/);
+  assert.deepEqual(payload.allowedTimestamps, ['00:00']);
+  assert.equal(result.sourceMode, 'outline');
+  assert.equal(result.chapters[0].page, 1);
+  assert.equal(result.chapters[0].rawExcerpt, outlineSections[0].text);
+});
+
 test('synthesis route enforces same-origin before validation', async () => {
   const app = express();
   app.use(express.json());
