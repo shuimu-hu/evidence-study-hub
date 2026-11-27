@@ -4,6 +4,7 @@
 import puppeteer from 'puppeteer-core';
 import express from 'express';
 import { spawn } from 'node:child_process';
+import dns from 'node:dns/promises';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { mountChatRoutes } from '../../server/chat.js';
@@ -84,6 +85,13 @@ const OA_WORK = {
 const OLD_WORK = { ...OA_WORK, display_name: 'Old Paper Of Attention', doi: 'https://doi.org/10.1/old', publication_date: '2016-01-01', primary_location: { source: { display_name: 'Old Venue' }, landing_page_url: 'https://mock-papers.test/old-paper', pdf_url: null }, best_oa_location: null, open_access: { is_oa: false } };
 
 const origFetch = globalThis.fetch;
+const origLookup = dns.lookup;
+dns.lookup = async (host, opts) => {
+  if (String(host || '').toLowerCase() === 'mock-papers.test') {
+    return opts?.all ? [{ address: '93.184.216.34', family: 4 }] : { address: '93.184.216.34', family: 4 };
+  }
+  return origLookup(host, opts);
+};
 let hits = [];
 let llmCalls = 0;
 let llmMode = 'default';
@@ -287,6 +295,7 @@ try {
   ok('chat-prompt-current-date', /当前日期是 \d{4}-\d{2}-\d{2}/.test(systemPrompt));
   ok('chat-tool-query-rewrite-schema', /自由改写/.test(llmBodies[0]?.tools?.[0]?.function?.parameters?.properties?.question?.description || ''));
 } finally {
+  dns.lookup = origLookup;
   globalThis.fetch = origFetch;
   apiServer.close();
 }

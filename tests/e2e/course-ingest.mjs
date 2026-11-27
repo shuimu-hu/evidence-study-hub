@@ -424,6 +424,10 @@ try {
 
   await page.evaluate(() => document.querySelector('.nav-item[data-view="learn"]').click());
   await page.waitForSelector('[data-action="open-course-ingest"]');
+  await page.waitForFunction(() => {
+    const view = document.querySelector('.view-learn');
+    return !!view && !view.classList.contains('view-in-down') && !view.classList.contains('view-in-up');
+  });
   await page.click('[data-action="open-course-ingest"]');
   await page.waitForSelector('#packHubOverlay.open .ph-course-source');
   await page.click('.ph-course-primary');
@@ -902,7 +906,7 @@ try {
 
   const swText = await (await fetch(BASE + 'sw.js')).text();
   const shellBlock = swText.slice(swText.indexOf('SHELL_ASSETS'), swText.indexOf('];'));
-  ok('sw-v10-course-assets', swText.includes("VERSION = 'quiz-views-v10'") && shellBlock.includes('/src/course-ingest.js') && shellBlock.includes('/modules/tutor/course-workspace.js') && !/[\w-]+\.json/.test(shellBlock));
+  ok('sw-v11-course-assets', swText.includes("VERSION = 'quiz-views-v11'") && shellBlock.includes('/src/course-ingest.js') && shellBlock.includes('/modules/tutor/course-workspace.js') && shellBlock.includes('/src/chat-rail.js') && !/[\w-]+\.json/.test(shellBlock));
 } catch (error) {
   const failureState = await page?.evaluate(() => ({
     activeSessionId: JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId,
