@@ -5,6 +5,7 @@
 import { FEYNMAN_SCRIPTS, getScriptById, matchReply } from './tutor-demos.js';
 import * as store from './tutor-store.js';
 import { mountConceptLabs, renderMindmap, buildMindmapData, generateAcceptanceQuiz, exportSessionNote } from './concept-canvas.js';
+import { mountCourseWorkspace, courseNoteMarkdown } from './course-workspace.js';
 
 const MOVE_LABELS = {
   diagnose: '诊断定位', probe: '启发追问', hint: '阶梯提示',
@@ -44,8 +45,9 @@ export function mountTutorModule(rootEl, hooks = {}) {
   let streamCtrl = null;
   let streamSess = null;
   let pdfState = null; // { name, pages: [{page, text}], from, to, loading, message, controller }
+  let leftOpen = true;
   // W6.8 Studio：交互实验 / 思维导图面板开关与跨渲染状态
-  const studio = { visual: false, mindmap: false, labState: {}, mmState: {} };
+  const studio = { visual: false, mindmap: false, labState: {}, mmState: {}, courseStates: {} };
 
   /* 停止生成 / 中途插话打断：半截回复留档并标注原因 */
   function stopStream(reason) {
@@ -92,7 +94,9 @@ export function mountTutorModule(rootEl, hooks = {}) {
     const wasFocused = prevInput && document.activeElement === prevInput;
     const st = store.getState();
     const sess = store.getActiveSession();
-    rootEl.innerHTML = buildLayout(st, sess);
+    if (sess?.courseNote) studio.mindmap = false;
+    const fragment = document.createRange().createContextualFragment(buildLayout(st, sess));
+    rootEl.replaceChildren(fragment);
     bindEvents(st, sess);
     mountStudioPanels(sess);
     const nextInput = rootEl.querySelector('[data-field="user-input"]');
@@ -106,7 +110,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
 
   function buildLayout(st, sess) {
     return `
-      <div class="tutor-layout">
+      <div class="tutor-layout${leftOpen ? '' : ' left-collapsed'}">
         <aside class="tutor-left">
           <div class="tutor-left-header">
             <h2 class="tutor-logo">${TI.cap}<span>循证导师</span></h2>
@@ -137,15 +141,21 @@ export function mountTutorModule(rootEl, hooks = {}) {
     const mmBox = rootEl.querySelector('#tutorMindmap');
     if (labBox && studio.visual) mountConceptLabs(labBox, studio.labState);
     if (mmBox && studio.mindmap) renderMindmap(mmBox, buildMindmapData(sess), studio.mmState);
+    const courseBox = rootEl.querySelector('#tutorCourseWorkspace');
+    if (courseBox && sess.courseNote) {
+      const cs = studio.courseStates[sess.id] || (studio.courseStates[sess.id] = {});
+      mountCourseWorkspace(courseBox, sess, hooks, cs);
+    }
   }
 
-  function buildStudioBar() {
+  function buildStudioBar(sess) {
+    const courseMode = !!sess?.courseNote;
     return `<div class="tutor-studio-bar" role="group" aria-label="Studio 知识转化">
       <button class="tutor-studio-btn${studio.visual ? ' active' : ''}" data-action="toggle-visual" title="展开 / 收起 3 套交互式概念实验室">◧ 交互实验</button>
-      <button class="tutor-studio-btn${studio.mindmap ? ' active' : ''}" data-action="toggle-mindmap" title="基于本会话即时生成可折叠 / 缩放 / 导出 SVG 的思维导图">✦ 思维导图</button>
-      <button class="tutor-studio-btn" data-action="studio-probe" title="基于当前材料提出一个需要解释与举证的问题">AI 追问</button>
+      ${courseMode ? '' : `<button class="tutor-studio-btn${studio.mindmap ? ' active' : ''}" data-action="toggle-mindmap" title="基于本会话即时生成可折叠 / 缩放 / 导出 SVG 的思维导图">✦ 思维导图</button>
+      <button class="tutor-studio-btn" data-action="studio-probe" title="基于当前材料提出一个需要解释与举证的问题">AI 追问</button>`}
       <button class="tutor-studio-btn" data-action="gen-quiz" title="按当前会话主题生成 3 道概念验收题，一键入库开刷">✓ 生成 3 道验收题</button>
-      <button class="tutor-studio-btn" data-action="export-note" title="导出本会话主题 / 目标 / 问答 / 依据为 Markdown 笔记">⇩ 导出笔记</button>
+      <button class="tutor-studio-btn" data-action="export-note" title="${courseMode ? '导出完整精编讲义、批注与循证问答' : '导出本会话主题 / 目标 / 问答 / 依据为 Markdown 笔记'}">⇩ 导出笔记</button>
     </div>`;
   }
 
@@ -384,7 +394,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
     const isDone = script && sess.currentStageIndex >= script.stages.length;
     const draftImg = safeDraftImage(sess.draftImage);
     const tokens = sessionTokens(sess);
-    return `
+    const header = `
       <div class="tutor-chat-header">
         <button class="tutor-btn-icon tutor-back-btn" data-action="toggle-left" title="展开面板">☰</button>
         <div class="tutor-chat-title">
@@ -394,9 +404,13 @@ export function mountTutorModule(rootEl, hooks = {}) {
         ${tokens ? `<span class="tutor-token-total">本会话 ${tokens.toLocaleString('zh-CN')} tokens</span>` : ''}
         ${sess.feynman ? '<span class="tutor-source-badge tutor-feynman-badge">费曼演练</span>' : ''}
         ${sess.sourceModule ? `<span class="tutor-source-badge">来自: ${escHtml(sess.sourceModule)}</span>` : ''}
-        ${buildStudioBar()}
+        ${buildStudioBar(sess)}
       </div>
-      ${buildStudioPanels()}
+      ${buildStudioPanels()}`;
+    if (sess.courseNote) {
+      return `${header}<section id="tutorCourseWorkspace" class="tutor-course-workspace" aria-label="网课研学工作台"></section>`;
+    }
+    return `${header}
       ${draftImg ? `<div class="tutor-draft-preview">
         <img class="tutor-draft-img" src="${draftImg}" alt="学生草稿快照" />
         <span class="tutor-draft-caption">${TI.pin} 草稿快照 · 点击放大</span>
@@ -524,7 +538,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
     if (guardEl) guardEl.onchange = () => { store.setGuardNoSpoiler(guardEl.checked); };
 
     rootEl.querySelectorAll('[data-action="toggle-left"]').forEach(btn => {
-      btn.onclick = () => { rootEl.querySelector('.tutor-layout')?.classList.toggle('left-collapsed'); };
+      btn.onclick = () => { leftOpen = !leftOpen; render(); };
     });
 
     const startFreeBtn = rootEl.querySelector('[data-action="start-free"]');
@@ -660,8 +674,9 @@ export function mountTutorModule(rootEl, hooks = {}) {
     };
     const exportNoteBtn = rootEl.querySelector('[data-action="export-note"]');
     if (exportNoteBtn && sess) exportNoteBtn.onclick = () => {
-      exportSessionNote(sess);
-      store.addMessage(sess.id, { role: 'tutor', text: '⇩ 已导出本会话 Markdown 笔记（主题 / 学习目标 / 核心问答 / 参考依据）。', move: 'confirm', badge: '阶段确认' });
+      if (sess.courseNote) courseNoteMarkdown(sess.courseNote);
+      else exportSessionNote(sess);
+      store.addMessage(sess.id, { role: 'tutor', text: sess.courseNote ? '⇩ 已导出完整精编讲义、我的批注与循证问答。' : '⇩ 已导出本会话 Markdown 笔记（主题 / 学习目标 / 核心问答 / 参考依据）。', move: 'confirm', badge: '阶段确认' });
       render();
     };
   }
@@ -876,7 +891,11 @@ export function mountTutorModule(rootEl, hooks = {}) {
   function paintStream() {
     const el = rootEl.querySelector('.tutor-stream-body');
     if (!el) { render(); return; }
-    el.innerHTML = renderRichText(streamText) + '<span class="tutor-caret">▍</span>';
+    const fragment = document.createRange().createContextualFragment(renderRichText(streamText));
+    const caret = document.createElement('span');
+    caret.className = 'tutor-caret';
+    caret.textContent = '▍';
+    el.replaceChildren(fragment, caret);
     scrollChat();
   }
 
@@ -1014,9 +1033,9 @@ export function mountTutorModule(rootEl, hooks = {}) {
   }
 
   function openWithContext(payload) {
-    const { sourceModule, title, topic, material, question, hiddenAnswer, courseName, context, draftImage, goals, openMindmap } = payload;
+    const { sourceModule, title, topic, material, question, hiddenAnswer, courseName, context, draftImage, goals, openMindmap, courseNote } = payload;
     const cleanDraft = safeDraftImage(draftImage) || '';
-    const sess = store.createSession({ sourceModule, title: title || topic || '跨模块引导', topic, material, question, hiddenAnswer, courseName, context, draftImage: cleanDraft });
+    const sess = store.createSession({ sourceModule, title: title || topic || '跨模块引导', topic, material, question, hiddenAnswer, courseName, context, draftImage: cleanDraft, courseNote });
     const customGoals = Array.isArray(goals)
       ? goals.map((goal, index) => ({ id: `xg${index + 1}`, label: String(goal || '').trim() })).filter(goal => goal.label).slice(0, 8)
       : [];
@@ -1025,7 +1044,10 @@ export function mountTutorModule(rootEl, hooks = {}) {
       { id: 'xg2', label: '理解正确思路' },
       { id: 'xg3', label: '独立复述解法' },
     ]);
-    if (openMindmap === true) studio.mindmap = true;
+    if (courseNote) {
+      studio.mindmap = false;
+      if (window.matchMedia('(max-width: 760px)').matches) leftOpen = false;
+    } else if (openMindmap === true) studio.mindmap = true;
     const llmConfig = (cleanDraft ? hooks.getLlmConfig?.('vision') : null) || hooks.getLlmConfig?.();
     const openingText = cleanDraft
       ? (question ? `已载入本题与你的手写草稿：\n\n${question}` : '已载入你的手写草稿。') + (llmConfig ? '' : '\n\n请在右上角设置中配置支持识图的多模态模型，即可直读手写步骤。')

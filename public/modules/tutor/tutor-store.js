@@ -70,7 +70,7 @@ export function setGuardNoSpoiler(val) {
   notify();
 }
 
-export function createSession({ scriptId, title, topic, material, question, hiddenAnswer, courseName, sourceModule, context, feynman, draftImage }) {
+export function createSession({ scriptId, title, topic, material, question, hiddenAnswer, courseName, sourceModule, context, feynman, draftImage, courseNote }) {
   // 内置演示案例去重：同一 scriptId 且进度未完成的会话直接复用，不再堆满重复 0% 历史
   if (scriptId) {
     const existing = state.sessions.find(s => s.scriptId === scriptId
@@ -93,6 +93,7 @@ export function createSession({ scriptId, title, topic, material, question, hidd
     courseName: courseName || '',
     sourceModule: sourceModule || null,
     context: context || '',
+    courseNote: courseNote && typeof courseNote === 'object' ? courseNote : null,
     feynman: !!feynman,
     draftImage: draftImage || '',
     feynmanScore: null,

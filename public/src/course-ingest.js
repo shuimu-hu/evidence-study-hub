@@ -270,3 +270,132 @@ export function buildCourseBundle({ meta = {}, selectedPages = [], title = '', c
   }
   return { material, paragraphs, markdown, reviewCards };
 }
+
+function courseSentences(text) {
+  return String(text || '').replace(/\s+/g, ' ').split(/(?<=[。！？!?；;])/).map(sentence => sentence.trim()).filter(Boolean);
+}
+
+function firstCourseSentence(text, fallback = '') {
+  return courseSentences(text)[0] || fallback;
+}
+
+function localGlossary(sections) {
+  const entries = [];
+  const seen = new Set();
+  for (const section of sections) {
+    for (const sentence of courseSentences(section.text)) {
+      const quoted = sentence.match(/[「“]([^」”]{2,24})[」”](?:是|指|表示|称为|叫作)?/);
+      const named = sentence.match(/([A-Za-z][A-Za-z0-9_-]{2,30})\s*(?:是|指|表示|称为)/);
+      const term = quoted?.[1] || named?.[1] || '';
+      const key = term.toLowerCase();
+      if (!term || seen.has(key)) continue;
+      seen.add(key);
+      entries.push({ term, definition: sentence, ts: section.ts, startSec: section.startSec });
+      if (entries.length >= 16) return entries;
+    }
+  }
+  return entries;
+}
+
+export function buildLocalCourseNote({ meta = {}, selectedPages = [], title = '', owner = '', sections = [], style = 'exam' } = {}) {
+  const normalizedStyle = ['exam', 'academic', 'concise', 'intuitive'].includes(style) ? style : 'exam';
+  const cleanTitle = String(title || meta.title || '网课研学').trim().slice(0, 160) || '网课研学';
+  const cleanSections = (Array.isArray(sections) ? sections : []).slice(0, MAX_SECTIONS).map((section, index) => ({
+    index: index + 1,
+    startSec: Math.max(0, Math.floor(Number(section?.startSec) || 0)),
+    ts: formatTs(Math.max(0, Math.floor(Number(section?.startSec) || 0))),
+    heading: String(section?.heading || headingFromText(section?.text)).slice(0, 80),
+    text: String(section?.text || '').trim().slice(0, 4000),
+  })).filter(section => section.text);
+  const pages = selectedPageList(meta, selectedPages);
+  const bvid = extractBvid(meta?.bvid || meta?.url || '');
+  const linkedSections = cleanSections.map(section => ({ ...section, jumpUrl: jumpUrlFor(meta, section, pages[0]?.page || 1) }));
+  const chapterSize = normalizedStyle === 'concise' ? 5 : 4;
+  const pointLimit = normalizedStyle === 'concise' ? 2 : 3;
+  const chapters = [];
+  for (let offset = 0; offset < linkedSections.length; offset += chapterSize) {
+    const group = linkedSections.slice(offset, offset + chapterSize);
+    const sentences = group.flatMap(section => courseSentences(section.text).map(sentence => ({ sentence, section })));
+    const keyPoints = sentences.slice(0, pointLimit).map(item => item.sentence);
+    const formulas = sentences.filter(item => /(=|\\frac|\\sum|\\int|\^|≥|≤|→)/.test(item.sentence)).slice(0, 4).map(item => ({
+      name: item.section.heading,
+      expr: item.sentence,
+    }));
+    const pitfalls = sentences.filter(item => /注意|不是|不能|必须|条件|假设|边界|否则|局限/.test(item.sentence)).slice(0, 3).map(item => item.sentence);
+    chapters.push({
+      id: `ch${chapters.length + 1}`,
+      title: group[0].heading || `第 ${chapters.length + 1} 章`,
+      startSec: group[0].startSec,
+      ts: group[0].ts,
+      keyPoints,
+      formulas,
+      pitfalls,
+      rawExcerpt: group.map(section => `[${section.ts}] ${section.text}`).join('\n\n'),
+      sectionIndexes: group.map(section => section.index),
+    });
+  }
+  const allPoints = chapters.flatMap(chapter => chapter.keyPoints.map(point => ({ point, chapter })));
+  const takeaways = allPoints.slice(0, normalizedStyle === 'concise' ? 3 : 5).map(item => item.point);
+  const glossary = localGlossary(linkedSections);
+  const mindmap = {
+    topic: cleanTitle,
+    branches: chapters.slice(0, 8).map(chapter => ({
+      label: chapter.title,
+      ts: chapter.ts,
+      startSec: chapter.startSec,
+      detail: chapter.keyPoints[0] || chapter.rawExcerpt.slice(0, 160),
+      children: (chapter.keyPoints.length ? chapter.keyPoints : [chapter.rawExcerpt.slice(0, 120)]).map(point => ({
+        label: point.length > 34 ? `${point.slice(0, 33)}…` : point,
+        ts: chapter.ts,
+        startSec: chapter.startSec,
+        detail: point,
+        children: (chapter.formulas.length ? chapter.formulas : chapter.pitfalls.length ? chapter.pitfalls.map(pitfall => ({ name: '边界核对', expr: pitfall })) : [{ name: '原文依据', expr: chapter.rawExcerpt.slice(0, 180) }]).slice(0, 2).map(formula => ({
+          label: formula.name,
+          ts: chapter.ts,
+          startSec: chapter.startSec,
+          detail: formula.expr,
+          children: [],
+        })),
+      })),
+    })),
+  };
+  const reviewCards = allPoints.slice(0, 16).map(({ point, chapter }, index) => {
+    const source = linkedSections.find(section => section.index === chapter.sectionIndexes?.[0]) || linkedSections[0];
+    return {
+      title: `${cleanTitle} · ${chapter.title}`,
+      front: `[${chapter.ts}] ${index % 2 ? '用自己的话解释并举例：' : '核心结论与成立条件是什么：'}${point}`,
+      back: `${point}\n\n原文锚点：[${chapter.ts}] ${chapter.title}`,
+      ts: chapter.ts,
+      startSec: chapter.startSec,
+      jumpUrl: source?.jumpUrl || '',
+      tags: ['网课研学', normalizedStyle],
+      module: 'course',
+    };
+  });
+  const suggestedQuestions = chapters.slice(0, 8).map(chapter => ({
+    q: `「${chapter.title}」为什么成立？有哪些前提、推导步骤或容易混淆的边界？`,
+    ts: chapter.ts,
+    startSec: chapter.startSec,
+  }));
+  const now = Date.now();
+  return {
+    title: cleanTitle,
+    owner: String(owner || meta.owner || '').slice(0, 120),
+    bvid,
+    url: bvid ? `https://www.bilibili.com/video/${bvid}` : '',
+    pages,
+    sections: linkedSections,
+    summary: firstCourseSentence(linkedSections[0]?.text, `本课围绕「${cleanTitle}」展开，按真实时间戳组织知识脉络。`),
+    takeaways,
+    chapters,
+    glossary,
+    mindmap,
+    suggestedQuestions,
+    reviewCards,
+    qa: [],
+    style: normalizedStyle,
+    source: 'local',
+    createdAt: now,
+    updatedAt: now,
+  };
+}

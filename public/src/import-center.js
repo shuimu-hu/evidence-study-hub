@@ -3,7 +3,7 @@
 import { el, safeLink } from './dom.js';
 import { askTutor, ensureQuizMounted, getQuizApi, ensureVocabMounted, getVocabApi } from './views/modules.js';
 import * as store from './store.js';
-import { buildCourseBundle, formatTs, parseTranscript } from './course-ingest.js';
+import { buildCourseBundle, buildLocalCourseNote, formatTs, parseTranscript } from './course-ingest.js';
 import * as vocabStore from '../modules/vocab/vocab-store.js';
 
 const CUSTOM_ESSAYS_KEY = 'evidenceVocab.customEssays.v1';
@@ -321,24 +321,48 @@ function renderCourseIngest(panel, hub, state) {
 
   let courseSelect = null;
   if (courses.length) {
-    const courseRow = el('label', undefined, 'ph-course-picker');
+    const initialCourseId = courses.some(course => String(course.id) === String(state.courseCourseId)) ? String(state.courseCourseId) : '';
+    const courseRow = el('div', undefined, 'ph-course-picker');
     courseRow.append(el('span', '关联课程（可选）'));
-    courseSelect = el('select', undefined, 'ph-input ph-course-select');
-    const emptyOption = el('option', '不关联课程');
-    emptyOption.value = '';
-    courseSelect.append(emptyOption);
-    for (const course of courses) {
-      const option = el('option', course.name || '未命名课程');
-      option.value = String(course.id);
-      courseSelect.append(option);
-    }
-    courseSelect.value = courses.some(course => String(course.id) === String(state.courseCourseId)) ? String(state.courseCourseId) : '';
-    courseSelect.addEventListener('change', () => {
-      state.courseCourseId = courseSelect.value;
-      updatePreview();
+    const picker = el('div', undefined, 'ph-course-combobox');
+    const trigger = courseButton('不关联课程', 'm-btn ph-input ph-course-select');
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+    const menu = el('div', undefined, 'ph-course-options');
+    menu.hidden = true;
+    menu.setAttribute('role', 'listbox');
+    const options = [{ id: '', name: '不关联课程' }, ...courses.map(course => ({ id: String(course.id), name: course.name || '未命名课程' }))];
+    const selectCourse = (id, refresh = true) => {
+      state.courseCourseId = id;
+      trigger.textContent = options.find(option => option.id === id)?.name || '不关联课程';
+      menu.hidden = true;
+      trigger.setAttribute('aria-expanded', 'false');
+      for (const option of menu.children) option.setAttribute('aria-selected', String(option.dataset.value === id));
+      if (refresh) updatePreview();
+    };
+    trigger.addEventListener('click', () => {
+      menu.hidden = !menu.hidden;
+      trigger.setAttribute('aria-expanded', String(!menu.hidden));
     });
-    courseRow.append(courseSelect);
+    trigger.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        menu.hidden = true;
+        trigger.setAttribute('aria-expanded', 'false');
+      }
+    });
+    for (const option of options) {
+      const item = courseButton(option.name, 'm-btn ph-course-option');
+      item.dataset.value = option.id;
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', String(option.id === initialCourseId));
+      item.addEventListener('click', () => selectCourse(option.id));
+      menu.append(item);
+    }
+    selectCourse(initialCourseId, false);
+    picker.append(trigger, menu);
+    courseRow.append(picker);
     textCard.append(courseRow);
+    courseSelect = { get value() { return state.courseCourseId || ''; } };
   }
 
   const status = el('p', state.courseNote || '', 'ph-note ph-course-result');
@@ -408,14 +432,23 @@ function renderCourseIngest(panel, hub, state) {
     const { sections, bundle, courseName } = currentBundle();
     if (!sections.length) return;
     const title = titleInput.value.trim() || state.courseMeta?.title || '网课学习笔记';
+    const courseNote = buildLocalCourseNote({
+      meta: state.courseMeta || {},
+      selectedPages: state.courseSelectedPages || [],
+      title,
+      owner: state.courseMeta?.owner || '',
+      sections,
+      style: 'exam',
+    });
     void askTutor({
       sourceModule: '网课收课',
       title,
       topic: title,
       courseName,
+      courseNote,
       material: bundle.material,
       goals: ['梳理本节知识脉络', '厘清关键概念与易错点', '完成 3 道验收题自测'],
-      openMindmap: true,
+      openMindmap: false,
     });
     hub.closeModals();
   });

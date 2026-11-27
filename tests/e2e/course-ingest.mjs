@@ -1,13 +1,14 @@
 import puppeteer from 'puppeteer-core';
 import express from 'express';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { extractBvid as extractServerBvid, mountCourseRoutes } from '../../server/course-ingest.js';
-import { buildCourseBundle, extractBvid, formatTs, parseTranscript } from '../../public/src/course-ingest.js';
+import { buildCourseBundle, buildLocalCourseNote, extractBvid, formatTs, parseTranscript } from '../../public/src/course-ingest.js';
 import { buildMindmapData } from '../../public/modules/tutor/concept-canvas.js';
+import { buildCourseSearchIndex, buildLocalEvidenceAnswer, searchCourseEvidence, tokenizeCourseText } from '../../public/modules/tutor/course-workspace.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const PORT = 8809;
@@ -69,6 +70,25 @@ const fallbackMindmap = buildMindmapData({
 });
 const fallbackLabels = fallbackMindmap.branches.find(branch => branch.label === '材料要点')?.children.map(child => child.label) || [];
 ok('node-mindmap-filters-metadata', fallbackLabels.length === 1 && fallbackLabels[0] === '真正需要学习的知识点', fallbackLabels);
+
+const localNote = buildLocalCourseNote({
+  meta: { bvid: BV, title: '傅里叶变换', owner: '数学公开课', pages: [{ page: 2, cid: 22, part: '第二节', duration: 600 }] },
+  selectedPages: [{ page: 2 }],
+  title: '傅里叶变换',
+  sections: srtSections,
+  style: 'exam',
+});
+const noteTimestamps = new Set(localNote.sections.map(section => section.ts));
+const nodeDepth = node => 1 + Math.max(0, ...node.children.map(nodeDepth));
+ok('node-local-course-note', localNote.source === 'local' && localNote.chapters.length > 0 && localNote.reviewCards.length > 0 && localNote.sections.every(section => noteTimestamps.has(section.ts)), localNote.chapters.length);
+ok('node-local-mindmap-four-layers', localNote.mindmap.branches.every(branch => nodeDepth(branch) === 3), localNote.mindmap.branches.map(nodeDepth));
+const searchIndex = buildCourseSearchIndex(localNote);
+const evidenceHits = searchCourseEvidence(searchIndex, '频域尖峰为什么更强', 3);
+ok('node-course-bm25', evidenceHits.length > 0 && evidenceHits[0].ts === '01:35' && evidenceHits[0].ref === 'P1' && evidenceHits[0].text.includes('尖峰'), evidenceHits.map(hit => ({ ts: hit.ts, score: hit.score })));
+ok('node-course-evidence-answer', buildLocalEvidenceAnswer('频域尖峰为什么更强', evidenceHits).includes('[P1]') && tokenizeCourseText('傅里叶变换').includes('傅里'));
+const annotatedNote = { ...localNote, annotations: { [localNote.chapters[0].id]: '独特批注口诀' } };
+const annotationHits = searchCourseEvidence(buildCourseSearchIndex(annotatedNote), '独特批注口诀', 1);
+ok('node-course-annotations-indexed', annotationHits.length === 1, annotationHits.map(hit => hit.ts));
 
 const mockCalls = [];
 const mockFetch = async (url, options) => {
@@ -138,7 +158,10 @@ let browser;
 const consoleErrors = [];
 const badResponses = [];
 const mockedRequests = [];
+const synthesisRequests = [];
 const tutorRequests = [];
+let failNextSynthesis = false;
+let expectedSynthesisFailure = false;
 try {
   browser = await puppeteer.launch({
     executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -147,9 +170,13 @@ try {
   });
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900 });
-  page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
+  page.on('console', message => {
+    if (message.type() === 'error' && !(expectedSynthesisFailure && message.text().includes('503'))) consoleErrors.push(message.text());
+  });
   page.on('pageerror', error => consoleErrors.push(`pageerror: ${error.message}`));
-  page.on('response', response => { if (response.status() >= 400) badResponses.push(`${response.status()} ${response.url()}`); });
+  page.on('response', response => {
+    if (response.status() >= 400 && !(expectedSynthesisFailure && response.status() === 503 && response.url().endsWith('/api/course/synthesize'))) badResponses.push(`${response.status()} ${response.url()}`);
+  });
   page.on('dialog', dialog => dialog.accept());
   await page.setRequestInterception(true);
   page.on('request', request => {
@@ -162,12 +189,33 @@ try {
         body: JSON.stringify(mockMeta.body),
       });
     }
+    if (pathname === '/api/course/synthesize') {
+      synthesisRequests.push({ url: request.url(), body: request.postData() || '' });
+      if (failNextSynthesis) {
+        failNextSynthesis = false;
+        return request.respond({
+          status: 503,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: '模型暂时不可用' }),
+        });
+      }
+      return request.respond({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ...localNote, ok: true, source: 'model' }),
+      });
+    }
     if (pathname === '/api/tutor/turn/stream') {
-      tutorRequests.push({ url: request.url(), body: request.postData() || '' });
+      const body = request.postData() || '';
+      tutorRequests.push({ url: request.url(), body });
+      const isEvidenceQuestion = body.includes('只依据参考段落回答');
+      const answer = isEvidenceQuestion
+        ? '[P1] [01:35] 频域中的尖峰表示信号在这个频率上特别强。'
+        : '模型追问：请解释频率尖峰为什么代表该频率分量更强。';
       return request.respond({
         status: 200,
         contentType: 'text/event-stream; charset=utf-8',
-        body: 'event: delta\ndata: {"text":"模型追问：请解释频率尖峰为什么代表该频率分量更强。"}\n\nevent: done\ndata: {"reply":"模型追问：请解释频率尖峰为什么代表该频率分量更强。","pedagogicalMove":"probe"}\n\n',
+        body: `event: delta\ndata: ${JSON.stringify({ text: answer })}\n\nevent: done\ndata: ${JSON.stringify({ reply: answer, pedagogicalMove: isEvidenceQuestion ? 'evidence' : 'probe' })}\n\n`,
       });
     }
     return request.continue();
@@ -258,13 +306,55 @@ try {
   await page.click('[data-action="open-course-ingest"]');
   await page.waitForSelector('#packHubOverlay.open .ph-course-source');
   await page.click('.ph-course-primary');
-  await page.waitForSelector('#tutorMindmap svg', { timeout: 15000 });
-  ok('studio-mindmap-rendered', await page.evaluate(() => {
-    const panel = document.querySelector('#tutorMindmap');
-    return !panel.hidden && !!panel.querySelector('svg') && getComputedStyle(panel).display !== 'none';
+  await page.waitForSelector('.course-workspace', { timeout: 15000 });
+  const courseLayout = await page.evaluate(() => {
+    const workspace = document.querySelector('.tutor-course-workspace');
+    const oldMap = document.querySelector('#tutorMindmap');
+    return {
+      height: workspace?.getBoundingClientRect().height || 0,
+      oldMapHidden: !!oldMap?.hidden && getComputedStyle(oldMap).display === 'none',
+      duplicateChatHidden: !document.querySelector('#tutor-messages, .tutor-quick-actions, .tutor-input-area'),
+      duplicateToolsHidden: !document.querySelector('[data-action="toggle-mindmap"], [data-action="studio-probe"]'),
+      keptTools: !!document.querySelector('[data-action="toggle-visual"]') && !!document.querySelector('[data-action="gen-quiz"]') && !!document.querySelector('[data-action="export-note"]'),
+    };
+  });
+  ok('course-workspace-full-height-exclusive', courseLayout.height >= 580 && courseLayout.oldMapHidden && courseLayout.duplicateChatHidden && courseLayout.duplicateToolsHidden && courseLayout.keptTools, courseLayout);
+  ok('studio-course-context-and-goals', await page.evaluate(() => {
+    const text = document.querySelector('.tutor-root').textContent;
+    return text.includes('来自: 网课收课') && text.includes('梳理本节知识脉络') && text.includes('完成 3 道验收题自测');
   }));
+  ok('course-workspace-active', await page.evaluate(() => {
+    const workspace = document.querySelector('.course-workspace');
+    return !!workspace && workspace.querySelectorAll('.course-ws-style').length === 4 && !workspace.querySelector('select');
+  }));
+  ok('course-workspace-safe-links', await page.evaluate(() => [...document.querySelectorAll('.course-workspace a')].every(link => /^https?:$/.test(new URL(link.href).protocol) && link.target === '_blank' && link.rel.includes('noopener'))));
+
+  await page.evaluate(() => [...document.querySelectorAll('.course-ws-style')].find(button => button.textContent === '学术严谨')?.click());
+  await page.waitForFunction(() => document.querySelector('.course-ws-style.active')?.textContent === '学术严谨');
+  const synthesisResponse = page.waitForResponse(response => response.url().endsWith('/api/course/synthesize'));
+  await page.click('[data-action="course-synthesize"]');
+  await synthesisResponse;
+  await page.waitForFunction(() => document.querySelector('.course-ws-status')?.textContent.includes('AI 精编完成'));
+  const synthesisRequest = JSON.parse(synthesisRequests.at(-1).body);
+  ok('course-synthesis-configured-style-and-model', synthesisRequest.style === 'academic' && synthesisRequest.llmConfig?.model === 'qa-model' && synthesisRequest.sections.some(section => section.ts === '01:35'), synthesisRequest.style);
+  ok('course-synthesis-key-not-persisted', await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    return saved.sessions?.some(session => session.courseNote) && !JSON.stringify(saved.sessions.map(session => session.courseNote)).includes('apiKey') && !JSON.stringify(saved.sessions.map(session => session.courseNote)).includes('test-key');
+  }));
+
+  await page.click('[data-course-tab="mindmap"]');
+  await page.waitForSelector('.course-ws-map svg');
+  const firstFramePreview = await page.evaluate(() => {
+    const preview = document.querySelector('[data-course-node-preview]');
+    return {
+      text: preview?.textContent?.trim() || '',
+      hasTimestamp: !!preview?.querySelector('.course-ws-timestamp'),
+      hasAsk: [...(preview?.querySelectorAll('button') || [])].some(button => button.textContent === '围绕此节点问 AI'),
+    };
+  });
+  ok('course-mindmap-first-frame-preview', firstFramePreview.text.length > 0 && firstFramePreview.hasTimestamp && firstFramePreview.hasAsk, firstFramePreview);
   const mindmapGeometry = await page.evaluate(() => {
-    const svg = document.querySelector('#tutorMindmap svg');
+    const svg = document.querySelector('.course-ws-map svg');
     const text = svg?.textContent || '';
     const overflow = [];
     for (const group of svg?.querySelectorAll('g') || []) {
@@ -277,27 +367,192 @@ try {
         overflow.push({ text: label.textContent, box: { x: box.x, y: box.y, width: box.width, height: box.height }, capsule: { x: capsule.x, y: capsule.y, width: capsule.width, height: capsule.height } });
       }
     }
+    return { metadataFree: !text.includes('所选分P') && !/https?:\/\//.test(text), overflow };
+  });
+  ok('course-mindmap-metadata-free', mindmapGeometry.metadataFree, mindmapGeometry);
+  ok('course-mindmap-labels-fit', mindmapGeometry.overflow.length === 0, mindmapGeometry.overflow);
+
+  const nodeQuestionRequests = tutorRequests.length;
+  const nodeAnswerResponse = page.waitForResponse(response => response.url().endsWith('/api/tutor/turn/stream'));
+  await page.click('.course-ws-node-ask');
+  await nodeAnswerResponse;
+  await page.waitForFunction(() => document.querySelector('[data-course-tab="evidence"]')?.getAttribute('aria-selected') === 'true' && document.querySelector('[data-course-answer]')?.textContent.includes('[P1]') && !!document.querySelector('.course-ws-evidence'));
+  const nodeQuestionRequest = JSON.parse(tutorRequests.at(-1).body);
+  ok('course-node-ask-ai-three-way-link', tutorRequests.length === nodeQuestionRequests + 1 && nodeQuestionRequest.userText.includes('核心原理与易错点') && nodeQuestionRequest.llmConfig?.model === 'qa-model', nodeQuestionRequest.userText.slice(0, 120));
+  ok('course-node-answer-and-evidence', await page.evaluate(() => {
+    const answer = document.querySelector('[data-course-answer]')?.textContent || '';
+    const cards = [...document.querySelectorAll('.course-ws-evidence')];
+    return answer.includes('[P1]') && cards.length > 0 && cards.every(card => (card.textContent || '').trim().length > 0);
+  }));
+
+  await page.click('[data-course-answer] [data-course-citation="[P1]"]');
+  await page.waitForFunction(() => document.querySelector('[data-course-tab="lecture"]')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('[data-course-chapter-detail].is-located'));
+  ok('course-answer-page-citation-locates-chapter', await page.evaluate(() => {
+    const detail = document.querySelector('[data-course-chapter-detail]');
+    return !!detail?.querySelector('.course-ws-timestamp') && detail.classList.contains('is-located');
+  }));
+
+  await page.click('[data-course-tab="evidence"]');
+  await page.type('.course-ws-question', '频域尖峰为什么更强');
+  const requestsBeforeSubmit = tutorRequests.length;
+  const evidenceResponse = page.waitForResponse(response => response.url().endsWith('/api/tutor/turn/stream'));
+  await page.click('[data-action="course-ask"]');
+  await evidenceResponse;
+  await page.waitForFunction(() => document.querySelector('[data-course-answer]')?.textContent.includes('[P1]'));
+  await sleep(50);
+  const evidenceRequest = JSON.parse(tutorRequests.at(-1).body);
+  ok('course-evidence-submit-single-request', tutorRequests.length === requestsBeforeSubmit + 1, { before: requestsBeforeSubmit, after: tutorRequests.length });
+  ok('course-bm25-evidence-ui', await page.evaluate(() => [...document.querySelectorAll('.course-ws-evidence')].some(card => card.textContent.includes('尖峰')) && !!document.querySelector('.course-ws-evidence .course-ws-ref')));
+  ok('course-qa-grounding-request', evidenceRequest.context.includes('尖峰') && evidenceRequest.userText.includes('只依据参考段落回答') && evidenceRequest.llmConfig?.model === 'qa-model', evidenceRequest.context.slice(0, 120));
+  ok('course-current-and-history-citations-clickable', await page.evaluate(() => !!document.querySelector('[data-course-answer] [data-course-citation="[P1]"]') && !!document.querySelector('.course-ws-qa-history [data-course-citation="[P1]"]') && !!document.querySelector('.course-ws-qa-history [data-course-citation="[01:35]"]')));
+  await page.click('.course-ws-qa-history [data-course-citation="[01:35]"]');
+  await page.waitForFunction(() => document.querySelector('[data-course-tab="lecture"]')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('[data-course-chapter-detail].is-located'));
+  ok('course-history-timestamp-locates-chapter', await page.evaluate(() => !!document.querySelector('[data-course-chapter-detail].is-located .course-ws-timestamp')));
+
+  await page.type('.course-ws-annotation-input', '尖峰口诀：先看频率，再查幅度。');
+  ok('course-annotation-auto-persisted', await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    const session = saved.sessions?.find(item => item.courseNote);
+    return Object.values(session?.courseNote?.annotations || {}).some(value => value.includes('先看频率，再查幅度'));
+  }));
+  await page.evaluate(() => {
+    const search = document.querySelector('[data-course-lecture-search]');
+    search.value = '尖峰口诀';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.waitForFunction(() => document.querySelector('.course-ws-search-count')?.textContent.includes('1 章'));
+  ok('course-lecture-search-filters-chapters', await page.evaluate(() => document.querySelectorAll('.course-ws-chapter').length === 1 && document.querySelector('.course-ws-chapter-detail')?.textContent.includes('傅里叶变换')));
+  await page.evaluate(() => {
+    const search = document.querySelector('[data-course-lecture-search]');
+    search.value = '';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.waitForSelector('[data-course-lecture-search]');
+  const chapterAskResponse = page.waitForResponse(response => response.url().endsWith('/api/tutor/turn/stream'));
+  await page.click('.course-ws-chapter-ask');
+  await chapterAskResponse;
+  await page.waitForFunction(() => document.querySelector('[data-course-tab="evidence"]')?.getAttribute('aria-selected') === 'true' && document.querySelector('[data-course-answer]')?.textContent.includes('[P1]'));
+  ok('course-chapter-ask-shortcut', await page.evaluate(() => document.querySelector('.course-ws-question')?.value.includes('核心原理与易错点')));
+
+  for (const file of await readdir(downloadDir)) if (file.endsWith('.md')) await rm(path.join(downloadDir, file), { force: true });
+  await page.click('[data-action="export-note"]');
+  let topExportFile = '';
+  for (let i = 0; i < 50; i++) {
+    const file = (await readdir(downloadDir)).find(item => item.endsWith('.md'));
+    if (file) { topExportFile = file; break; }
+    await sleep(100);
+  }
+  const topExportMarkdown = topExportFile ? await readFile(path.join(downloadDir, topExportFile), 'utf8') : '';
+  ok('course-topbar-export-full-note', topExportMarkdown.includes('我的批注 / 口诀') && topExportMarkdown.includes('先看频率，再查幅度') && topExportMarkdown.includes('循证问答') && topExportMarkdown.includes('课程原文'), topExportFile);
+
+  await page.click('[data-course-tab="review"]');
+  const reviewCountBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('reviewCards') || '[]').length + JSON.parse(localStorage.getItem('tutor-review-cards') || '[]').length);
+  await page.evaluate(() => document.querySelector('.course-ws-review-card')?.click());
+  ok('course-review-card-flip', await page.evaluate(() => document.querySelector('.course-ws-review-card')?.classList.contains('flipped')));
+  await page.evaluate(() => [...document.querySelectorAll('.course-ws-review-actions button')].find(button => button.textContent === '全部存入复习中心')?.click());
+  const reviewCountAfter = await page.evaluate(() => JSON.parse(localStorage.getItem('reviewCards') || '[]').length + JSON.parse(localStorage.getItem('tutor-review-cards') || '[]').length);
+  ok('course-review-cards-saved', reviewCountAfter > reviewCountBefore, { reviewCountBefore, reviewCountAfter });
+  for (const file of await readdir(downloadDir)) if (file.endsWith('.md')) await rm(path.join(downloadDir, file), { force: true });
+  await page.evaluate(() => [...document.querySelectorAll('.course-ws-review-actions button')].find(button => button.textContent === '导出讲义 Markdown')?.click());
+  let workspaceExported = false;
+  for (let i = 0; i < 50; i++) {
+    const files = await readdir(downloadDir);
+    if (files.some(file => file.endsWith('.md'))) { workspaceExported = true; break; }
+    await sleep(100);
+  }
+  ok('course-workspace-markdown-export', workspaceExported, await readdir(downloadDir));
+
+  failNextSynthesis = true;
+  expectedSynthesisFailure = true;
+  const fallbackResponse = page.waitForResponse(response => response.url().endsWith('/api/course/synthesize'));
+  await page.click('[data-action="course-synthesize"]');
+  await fallbackResponse;
+  await page.waitForFunction(() => document.querySelector('.course-workspace')?.textContent.includes('已无缝切换为本地精编'));
+  expectedSynthesisFailure = false;
+  ok('course-synthesis-local-fallback', await page.evaluate(() => document.querySelector('.course-workspace')?.textContent.includes('本地精编') && document.querySelector('.course-ws-status')?.textContent.includes('模型暂时不可用')));
+
+  await page.setViewport({ width: 1440, height: 900 });
+  await page.evaluate(() => document.body.classList.add('light'));
+  await page.click('[data-course-tab="mindmap"]');
+  await page.waitForSelector('.course-ws-map svg');
+  const lightSvgContrast = await page.evaluate(() => {
+    const texts = [...document.querySelectorAll('.course-ws-map svg g[role="button"] text')];
+    const leaf = texts.find(text => text.getAttribute('fill') === 'var(--text)');
+    const fill = getComputedStyle(leaf).fill;
+    const background = getComputedStyle(document.querySelector('.course-ws-map .mm-svg-box')).backgroundColor;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext('2d');
+    const rgb = color => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    };
+    const luminance = color => {
+      const values = rgb(color).map(value => {
+        const channel = value / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      });
+      return values[0] * 0.2126 + values[1] * 0.7152 + values[2] * 0.0722;
+    };
+    const textLuminance = luminance(fill);
+    const backgroundLuminance = luminance(background);
     return {
-      hasTimestamp: text.includes('[00:00]'),
-      metadataFree: !text.includes('所选分P') && !/https?:\/\//.test(text),
-      overflow,
+      fill,
+      dynamicFill: leaf.getAttribute('fill'),
+      rgb: rgb(fill),
+      contrast: (Math.max(textLuminance, backgroundLuminance) + 0.05) / (Math.min(textLuminance, backgroundLuminance) + 0.05),
     };
   });
-  ok('studio-mindmap-course-headings', mindmapGeometry.hasTimestamp && mindmapGeometry.metadataFree, mindmapGeometry);
-  ok('studio-mindmap-labels-fit', mindmapGeometry.overflow.length === 0, mindmapGeometry.overflow);
-  ok('studio-course-context-and-goals', await page.evaluate(() => {
-    const text = document.querySelector('.tutor-root').textContent;
-    return text.includes('来自: 网课收课') && text.includes('梳理本节知识脉络') && text.includes('完成 3 道验收题自测');
-  }));
-  ok('studio-toolbar-actions-kept', await page.evaluate(() => !!document.querySelector('[data-action="gen-quiz"]') && !!document.querySelector('[data-action="studio-probe"]')));
-  const tutorResponse = page.waitForResponse(response => response.url().endsWith('/api/tutor/turn/stream'));
-  await page.click('[data-action="studio-probe"]');
-  await tutorResponse;
-  await page.waitForFunction(() => document.querySelector('.tutor-root')?.textContent.includes('模型追问：'));
-  const probeRequest = tutorRequests.map(item => {
-    try { return JSON.parse(item.body); } catch { return null; }
-  }).find(body => body?.userText?.includes('苏格拉底式追问'));
-  ok('studio-probe-uses-configured-model', !!probeRequest && probeRequest.llmConfig?.model === 'qa-model' && probeRequest.userText.includes('不要直接给答案'), probeRequest?.userText);
+  ok('course-svg-light-theme-leaf-contrast', lightSvgContrast.dynamicFill === 'var(--text)' && lightSvgContrast.contrast >= 4.5 && lightSvgContrast.rgb.reduce((sum, value) => sum + value, 0) < 600, lightSvgContrast);
+  const darkSvgFill = await page.evaluate(() => {
+    document.body.classList.remove('light');
+    const texts = [...document.querySelectorAll('.course-ws-map svg g[role="button"] text')];
+    const leaf = texts.find(text => text.getAttribute('fill') === 'var(--text)');
+    return getComputedStyle(leaf).fill;
+  });
+  ok('course-svg-theme-switch-live', darkSvgFill !== lightSvgContrast.fill, { light: lightSvgContrast.fill, dark: darkSvgFill });
+  for (const file of await readdir(downloadDir)) if (file.endsWith('.svg')) await rm(path.join(downloadDir, file), { force: true });
+  await page.evaluate(() => [...document.querySelectorAll('.course-ws-map .mm-btn')].find(button => button.textContent.includes('导出 SVG'))?.click());
+  let svgExportFile = '';
+  for (let i = 0; i < 50; i++) {
+    const file = (await readdir(downloadDir)).find(item => item.endsWith('.svg'));
+    if (file) { svgExportFile = file; break; }
+    await sleep(100);
+  }
+  const svgExport = svgExportFile ? await readFile(path.join(downloadDir, svgExportFile), 'utf8') : '';
+  ok('course-svg-export-static-colors', !!svgExportFile && !svgExport.includes('var(--') && svgExport.includes('fill=') && svgExport.includes('stroke='), svgExportFile);
+
+  await page.click('[data-course-tab="evidence"]');
+  await page.type('.course-ws-question', '请总结频域尖峰');
+  const isolationFirstResponse = page.waitForResponse(response => response.url().endsWith('/api/tutor/turn/stream'));
+  await page.click('[data-action="course-ask"]');
+  await isolationFirstResponse;
+  await page.waitForSelector('[data-course-answer]');
+  const firstCourseId = await page.evaluate(() => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId);
+  await page.click('[data-action="open-course-ingest"]');
+  await page.waitForSelector('#packHubOverlay.open .ph-course-source');
+  await page.click('.ph-course-primary');
+  await page.waitForFunction(id => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId !== id, {}, firstCourseId);
+  await page.waitForSelector('.course-workspace');
+  const secondCourseId = await page.evaluate(() => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId);
+  await page.waitForSelector('[data-course-tab="mindmap"]', { visible: true });
+  await page.evaluate(() => document.querySelector('[data-course-tab="mindmap"]')?.click());
+  await page.waitForFunction(() => document.querySelector('[data-course-tab="mindmap"]')?.getAttribute('aria-selected') === 'true');
+  const secondSelectedNode = await page.evaluate(() => {
+    const nodes = [...document.querySelectorAll('.course-ws-map g[role="button"]')];
+    nodes[1]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    return document.querySelector('[data-course-node-preview] strong')?.textContent || '';
+  });
+  await page.evaluate(id => document.querySelector(`[data-session="${id}"]`)?.click(), firstCourseId);
+  await page.waitForFunction(id => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId === id, {}, firstCourseId);
+  await page.waitForFunction(() => document.querySelector('[data-course-tab="evidence"]')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('[data-course-answer]') && !!document.querySelector('.course-ws-evidence'));
+  ok('course-state-isolated-by-session-id', firstCourseId !== secondCourseId && await page.evaluate(() => !!document.querySelector('[data-course-answer]')?.textContent.includes('[P1]') && !!document.querySelector('.course-ws-evidence')));
+  await page.evaluate(id => document.querySelector(`[data-session="${id}"]`)?.click(), secondCourseId);
+  await page.waitForFunction(() => document.querySelector('[data-course-tab="mindmap"]')?.getAttribute('aria-selected') === 'true');
+  await page.waitForSelector('.course-ws-map svg');
+  ok('course-selected-node-isolated-by-session-id', await page.evaluate(label => document.querySelector('[data-course-node-preview] strong')?.textContent === label, secondSelectedNode), secondSelectedNode);
 
   const overflows = [];
   for (const [width, height] of [[1440, 900], [390, 844]]) {
@@ -332,13 +587,67 @@ try {
     }
   }
   ok('zero-h-overflow-desktop-mobile-themes', overflows.length === 0, overflows);
+  const workspaceOverflows = [];
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    await page.setViewport({ width, height });
+    await page.evaluate(() => document.querySelector('.nav-item[data-view="learn"]').click());
+    await page.waitForSelector('.course-workspace');
+    for (const light of [false, true]) {
+      await page.evaluate(value => document.body.classList.toggle('light', value), light);
+      const geometry = await page.evaluate(() => {
+        const workspace = document.querySelector('.course-workspace');
+        return {
+          viewport: window.innerWidth,
+          docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+          workspaceOverflow: workspace.scrollWidth - workspace.clientWidth,
+        };
+      });
+      if (geometry.docOverflow > 1 || geometry.workspaceOverflow > 1) workspaceOverflows.push({ width, light, ...geometry });
+    }
+  }
+  ok('course-workspace-no-h-overflow', workspaceOverflows.length === 0, workspaceOverflows);
+
+  await page.setViewport({ width: 1440, height: 900 });
+  await page.click('[data-mode="free"]');
+  await page.waitForSelector('[data-action="start-free"]');
+  await page.type('[data-field="topic"]', '普通自由研学回归');
+  await page.click('[data-action="start-free"]');
+  await page.waitForFunction(() => document.querySelector('.tutor-root')?.textContent.includes('普通自由研学回归'));
+  ok('free-session-without-course-workspace', await page.evaluate(() => !document.querySelector('.course-workspace') && !!document.querySelector('.tutor-chat-header') && !!document.querySelector('#tutor-messages') && !!document.querySelector('.tutor-quick-actions') && !!document.querySelector('.tutor-input-area') && !!document.querySelector('[data-action="toggle-mindmap"]') && !!document.querySelector('[data-action="studio-probe"]')));
+  await page.click('[data-mode="feynman"]');
+  await page.waitForSelector('[data-action="start-feynman-free"]');
+  await page.type('[data-field="feynman-topic"]', '熵为什么增加');
+  await page.click('[data-action="start-feynman-free"]');
+  await page.waitForFunction(() => document.querySelector('.tutor-root')?.textContent.includes('费曼讲解：熵为什么增加'));
+  ok('feynman-session-without-course-workspace', await page.evaluate(() => !document.querySelector('.course-workspace') && !!document.querySelector('.tutor-feynman-badge') && !!document.querySelector('#tutor-messages') && !!document.querySelector('.tutor-input-area') && !!document.querySelector('[data-action="toggle-mindmap"]') && !!document.querySelector('[data-action="studio-probe"]') && document.querySelector('.tutor-root')?.textContent.includes('零基础追问')));
+  await page.setViewport({ width: 390, height: 844 });
+  await page.evaluate(() => document.querySelector('[data-mode="free"]')?.click());
+  await page.waitForSelector('[data-action="start-free"]');
+  await page.evaluate(() => {
+    if (document.querySelector('.tutor-layout')?.classList.contains('left-collapsed')) document.querySelector('[data-action="toggle-left"]')?.click();
+  });
+  await page.waitForFunction(() => !document.querySelector('.tutor-layout')?.classList.contains('left-collapsed'));
+  await page.evaluate(() => document.querySelector('[data-action="open-course-ingest"]')?.click());
+  await page.waitForSelector('#packHubOverlay.open .ph-course-source');
+  await page.click('.ph-course-primary');
+  await page.waitForSelector('.course-workspace');
+  ok('course-mobile-auto-collapses-mentor-drawer', await page.evaluate(() => document.querySelector('.tutor-layout')?.classList.contains('left-collapsed') && !document.querySelector('#tutor-messages, .tutor-input-area') && document.querySelector('.tutor-course-workspace')?.getBoundingClientRect().height >= 580));
+
   ok('zero-console-errors', consoleErrors.length === 0, [...new Set(consoleErrors)]);
   ok('zero-4xx-5xx', badResponses.length === 0, [...new Set(badResponses)]);
   ok('browser-api-mocked', mockedRequests.length === 1, mockedRequests.length);
 
+  const wave7hSources = await Promise.all([
+    'public/modules/tutor/tutor-view.js',
+    'public/modules/tutor/course-workspace.js',
+    'public/modules/tutor/concept-canvas.js',
+    'public/src/import-center.js',
+  ].map(file => readFile(path.join(ROOT, file), 'utf8')));
+  ok('wave7h-zero-innerhtml-localhost', wave7hSources.every(source => !source.includes('innerHTML') && !/localhost|127\.0\.0\.1/.test(source)));
+
   const swText = await (await fetch(BASE + 'sw.js')).text();
   const shellBlock = swText.slice(swText.indexOf('SHELL_ASSETS'), swText.indexOf('];'));
-  ok('sw-v7-course-asset', swText.includes("VERSION = 'quiz-views-v7'") && shellBlock.includes('/src/course-ingest.js') && !/[\w-]+\.json/.test(shellBlock));
+  ok('sw-v8-course-assets', swText.includes("VERSION = 'quiz-views-v8'") && shellBlock.includes('/src/course-ingest.js') && shellBlock.includes('/modules/tutor/course-workspace.js') && !/[\w-]+\.json/.test(shellBlock));
 } catch (error) {
   ok('browser-suite-no-exception', false, error.stack || error.message);
 } finally {

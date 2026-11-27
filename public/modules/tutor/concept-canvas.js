@@ -1,5 +1,5 @@
 // concept-canvas.js — W6.8 Studio 知识转化：交互式概念实验室 + SVG 思维导图 + 验收题 + 笔记导出。
-// 零外部依赖：原生 Canvas / SVG，深浅主题自适应；所有动态文本一律 textContent，绝不拼接 innerHTML。
+// 零外部依赖：原生 Canvas / SVG，深浅主题自适应；所有动态文本一律 textContent，绝不拼接 HTML。
 
 function h(tag, cls, text) {
   const n = document.createElement(tag);
@@ -461,11 +461,10 @@ function svgEl(tag, attrs = {}) {
 }
 
 // state：{ collapsed: Set(branchLabel), zoom }，跨渲染保留
-export function renderMindmap(container, data, state = {}) {
+export function renderMindmap(container, data, state = {}, options = {}) {
   state.collapsed = state.collapsed || new Set();
   state.zoom = state.zoom || 1;
   container.replaceChildren();
-  const C = themeColors();
   const wrap = h('div', 'mm-wrap');
   const bar = h('div', 'mm-bar');
   bar.append(h('span', 'mm-head', '✦ 知识思维导图 · 点节点折叠/展开'));
@@ -502,11 +501,11 @@ export function renderMindmap(container, data, state = {}) {
   function layout() {
     const nodes = [], edges = [];
     let row = 0;
-    const place = (label, depth, children, key, isRoot) => {
-      const node = { label, depth, key, isRoot, children: [] };
+    const place = (label, depth, children, key, isRoot, source = null) => {
+      const node = { label, depth, key, isRoot, source, children: [] };
       const collapsed = key != null && state.collapsed.has(key);
       if (children?.length && !collapsed) {
-        for (const ch of children) node.children.push(place(ch.label, depth + 1, ch.children, key == null ? ch.label : key + '/' + ch.label, false));
+        for (const ch of children) node.children.push(place(ch.label, depth + 1, ch.children, key == null ? ch.label : key + '/' + ch.label, false, ch));
         node.y = (node.children[0].y + node.children[node.children.length - 1].y) / 2;
       } else {
         node.y = row++ * ROW + 24;
@@ -532,26 +531,39 @@ export function renderMindmap(container, data, state = {}) {
     svg.append(svgEl('rect', { x: 0, y: 0, width, height, fill: 'transparent' }));
     for (const [a, b] of edges) {
       const x1 = a.x + a.w, y1 = a.y, x2 = b.x, y2 = b.y;
-      svg.append(svgEl('path', { d: `M ${x1} ${y1} C ${x1 + 46} ${y1}, ${x2 - 46} ${y2}, ${x2} ${y2}`, fill: 'none', stroke: C.grid, 'stroke-width': 1.4 }));
+      svg.append(svgEl('path', { d: `M ${x1} ${y1} C ${x1 + 46} ${y1}, ${x2 - 46} ${y2}, ${x2} ${y2}`, fill: 'none', stroke: 'var(--border-strong)', 'stroke-width': 1.4 }));
     }
     for (const n of nodes) {
       const toggleable = n.hasChildren && n.key != null;
-      const g = svgEl('g', { cursor: toggleable ? 'pointer' : 'default' });
-      const fill = n.isRoot ? C.brand : n.depth === 1 ? C.brand2 : 'none';
-      const stroke = n.isRoot ? C.brand : n.depth === 1 ? C.brand2 : C.grid;
-      const ink = n.isRoot || n.depth === 1 ? '#10140a' : C.text;
-      g.append(svgEl('rect', { x: n.x, y: n.y - 13, width: n.w, height: 26, rx: 13, fill: n.depth >= 2 ? 'rgba(128,128,128,.08)' : fill, stroke, 'stroke-width': 1.2 }));
+      const selectable = typeof options.onNodeSelect === 'function';
+      const g = svgEl('g', { cursor: toggleable || selectable ? 'pointer' : 'default', role: selectable ? 'button' : 'graphics-symbol' });
+      if (selectable) g.setAttribute('tabindex', '0');
+      const fill = n.isRoot ? 'var(--brand)' : n.depth === 1 ? 'var(--brand-2)' : 'var(--surface-soft)';
+      const stroke = n.isRoot ? 'var(--brand)' : n.depth === 1 ? 'var(--brand-2)' : 'var(--border-strong)';
+      const ink = n.isRoot || n.depth === 1 ? 'var(--brand-ink)' : 'var(--text)';
+      g.append(svgEl('rect', { x: n.x, y: n.y - 13, width: n.w, height: 26, rx: 13, fill, stroke, 'stroke-width': 1.2 }));
       const label = n.label + (toggleable ? (n.collapsed ? ' ⊕' : ' ⊖') : '');
       const text = svgEl('text', { x: n.x + 11, y: n.y + 4, 'font-size': 11.5, 'font-family': 'sans-serif', fill: ink });
       text.textContent = fitLabel(label, n.w - 22);
       const title = svgEl('title');
-      title.textContent = n.label;
+      title.textContent = n.source?.detail ? `${n.label} · ${n.source.detail}` : n.label;
       g.append(text, title);
+      const selectNode = () => options.onNodeSelect?.({ ...n.source, label: n.label, depth: n.depth });
       if (toggleable) {
         g.addEventListener('click', () => {
           if (state.collapsed.has(n.key)) state.collapsed.delete(n.key);
           else state.collapsed.add(n.key);
           paint();
+          selectNode();
+        });
+      } else if (selectable) {
+        g.addEventListener('click', selectNode);
+      }
+      if (selectable) {
+        g.addEventListener('keydown', event => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          selectNode();
         });
       }
       svg.append(g);
@@ -572,7 +584,14 @@ export function renderMindmap(container, data, state = {}) {
     if (!svg) return;
     const clone = svg.cloneNode(true);
     clone.setAttribute('xmlns', SVG_NS);
-    const bg = svgEl('rect', { x: 0, y: 0, width: '100%', height: '100%', fill: document.body.classList.contains('light') ? '#ffffff' : '#101214' });
+    const styles = getComputedStyle(document.body);
+    const resolveVariables = value => String(value).replace(/var\((--[\w-]+)\)/g, (_, name) => styles.getPropertyValue(name).trim());
+    for (const node of [clone, ...clone.querySelectorAll('*')]) {
+      for (const attribute of [...node.attributes]) {
+        if (attribute.value.includes('var(')) node.setAttribute(attribute.name, resolveVariables(attribute.value));
+      }
+    }
+    const bg = svgEl('rect', { x: 0, y: 0, width: '100%', height: '100%', fill: resolveVariables('var(--surface)') });
     clone.insertBefore(bg, clone.firstChild);
     const source = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone);
     downloadBlob(source, 'image/svg+xml;charset=utf-8', `思维导图-${String(data.topic).slice(0, 20)}.svg`);

@@ -35,7 +35,7 @@ mountAnalyzeRoutes(app, envConfig);
 mountModulesApi(app);
 mountWebdavRoutes(app);
 mountPacksProxy(app);
-mountCourseRoutes(app);
+mountCourseRoutes(app, { envConfig });
 
 const pdfjsRoot = path.resolve(__dirname, 'node_modules/pdfjs-dist');
 app.get('/pdfjs/pdf.mjs', (_req, res) => res.sendFile(path.join(pdfjsRoot, 'build/pdf.mjs')));
