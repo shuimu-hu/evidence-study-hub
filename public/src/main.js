@@ -120,13 +120,24 @@ function fillLlmFields(p) {
 
 function syncProfileSelect() {
   const sel = byId('llmProfile');
+  const profiles = store.getProfiles();
+  const hasProfiles = profiles.length > 0;
+  const hasEditProfile = profiles.some(p => p.id === editId);
   sel.replaceChildren();
-  for (const pr of store.getProfiles()) {
+  if (!editId) {
+    const create = el('option', '＋ 新建配置（未保存）');
+    create.value = '';
+    sel.appendChild(create);
+  }
+  for (const pr of profiles) {
     const o = el('option', pr.name || pr.model);
     o.value = pr.id;
     sel.appendChild(o);
   }
-  sel.value = editId || '';
+  sel.value = hasEditProfile ? editId : '';
+  byId('llmProfileRow').hidden = !hasProfiles;
+  byId('llmProfileEmpty').hidden = hasProfiles;
+  byId('llmClear').hidden = !hasEditProfile;
 }
 
 // ---- 按任务分流（可选）：三个槽位引用已存配置 ID，删除配置时 store 自动清理 ----
@@ -254,6 +265,7 @@ byId('llmBtn').addEventListener('click', openLlmModal);
 byId('llmCancel').addEventListener('click', closeModals);
 byId('llmProfile').addEventListener('change', (e) => {
   editId = e.target.value || null;
+  syncProfileSelect();
   fillLlmFields(store.getProfiles().find(p => p.id === editId));
 });
 byId('llmNew').addEventListener('click', () => {
@@ -285,6 +297,7 @@ byId('llmClear').addEventListener('click', () => {
   syncLlmStatus();
 });
 store.subscribe('profiles', syncLlmStatus);
+syncProfileSelect();
 syncLlmStatus();
 
 // ---- 全站学习档案备份（严格不含 llmProfiles / tavilyKey / llmRouting / webdavConnection 等任何密钥与本机配置） ----

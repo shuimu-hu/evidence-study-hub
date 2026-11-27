@@ -1,26 +1,20 @@
-// 交互式使用教程：分步引导浮层 + 首次访问邀请卡。
+// 交互式使用教程：分步引导浮层，仅由顶栏按钮手动触发。
 // 全部用 DOM API / textContent 构建，绝不拼接动态 HTML；样式见 base.css 的 .tutorial-* 区块。
 import { byId, el } from './dom.js';
 
-const KEY = 'hub.tutorial.v1';
-
 const STEPS = [
   { view: 'home', sel: '.primary-nav', title: '六大模块，一站切换', text: '侧边栏直达：一手检索、依据核查、辅助学习、循证刷题、英语词卡、本周课表；「今日总览」汇总学习数据，「复习中心」按遗忘曲线安排复习。' },
-  { view: 'search', sel: '#composer .mode-switch', title: '一手检索 · 三种模式', text: '直连检索免 Key 打开论文原表与引语出处；批量核查整段拆句逐条核；配置模型后切「AI 对话」自动调用检索工具。生成期间可随时点「停止」，或直接输入新消息插话打断，回复底部还有 Token 用量徽章。' },
+  { view: 'search', sel: '.view-search .mode-switch', title: '一手检索 · 三种模式', text: '直连检索无需配置模型，打开论文原表与引语出处；批量核查整段拆句逐条核；配置模型后切「AI 对话」自动调用检索工具。生成期间可随时点「停止」，或直接输入新消息插话打断，回复底部还有 Token 用量徽章。' },
   { view: 'verify', sel: '.claim-mode-switch', title: '依据核查 · 左证据右审阅', text: '左栏拖入 PDF / Word / PPT / Markdown / TXT 或粘贴原文，右栏填入汇报句：单句精核、智能召回、整篇批量体检；引文胶囊一点即定位原段，争点可一键送辅助学习拆解。' },
-  { view: 'learn', sel: '.tutor-mode-switch', title: '辅助学习 · 自由研学优先', text: '默认「自由研学」：输入课题、粘贴材料或导入 PDF 课件，真实模型苏格拉底式引导；「费曼演练」你当老师讲懂 AI 学生；免 Key 演示收在左侧「快速上手案例」折叠区。' },
-  { view: 'practice', sel: '.nav-item[data-view="practice"]', title: '循证刷题 + 手写草稿纸', text: '6 大题库按章节刷题。按 D 键呼出草稿纸：压感手写、四种底纹、三种布局都可拖拽边缘自由调大小，还能「AI 查草稿」视觉批改、带草稿去辅助学习追问。' },
+  { view: 'learn', sel: '.tutor-mode-switch', title: '辅助学习 · 自由研学优先', text: '默认「自由研学」：输入课题、粘贴材料或导入 PDF 课件，真实模型苏格拉底式引导；「费曼演练」你当老师讲懂 AI 学生；示例演示收在左侧「快速上手案例」折叠区。' },
+  { view: 'practice', sel: '.nav-item[data-view="practice"]', title: '循证刷题 + 手写草稿纸', text: '7 大官方题库按章节刷题。按 D 键呼出草稿纸：压感手写、四种底纹、三种布局都可拖拽边缘自由调大小，还能「AI 查草稿」视觉批改、带草稿去辅助学习追问。' },
   { view: 'home', sel: '#cardsBtn', title: '统一复习卡', text: '检索证据、核查争点、刷题错题、词卡、费曼评分卡都能一键存入这里，全模块共用一份卡库，复习中心统一调度。' },
   { view: 'home', sel: '#llmBtn', title: '模型配置与档案备份', text: '密钥只保存在本机浏览器、只发往你填写的接口地址。这里还能导出 / 导入全站学习档案（严格不含密钥），或用 WebDAV 同步到自己的网盘。' },
 ];
 
 export function initTutorial(hub) {
-  let ring = null, tip = null, idx = 0, active = false, invite = null;
+  let ring = null, tip = null, idx = 0, active = false;
   let repositionTimer = null;
-
-  function markDone() {
-    try { localStorage.setItem(KEY, 'done'); } catch { /* 存储不可用时下次仍会邀请 */ }
-  }
 
   function position() {
     if (!active || !ring || !tip) return;
@@ -84,10 +78,8 @@ export function initTutorial(hub) {
 
   function finish() {
     active = false;
-    markDone();
     ring?.remove(); ring = null;
     tip?.remove(); tip = null;
-    invite?.remove(); invite = null;
     window.removeEventListener('resize', position);
     window.removeEventListener('scroll', position, true);
     document.removeEventListener('keydown', onKey, true);
@@ -95,7 +87,6 @@ export function initTutorial(hub) {
 
   function start() {
     if (active) return;
-    invite?.remove(); invite = null;
     active = true;
     idx = 0;
     ring = el('div', undefined, 'tutorial-ring');
@@ -110,28 +101,7 @@ export function initTutorial(hub) {
     showStep();
   }
 
-  function showInvite() {
-    if (active || invite) return;
-    invite = el('div', undefined, 'tutorial-invite');
-    invite.setAttribute('role', 'status');
-    invite.append(el('strong', '第一次使用循证学习工作台？'));
-    invite.append(el('p', '60 秒交互式教程，带你走一遍六大模块与「检索 → 核查 → 研学 → 刷题 → 复习」学习闭环。'));
-    const row = el('div', undefined, 'tutorial-invite-actions');
-    const go = el('button', '开始教程', 'tutorial-next');
-    go.type = 'button';
-    go.addEventListener('click', start);
-    const no = el('button', '不再提示', 'tutorial-skip');
-    no.type = 'button';
-    no.addEventListener('click', () => { markDone(); invite?.remove(); invite = null; });
-    row.append(go, no);
-    invite.append(row);
-    document.body.append(invite);
-  }
-
   byId('tutorialBtn')?.addEventListener('click', start);
-  try {
-    if (!localStorage.getItem(KEY)) setTimeout(showInvite, 1200);
-  } catch { /* 存储不可用时不打扰 */ }
 
   return { start };
 }

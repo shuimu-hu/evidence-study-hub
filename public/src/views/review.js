@@ -77,6 +77,30 @@ function download(filename, text, mime) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+function emptyCardIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 32 32');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'rv-empty-icon');
+  const rect = document.createElementNS(ns, 'rect');
+  rect.setAttribute('x', '5');
+  rect.setAttribute('y', '4');
+  rect.setAttribute('width', '22');
+  rect.setAttribute('height', '24');
+  rect.setAttribute('rx', '4');
+  rect.setAttribute('stroke', 'currentColor');
+  rect.setAttribute('stroke-width', '1.3');
+  const line1 = document.createElementNS(ns, 'path');
+  line1.setAttribute('d', 'M10 11h12M10 16h12M10 21h7');
+  line1.setAttribute('stroke', 'currentColor');
+  line1.setAttribute('stroke-width', '1.3');
+  line1.setAttribute('stroke-linecap', 'round');
+  svg.append(rect, line1);
+  return svg;
+}
+
 export function initReview(hub) {
   const rootEl = byId('reviewSlot');
   let activeTab = 'today';
@@ -257,6 +281,7 @@ export function initReview(hub) {
     const card = currentCard();
     if (!card) {
       const empty = el('div', undefined, 'rv-empty');
+      empty.append(emptyCardIcon());
       if (today.graded > 0) {
         empty.append(el('p', `今日队列已完成，共复习 ${today.graded} 张卡片！`, 'rv-empty-title'));
         empty.append(el('p', 'SM-2 已按你的评定安排好下次复习时间，去「跨模块学情画像」看看未来 7 天负载吧。'));
@@ -271,7 +296,7 @@ export function initReview(hub) {
       const rescan = el('button', '↺ 重新扫描队列', 'rv-btn');
       rescan.type = 'button';
       rescan.addEventListener('click', () => { rebuildQueue(); renderToday(); });
-      const toLib = el('button', '去卡片库新建 →', 'rv-btn');
+      const toLib = el('button', '去卡片库新建 →', 'rv-btn primary');
       toLib.type = 'button';
       toLib.addEventListener('click', () => switchTab('library'));
       row.append(rescan, toLib);
@@ -768,6 +793,7 @@ export function initReview(hub) {
     const hasAny = done || learnedWords || cards.length || chats.length || sessions || verifyRuns.count || focusTotal;
     if (!hasAny) {
       const guide = el('div', undefined, 'rv-empty');
+      guide.append(emptyCardIcon());
       guide.append(el('p', '学情画像还在等待你的第一笔学习记录。', 'rv-empty-title'));
       guide.append(el('p', '去刷题、背词或核查一句话，这里就会自动生成你的专属画像。'));
       const row = el('div', undefined, 'rv-empty-actions');

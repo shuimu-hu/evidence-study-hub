@@ -43,12 +43,23 @@
 .ph-card-title input[type="checkbox"] { accent-color: var(--brand); width: 15px; height: 15px; }
 
 .ph-years { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.ph-rows { display: flex; flex-direction: column; gap: 7px; }
 .ph-year {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
   padding: 8px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-soft);
 }
-.ph-year-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ph-year-info { display: flex; flex: 1 1 0; flex-direction: column; gap: 2px; min-width: 0; }
 .ph-year-info strong { font-size: 11.5px; font-weight: 550; overflow-wrap: anywhere; }
+
+@media (min-width: 761px) {
+  .ph-year.ph-bank-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) 112px 178px;
+    align-items: center; gap: 10px; flex-wrap: nowrap;
+  }
+  .ph-bank-row .ph-year-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ph-bank-row .ph-show { justify-self: start; }
+  .ph-bank-row .ph-actions { justify-content: flex-end; flex-wrap: nowrap; min-width: 0; }
+}
 
 .ph-show {
   display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
@@ -125,6 +136,14 @@
 @media (max-width: 760px) {
   .ph-modal { padding: 18px 15px; }
   .ph-years { grid-template-columns: 1fr; }
+  .ph-year.ph-bank-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 178px);
+    align-items: center; gap: 7px 10px;
+  }
+  .ph-bank-row .ph-year-info { grid-column: 1 / -1; }
+  .ph-bank-row .ph-show { grid-column: 1; grid-row: 2; }
+  .ph-bank-row .ph-actions { grid-column: 2; grid-row: 2; justify-content: flex-end; flex-wrap: nowrap; gap: 4px; min-width: 0; }
+  .ph-bank-row .ph-btn { padding: 0 8px; }
   .ph-input { font-size: 16px; }
   .ph-tabs button { padding: 0 10px; font-size: 11px; }
   .ph-statsrow { flex-direction: column; align-items: stretch; }

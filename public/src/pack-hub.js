@@ -249,16 +249,17 @@ export function initPackHub(hub) {
     panel.append(statsRow);
     if (S.note) panel.append(el('p', S.note, 'ph-note'));
 
-    // ---- 官方核心学科题库（6 套 · 按需懒加载 + 书架可见性） ----
+    // ---- 官方核心学科题库（7 套 · 按需懒加载 + 书架可见性） ----
     const hidden = new Set(readHiddenBanks(localStorage));
     const officialCard = el('section', undefined, 'ph-card');
     const officialHead = el('div', undefined, 'ph-card-head');
     officialHead.append(el('strong', '官方核心学科题库'), badge(`${OFFICIAL_BANKS.length} 套 · 按需懒加载`, 'muted'));
     officialCard.append(officialHead);
     officialCard.append(el('p', '刷题页默认只在线加载当前刷的那一套，其余切换时才按需拉取；勾选「显示在书架」只看自己要学的科目，下载离线后断网秒开。', 'ph-desc'));
+    const officialRows = el('div', undefined, 'ph-rows');
     for (const b of OFFICIAL_BANKS) {
       const meta = packById('quiz-' + b.id) || officialMeta(b);
-      const row = el('div', undefined, 'ph-year');
+      const row = el('div', undefined, 'ph-year ph-bank-row');
       const info = el('div', undefined, 'ph-year-info');
       info.append(el('strong', b.name), num(`${b.count} 题 · ${fmtBytes(b.sizeBytes)}`));
       row.append(info);
@@ -274,8 +275,9 @@ export function initPackHub(hub) {
         onDownload: () => void runDownload(meta.id, [meta], [{ key: 'quiz:' + b.id, url: meta.sourceUrl, packId: meta.id }]),
         onRelease: () => releasePack(meta),
       }));
-      officialCard.append(row);
+      officialRows.append(row);
     }
+    officialCard.append(officialRows);
     panel.append(officialCard);
 
     // ---- 内置 · 四级历年真题库 ----
@@ -315,6 +317,7 @@ export function initPackHub(hub) {
     const vocabCard = el('section', undefined, 'ph-card');
     vocabCard.append(el('div', undefined, 'ph-card-head'), el('p', '词卡模块默认在线按需加载整本词书；下载离线后断网可背词、划词查词。', 'ph-desc'));
     vocabCard.firstChild.append(el('strong', '英语词书与作文/语料包'));
+    const vocabRows = el('div', undefined, 'ph-rows');
     for (const book of VOCAB_BOOKS) {
       const id = 'vocab-' + book.id;
       const meta = packById(id) || {
@@ -329,7 +332,7 @@ export function initPackHub(hub) {
         onDownload: () => void runDownload(id, [meta], [{ key: 'vocab:' + book.id, url: vocabUrl(book.id), packId: id }]),
         onRelease: () => releasePack(meta),
       }));
-      vocabCard.append(row);
+      vocabRows.append(row);
     }
     for (const p of VOCAB_EXTRA_PACKS) {
       const id = 'vocab-' + p.id;
@@ -345,7 +348,7 @@ export function initPackHub(hub) {
         onDownload: () => void runDownload(id, [meta], [{ key: 'vocab:' + p.id, url: vocabUrl(p.id), packId: id }]),
         onRelease: () => releasePack(meta),
       }));
-      vocabCard.append(row);
+      vocabRows.append(row);
     }
     const remoteVocab = S.packs.filter(p => p.remote && p.kind === 'vocab');
     for (const meta of remoteVocab) {
@@ -361,8 +364,9 @@ export function initPackHub(hub) {
           btn('✕', 'ph-ghost', () => void removeRemotePack(meta), '移除该远端词书包（含离线副本）'),
         ],
       }));
-      vocabCard.append(row);
+      vocabRows.append(row);
     }
+    vocabCard.append(vocabRows);
     panel.append(vocabCard);
 
     // ---- 自有服务器 · 远端题库包 ----
