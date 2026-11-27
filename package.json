@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "license": "MIT",
-  "description": "循证学习工作台：面向大学生的 AI 循证科研与学习工作台（一手检索 · 深度 AI 依据核查 · 辅助学习 Studio · 4,675 题循证刷题与希沃白板 · 英语词卡作文 · 周课表 AI 识图 · 统一复习中心 · MCP Server）。",
+  "description": "循证学习工作台：面向大学生的 AI 循证科研与学习工作台（一手检索 · 深度 AI 依据核查 · 辅助学习 Studio · 4,685 题循证刷题与希沃白板 · 英语词卡作文 · 周课表 AI 识图 · 网课一键收课与精编研学工作台 · 算法代码 Web Worker 判题 · 统一复习中心 · MCP Server）。",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"

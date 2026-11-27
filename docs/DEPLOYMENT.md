@@ -44,6 +44,8 @@ HOST=127.0.0.1
 
 ```bash
 npm run test:banks          # Validate question banks & 1,112 KaTeX expressions
+npm run test:course         # E2E: course ingestion and study workspace
+node tests/course-synthesize.mjs # Course synthesis unit tests
 npm run test:search         # E2E: Primary Sources flagship search
 npm run test:verify         # E2E: Evidence Verify deep AI review & ref-check
 npm run test:regress        # Full-site smoke regression (requires server on :8790)

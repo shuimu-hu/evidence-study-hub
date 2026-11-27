@@ -23,6 +23,7 @@ jobs:
           node --check server/analyze.js
           node --check server/analyze-core.mjs
           node --check server/chat.js
+          node --check server/course-ingest.js
           node --check server/modules-api.js
           node --check server/net-guard.js
           node --check server/packs-proxy.js
@@ -46,3 +47,5 @@ jobs:
             assert.equal(refs[0].year, 2017);
             console.log('paper-audit unit tests PASS');
           "
+      - name: Course synthesis unit tests
+        run: node tests/course-synthesize.mjs
