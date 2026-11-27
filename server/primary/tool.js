@@ -5,9 +5,11 @@ import { fetchDocument } from './sources/fetch.js';
 import { extractAtoms, matchAtoms, decideVerdict, detectMismatch, parseNumbers, numbersMatch } from './verify.js';
 import { buildEvidence, mergeSources, buildConclusion, buildGaps, accessSummary, renderText } from './report.js';
 import { mapLimit, hostOf, normText } from './util.js';
+import { hasEnabledSearchProvider, SearchError } from '../../functions/shared/search.js';
+import { resolveSearchConfig } from '../search-service.js';
 
 export const TOOL_NAME = 'search_primary_sources';
-export const TOOL_DESCRIPTION = '原始资料检索：给定自然语言问题，检索公开论文、政府统计、法规、行业报告、新闻出处与技术文档的原始来源，实际打开原文并提取能直接支持结论的段落/表格/条款，返回判定（已证实/部分证实/未证实/来源冲突）、带位置与链接的证据、以及访问范围与缺口。';
+export const TOOL_DESCRIPTION = '根据用户目标检索公开论文、政府统计、法规、行业报告、新闻出处、技术文档与网页，实际打开原文并提取相关段落、表格或条款，返回判定、带位置与链接的证据以及访问范围与缺口；支持事实核查、最新动态、比较、推荐和开放问题。';
 
 export function analyzeDocuments({ question, route, atoms, docs, crossrefInfo = {}, log = [] }) {
   const titleHints = extractTitleHints(question);
@@ -82,7 +84,7 @@ function detectConflict(matches, atoms, titleHints = []) {
   return null;
 }
 
-async function fetchPaper(c, route, log) {
+async function fetchPaper(c, route, log, extraction) {
   const meta = {
     title: c.title, authors: c.authors, date: c.date, doi: c.doi,
     version: c.version || (c.arxiv ? `arXiv ${c.arxiv.arxivId}` : null),
@@ -99,7 +101,7 @@ async function fetchPaper(c, route, log) {
   if (c.landingUrl && !tried.includes(c.landingUrl)) tried.push(c.landingUrl);
   let best = null;
   for (const url of tried.slice(0, 2)) {
-    const doc = await fetchDocument(url, { route, meta });
+    const doc = await fetchDocument(url, { route, meta, extraction });
     log.push({ step: 'fetch', url, access: doc.access, kind: doc.kind, error: doc.error });
     if (doc.access === 'full_text') return [doc];
     if (!best || doc.access === 'abstract_only') best = doc;
@@ -117,7 +119,7 @@ async function fetchPaper(c, route, log) {
       if (hit?.pdfUrl) {
         log.push({ step: 'oa-fallback', source: 'arXiv', query: c.title, url: hit.pdfUrl });
         const doc = await fetchDocument(hit.pdfUrl, {
-          route, meta: { ...meta, version: `arXiv ${hit.arxivId}（预印本）`, date: hit.date, doi: hit.doi },
+          route, extraction, meta: { ...meta, version: `arXiv ${hit.arxivId}（预印本）`, date: hit.date, doi: hit.doi },
         });
         log.push({ step: 'fetch', url: hit.pdfUrl, access: doc.access, kind: doc.kind, error: doc.error });
         if (doc.access !== 'failed') out.push(doc);
@@ -129,9 +131,10 @@ async function fetchPaper(c, route, log) {
   return out;
 }
 
-export async function searchPrimarySources(input = {}, { onEvent, tavilyKey } = {}) {
+export async function searchPrimarySources(input = {}, { onEvent, searchConfig, tavilyKey } = {}) {
   const question = String(input.question || '').trim();
   if (!question) throw new Error('question 不能为空');
+  const config = resolveSearchConfig(searchConfig, tavilyKey);
   const maxSources = Math.min(Math.max(Number(input.max_sources) || 6, 2), 10);
   const route = classify(question);
   if (input.language === 'zh' || input.language === 'en') route.lang = input.language;
@@ -143,6 +146,10 @@ export async function searchPrimarySources(input = {}, { onEvent, tavilyKey } = 
     route.bilingual = route.lang === 'zh' && (route.type === 'paper' || route.type === 'tech');
   }
   const atoms = extractAtoms(question);
+  const freeRoute = config.freeSources && (['paper', 'statistics'].includes(route.type) || route.pubmed || route.type === 'news' && /说过|声称|宣称|名言|出处|quote|said/i.test(question));
+  if (!freeRoute && !hasEnabledSearchProvider(config)) {
+    throw new SearchError('search_not_configured', '普通网页检索尚未配置。请打开「模型与工作台设置 → 搜索服务」，启用并填写至少一个搜索提供商；论文、PubMed、官方统计与引语考证仍可使用免密钥通道。', 428);
+  }
   const log = [];
   const emit = (ev) => { if (onEvent) onEvent(ev); };
   if (onEvent) {
@@ -154,7 +161,7 @@ export async function searchPrimarySources(input = {}, { onEvent, tavilyKey } = 
   emit({ type: 'phase', phase: 'route', route: { type: route.type, language: route.lang, bilingual: route.bilingual, agencies: route.agencies.map(a => a.name), pubmed: route.pubmed, doc_sites: (route.docSites || []).map(d => d.name), scope, date_from: dateFrom } });
 
   let candidates = [];
-  if (route.type === 'paper' || (route.type === 'general' && /[A-Za-z]{4,}/.test(question) && /论文|paper|研究|模型|实验/i.test(question))) {
+  if (config.freeSources && (route.type === 'paper' || (route.type === 'general' && /[A-Za-z]{4,}/.test(question) && /论文|paper|研究|模型|实验/i.test(question)))) {
     try {
       candidates = await academicCandidates(question, route, { dateFrom, dateTo: input.date_to, log });
     } catch (e) {
@@ -163,7 +170,7 @@ export async function searchPrimarySources(input = {}, { onEvent, tavilyKey } = 
   }
 
   // PubMed 免费通道：生物医学 / 临床 / 药物问题自动召回（≤8s，失败静默降级）
-  if (route.pubmed) {
+  if (config.freeSources && route.pubmed) {
     const pmQuery = (extractEnglishTerms(question).slice(0, 4).join(' ') || question).slice(0, 200);
     try {
       const works = await searchPubmed(pmQuery, { retmax: 5 });
@@ -184,9 +191,10 @@ export async function searchPrimarySources(input = {}, { onEvent, tavilyKey } = 
   let webCands = [];
   for (const q of webQueries) {
     try {
-      const results = await webSearch(q, { limit: 8, log, tavilyKey, route, question });
+      const results = await webSearch(q, { limit: 8, log, searchConfig: config, route, question });
       webCands.push(...rankWebResults(results, route, question, log));
     } catch (e) {
+      if (e instanceof SearchError) throw e;
       log.push({ step: 'search', query: q, error: String(e.message || e) });
     }
   }
@@ -233,11 +241,11 @@ export async function searchPrimarySources(input = {}, { onEvent, tavilyKey } = 
   let docs = [];
   const paperCands = selected.filter(c => c.kind === 'paper');
   const webCandsSel = selected.filter(c => c.kind !== 'paper');
-  const paperDocs = await mapLimit(paperCands.slice(0, 3), 1, c => fetchPaper(c, route, log));
+  const paperDocs = await mapLimit(paperCands.slice(0, 3), 1, c => fetchPaper(c, route, log, config.extraction));
   for (const r of paperDocs) if (Array.isArray(r)) docs.push(...r);
   const webDocs = await mapLimit(webCandsSel.slice(0, maxSources), 2, async c => {
     const doc = await fetchDocument(c.url, {
-      route, meta: { title: c.title, sourceKind: c.sourceKind, issuer: c.issuerHint || null, date: c.date || null },
+      route, extraction: config.extraction, meta: { title: c.title, sourceKind: c.sourceKind, issuer: c.issuerHint || null, date: c.date || null },
     });
     log.push({ step: 'fetch', url: c.url, access: doc.access, kind: doc.kind, error: doc.error });
     return doc;
@@ -269,11 +277,11 @@ export async function searchPrimarySources(input = {}, { onEvent, tavilyKey } = 
     for (const q of queries2) {
       if (added >= 3) break;
       try {
-        const results = await webSearch(q, { limit: 6, log, tavilyKey, route, question });
+        const results = await webSearch(q, { limit: 6, log, searchConfig: config, route, question });
         const ranked = rankWebResults(results, route, question, log).filter(c => !fetchedUrls.has(c.url));
         for (const c of ranked.slice(0, 2)) {
           if (added >= 3) break;
-          const doc = await fetchDocument(c.url, { route, meta: { title: c.title, sourceKind: c.sourceKind } });
+          const doc = await fetchDocument(c.url, { route, extraction: config.extraction, meta: { title: c.title, sourceKind: c.sourceKind } });
           log.push({ step: 'fetch-round2', url: c.url, access: doc.access, error: doc.error });
           fetchedUrls.add(doc.finalUrl);
           if (doc.access !== 'failed') { docs.push(doc); added++; }

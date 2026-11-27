@@ -80,10 +80,11 @@
   border-radius: 18px;
   padding: 6px;
   box-shadow: var(--composer-shadow);
-  transition: box-shadow .18s var(--ease-out), transform .18s var(--ease-out);
+  transition: background-color .18s var(--ease-out), box-shadow .18s var(--ease-out), transform .18s var(--ease-out);
 }
+/* 聚焦只用底色微调反馈，不画焦点环 */
 .hm-composer:focus-within {
-  box-shadow: 0 0 0 1.5px var(--brand), var(--composer-shadow);
+  background: color-mix(in srgb, var(--brand) 6%, var(--surface));
 }
 .hm-composer.drag-over {
   box-shadow: 0 0 0 2px var(--brand), var(--composer-shadow);
@@ -103,6 +104,8 @@
   padding: 11px 14px 6px; color: var(--text);
   font-size: 14.5px; line-height: 1.55; min-height: 48px;
 }
+/* 聚焦样式由 .hm-composer:focus-within 统一负责，输入框自身不画黑色描边 */
+.hm-comp-input:focus, .hm-comp-input:focus-visible { outline: none; }
 .hm-comp-input::placeholder { color: var(--text-muted); }
 .hm-comp-bar {
   display: flex; align-items: center; justify-content: space-between;

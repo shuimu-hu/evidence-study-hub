@@ -1,23 +1,57 @@
 export const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
-export async function httpGet(url, { timeout = 25000, headers = {}, maxBytes = 25 * 1024 * 1024 } = {}) {
+async function readLimitedBuffer(response, maxBytes) {
+  if (!response.body) return Buffer.alloc(0);
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel();
+        throw new Error('response too large');
+      }
+      chunks.push(Buffer.from(value));
+    }
+    return Buffer.concat(chunks, size);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+export async function httpGet(url, { timeout = 25000, headers = {}, maxBytes = 25 * 1024 * 1024, maxRedirects = 3, validateUrl, beforeFetch } = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
   try {
-    const res = await fetch(url, {
-      signal: ctrl.signal,
-      redirect: 'follow',
-      headers: {
-        'User-Agent': UA,
-        'Accept': 'text/html,application/xhtml+xml,application/pdf,application/json;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-        ...headers,
-      },
-    });
-    const ctype = res.headers.get('content-type') || '';
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > maxBytes) throw new Error('response too large');
-    return { status: res.status, ctype, buf, finalUrl: res.url };
+    let target = new URL(url);
+    for (let redirects = 0; redirects <= maxRedirects; redirects++) {
+      if (validateUrl) target = new URL(await validateUrl(target.href));
+      if (beforeFetch) await beforeFetch(target.href);
+      const res = await fetch(target.href, {
+        signal: ctrl.signal,
+        redirect: 'manual',
+        headers: {
+          'User-Agent': UA,
+          'Accept': 'text/html,application/xhtml+xml,application/pdf,application/json;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+          ...headers,
+        },
+      });
+      if ([301, 302, 303, 307, 308].includes(res.status)) {
+        const location = res.headers.get('location');
+        await res.body?.cancel();
+        if (!location || redirects === maxRedirects) throw new Error('redirect invalid or too many redirects');
+        target = new URL(location, target);
+        continue;
+      }
+      const ctype = res.headers.get('content-type') || '';
+      const buf = await readLimitedBuffer(res, maxBytes);
+      return { status: res.status, ctype, buf, finalUrl: target.href };
+    }
+    throw new Error('redirect invalid');
   } finally {
     clearTimeout(timer);
   }

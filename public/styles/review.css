@@ -8,6 +8,7 @@
 .rv-title { margin: 5px 0 4px; font-size: 22px; font-weight: 650; }
 .rv-sub { margin: 0; color: var(--text-muted); font-size: 12.5px; line-height: 1.7; }
 .rv-tabs {
+  position: relative;
   display: flex; align-items: center; gap: 4px; min-height: 44px;
   padding: 0 0 4px; margin: 14px 0 20px;
   background: transparent; border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
@@ -23,9 +24,12 @@
 }
 .rv-tab:hover { color: var(--text); background: var(--hover); }
 .rv-tab.active { color: var(--text); background: transparent; font-weight: 650; }
-.rv-tab.active::after {
-  content: ""; position: absolute; left: 10px; right: 10px; bottom: -5px; height: 2px;
-  border-radius: 2px; background: var(--brand);
+/* 页签红线：独立滑块，切换时横向滑动 */
+.rv-tab-ink {
+  position: absolute; left: 0; top: 0; z-index: 1;
+  height: 2px; border-radius: 2px;
+  background: var(--brand); pointer-events: none;
+  transition: transform .32s cubic-bezier(.22, 1, .36, 1), width .32s cubic-bezier(.22, 1, .36, 1);
 }
 .rv-tab-count {
   min-width: 18px; height: 18px; padding: 0 5px;

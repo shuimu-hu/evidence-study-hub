@@ -1,4 +1,25 @@
 // 同源相对路径 API 封装：普通 JSON 请求 + SSE 流式请求
+let apiBasePromise = null;
+export async function apiPath(path) {
+  if (typeof window !== 'undefined' && typeof window.__EVIDENCE_API_BASE__ === 'string') return window.__EVIDENCE_API_BASE__ + path;
+  const local = ['127.0.0.1', 'localhost', '::1'].includes(location.hostname) || location.protocol === 'file:';
+  if (local) return path;
+  if (!apiBasePromise) {
+    apiBasePromise = (async () => {
+      try {
+        const res = await fetch('/api/health', { signal: AbortSignal.timeout(2500), cache: 'no-store' });
+        const data = await res.json();
+        return res.ok && data?.service === 'evidence-study-hub' ? '' : '/functions/v1/app';
+      } catch { return '/functions/v1/app'; }
+    })();
+  }
+  return apiBasePromise.then(base => base + path);
+}
+
+function requestError(message, data, status) {
+  return Object.assign(new Error(message), { code: data?.code, status });
+}
+
 export async function postJson(url, body, { signal } = {}) {
   const res = await fetch(url, {
     method: 'POST',
@@ -7,7 +28,7 @@ export async function postJson(url, body, { signal } = {}) {
     signal,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok || data?.error) throw new Error(data?.error || 'HTTP ' + res.status);
+  if (!res.ok || data?.error) throw requestError(data?.error || 'HTTP ' + res.status, data, res.status);
   return data;
 }
 
@@ -26,7 +47,7 @@ export async function streamPost(url, body, onEvent, { signal } = {}) {
   });
   if (!res.ok) {
     const e = await res.json().catch(() => ({}));
-    throw new Error(e.error || 'HTTP ' + res.status);
+    throw requestError(e.error || 'HTTP ' + res.status, e, res.status);
   }
   const reader = res.body.getReader();
   const dec = new TextDecoder();
