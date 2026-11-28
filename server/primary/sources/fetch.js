@@ -5,6 +5,7 @@ import { extractText, getDocumentProxy } from 'unpdf';
 import { httpGet, decodeHtml, normText, hostOf, truncate, sleep } from '../util.js';
 import { fetchJinaText } from '../../../functions/shared/jina.js';
 import { assertSafeExternalUrl } from '../../net-guard.js';
+import { extractPublishedDate, officialPublisherForUrl } from '../../../functions/shared/http.js';
 
 const robotsCache = new Map();
 const hostLastFetch = new Map();
@@ -46,7 +47,7 @@ async function robotsPolicy(rawUrl) {
     const robotsUrl = new URL('/robots.txt', origin).href;
     const { buf, status } = await httpGet(robotsUrl, {
       timeout: 8000,
-      validateUrl: raw => assertSafeExternalUrl(raw, { label: 'robots.txt 地址' }),
+      validateUrl: async raw => (await boundedOperation(assertSafeExternalUrl(raw, { label: 'robots.txt 地址' }), 2000, 'robots.txt 地址安全校验')).href,
     });
     if (status < 400) Object.assign(pol, parseRobots(buf.toString('utf8')));
   } catch { /* robots 不可达 ≠ 明确禁止 */ }
@@ -92,11 +93,12 @@ const ISSUER_BY_HOST = [
   [/acm\.org$/, 'ACM'], [/ieee\.org$/, 'IEEE'],
 ];
 
-export async function fetchDocument(url, { route, meta = {}, extraction = { jina: { enabled: false, key: '' } } } = {}) {
+export async function fetchDocument(url, { route, meta = {}, extraction = { jina: { enabled: false, key: '' } }, deadline } = {}) {
   const doc = {
     url, finalUrl: url, kind: 'html', access: 'failed', sourceKind: meta.sourceKind || 'unknown',
     title: meta.title || null, authors: meta.authors || null, issuer: meta.issuer || null,
-    date: meta.date || null, version: meta.version || null, doi: meta.doi || null,
+    officialPublisher: meta.officialPublisher || null,
+    date: meta.date || null, providerDate: meta.providerDate || null, version: meta.version || null, doi: meta.doi || null,
     citedBy: Number.isFinite(meta.citedBy) ? meta.citedBy : null,
     venue: meta.venue || null,
     isOa: !!meta.isOa,
@@ -106,15 +108,17 @@ export async function fetchDocument(url, { route, meta = {}, extraction = { jina
   };
   let robotsDenied = false;
   let accessDenied = false;
+  const remaining = () => deadline ? Math.max(0, deadline - Date.now()) : 8000;
   try {
-    try { url = (await assertSafeExternalUrl(url, { label: '原文地址' })).href; }
+    if (!remaining()) throw new Error('检索时间预算已用完，未发起页面抓取');
+    try { url = (await boundedOperation(assertSafeExternalUrl(url, { label: '原文地址' }), Math.min(2000, remaining()), '原文地址安全校验')).href; }
     catch (error) { accessDenied = true; throw error; }
     doc.url = url;
     doc.finalUrl = url;
     const { buf, ctype, status, finalUrl } = await httpGet(url, {
-      timeout: 30000,
+      timeout: Math.min(8000, remaining()),
       validateUrl: async raw => {
-        try { return (await assertSafeExternalUrl(raw, { label: '原文地址' })).href; }
+        try { return (await boundedOperation(assertSafeExternalUrl(raw, { label: '原文地址' }), Math.min(2000, remaining()), '重定向地址安全校验')).href; }
         catch (error) { accessDenied = true; throw error; }
       },
       beforeFetch: async raw => {
@@ -134,17 +138,17 @@ export async function fetchDocument(url, { route, meta = {}, extraction = { jina
     if (isPdf) await extractPdf(doc, buf);
     else extractHtml(doc, decodeHtml(buf, ctype), finalUrl);
     inferMeta(doc, route);
-    if (extraction?.jina?.enabled && ['abstract_only', 'toc_only'].includes(doc.access)) {
+    if (extraction?.jina?.enabled && ['abstract_only', 'toc_only'].includes(doc.access) && remaining()) {
       try {
-        await useJinaFallback(doc, extraction);
+        await boundedOperation(useJinaFallback(doc, extraction), Math.min(6000, remaining()), 'Jina Reader 回退');
         inferMeta(doc, route);
       } catch { /* 保留已取得的摘要或目录 */ }
     }
   } catch (e) {
     const directError = String(e.message || e);
-    if (extraction?.jina?.enabled && !robotsDenied && !accessDenied) {
+    if (extraction?.jina?.enabled && !robotsDenied && !accessDenied && remaining()) {
       try {
-        await useJinaFallback(doc, extraction);
+        await boundedOperation(useJinaFallback(doc, extraction), Math.min(6000, remaining()), 'Jina Reader 回退');
         inferMeta(doc, route);
         return doc;
       } catch (fallbackError) {
@@ -154,6 +158,16 @@ export async function fetchDocument(url, { route, meta = {}, extraction = { jina
     doc.access = 'failed';
   }
   return doc;
+}
+
+async function boundedOperation(promise, timeout, label) {
+  let timer;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${label}超时`)), timeout); }),
+    ]);
+  } finally { clearTimeout(timer); }
 }
 
 async function useJinaFallback(doc, extraction) {
@@ -225,9 +239,12 @@ function extractHtml(doc, html, url) {
   let article = null;
   try {
     const dom = new JSDOM(html, { url });
+    dom.window.document.querySelectorAll('script, style, noscript, iframe, nav, footer, header, aside, form').forEach(node => node.remove());
     article = new Readability(dom.window.document).parse();
   } catch { /* readability failure falls back to body text */ }
 
+  const attributedHtml = `${$('head').html() || ''}${$('article, main, [role="main"]').first().html() || $('body').html() || ''}`;
+  doc.date ||= extractPublishedDate(attributedHtml);
   doc.title = doc.title || normText(article?.title || ogTitle || htmlTitle || $('h1').first().text());
   const byline = article?.byline || $('meta[name="author"]').attr('content')
     || $('meta[property="article:author"]').attr('content');
@@ -329,23 +346,25 @@ function extractTables(doc, $) {
 
 function inferMeta(doc, route) {
   const host = hostOf(doc.finalUrl);
+  if (route?.officialPublishers?.length) {
+    const finalPublisher = officialPublisherForUrl(doc.finalUrl, route.officialPublishers);
+    const requestedPublisher = officialPublisherForUrl(doc.url, route.officialPublishers);
+    if (finalPublisher) {
+      doc.sourceKind = 'primary';
+      doc.officialPublisher = finalPublisher.key;
+      if (!doc.issuer) doc.issuer = finalPublisher.name;
+    } else if (requestedPublisher || doc.officialPublisher) {
+      doc.sourceKind = 'secondary';
+      doc.officialPublisher = null;
+    }
+  }
   if (!doc.issuer) {
     for (const [re, name] of ISSUER_BY_HOST) if (re.test(host)) { doc.issuer = name; break; }
   }
   if (!doc.issuer && doc.sourceKind === 'primary') doc.issuer = host;
   const src = doc.text.match(/来源[：:]\s*([^\s，。；<]{2,25})/);
   if (src && (!doc.issuer || /gov\.cn$/.test(host))) doc.issuer = normText(src[1]);
-  if (!doc.date) {
-    const m = doc.text.match(/(20\d{2})[-年/.](\d{1,2})[-月/.](\d{1,2})日?/)
-      || doc.finalUrl.match(/(20\d{2})(\d{2})(\d{2})/)
-      || doc.finalUrl.match(/(20\d{2})[-/](\d{1,2})[-/](\d{1,2})/);
-    if (m) {
-      const mm = Number(m[2]), dd = Number(m[3]);
-      if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
-        doc.date = `${m[1]}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
-      }
-    }
-  }
+  if (!doc.date) doc.date = extractPublishedDate(doc.text);
   if (!doc.version) {
     const v = doc.finalUrl.match(/arxiv\.org\/(?:abs|pdf)\/[\d.]+(v\d+)/) || doc.finalUrl.match(/\/(v?\d+\.\d+(?:\.\d+)?)\//);
     if (v) doc.version = v[1];

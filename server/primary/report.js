@@ -50,6 +50,7 @@ export function buildEvidence(matches, atoms) {
       locator: w.locator,
       quote: quoteAround(w.text, matched),
       date: doc.date || null,
+      date_status: doc.officialDateStatus || null,
       version: doc.version || null,
       doi: doc.doi || null,
       source_kind: doc.sourceKind,
@@ -70,9 +71,13 @@ export function buildEvidence(matches, atoms) {
       const needle = m.key.kind === 'number' ? f.detail
         : m.key.kind === 'phrase' ? m.key.atom
         : extractMetricValue(w.text, atoms.tokens);
-      const supports = doc.sourceKind === 'primary' && doc.access === 'full_text' ? 'direct'
+      const supplemental = doc.officialDateStatus === 'outside_range' || doc.officialDateStatus === 'unknown';
+      const bodyQuote = ['paragraph', 'table_row', 'pdf_line', 'abstract'].includes(w.kind);
+      const supports = doc.sourceKind === 'primary' && doc.access === 'full_text' && !supplemental && bodyQuote ? 'direct'
         : doc.sourceKind === 'primary' ? 'partial' : 'indirect';
-      push(doc, w, m.key.kind === 'topic' ? '问题主题的直接相关原文' : m.key.label, supports, needle);
+      const baseClaim = m.key.kind === 'topic' ? '问题主题的直接相关原文' : m.key.label;
+      const claim = supplemental ? `${baseClaim}（${doc.officialDateStatus === 'unknown' ? '日期未知' : '日期范围外'}补充线索）` : baseClaim;
+      push(doc, w, claim, supports, needle);
     }
   }
   if (!evidence.length) {
@@ -127,21 +132,30 @@ export function mergeSources(docs, crossrefInfo) {
   return [...groups.values()];
 }
 
-export function buildConclusion(verdict, matches, evidence, route, atoms, mismatch) {
+export function buildConclusion(verdict, matches, evidence, route, atoms, mismatch, comparison) {
   const agencySites = route.agencies?.flatMap(a => a.sites) || [];
   const direct = evidence.filter(e => e.supports === 'direct');
   const best = direct.find(e => agencySites.some(s => hostOf(e.url).endsWith(s)))
     || direct.find(e => e.locator.startsWith('表'))
     || direct[0] || evidence[0];
   if (mismatch) {
-    return `说法中的数值与原始来源不符：${mismatch.doc.issuer || ''}《${truncate(mismatch.doc.title || '', 40)}》${mismatch.window.locator}给出的数值为 ${mismatch.actual}，而非说法中的 ${atoms.numbers[0]?.raw}。`;
+    return `与原始报价不符：你输入的值 ${comparison?.claimed?.raw || atoms.numbers[0]?.raw}；${mismatch.doc.issuer || ''}《${truncate(mismatch.doc.title || '', 40)}》${mismatch.window.locator}的原文报价为 ${mismatch.actual}。品种、口径、交易日期与引文见结果卡。`;
   }
   switch (verdict) {
     case '已证实': {
       if (!best) return '已在原始来源中核实。';
+      const open = matches.find(m => m.openQuestion);
+      if (open && route.officialPublishers?.length) {
+        const summaries = route.officialPublishers.map(publisher => {
+          const item = open.found.find(found => found.doc.sourceKind === 'primary' && found.doc.access === 'full_text'
+            && found.doc.officialDateStatus !== 'outside_range' && found.doc.officialDateStatus !== 'unknown'
+            && (found.doc.officialPublisher === publisher.key || hostOf(found.doc.finalUrl).endsWith(publisher.domain)));
+          return item ? `${publisher.name}《${truncate(item.doc.title || '', 40)}》：${truncate(item.window.text, 100)}` : null;
+        }).filter(Boolean);
+        if (summaries.length) return `已在请求时间范围内读取 ${summaries.length} 家发布方的相关正文。${summaries.join('；')}。`;
+      }
       let val = matches.flatMap(m => m.found).find(f => f.detail)?.detail;
       if (!val) {
-        const open = matches.find(m => m.openQuestion);
         const w = open?.found[0]?.window;
         if (w) val = extractMetricValue(w.text, atoms.tokens);
       }
@@ -152,6 +166,7 @@ export function buildConclusion(verdict, matches, evidence, route, atoms, mismat
     case '来源冲突':
       return '不同原始来源对同一指标给出不一致的数值，无法给出单一结论；各方原文见证据列表。';
     default:
+      if (comparison?.gaps?.length) return `未证实：${comparison.gaps.join('；')}。未用其他市场、日期或单位的数值替代本次问题。`;
       return '未找到能直接支持该说法的原始出处。已检索并实际读取相关页面，找到的多为二手转述或间接线索，详见证据与缺口说明。';
   }
 }

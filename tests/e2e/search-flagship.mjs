@@ -87,7 +87,7 @@ const OLD_WORK = { ...OA_WORK, display_name: 'Old Paper Of Attention', doi: 'htt
 const origFetch = globalThis.fetch;
 const origLookup = dns.lookup;
 dns.lookup = async (host, opts) => {
-  if (String(host || '').toLowerCase() === 'mock-papers.test') {
+  if (['mock-papers.test', 'openai.com', 'www.anthropic.com'].includes(String(host || '').toLowerCase())) {
     return opts?.all ? [{ address: '93.184.216.34', family: 4 }] : { address: '93.184.216.34', family: 4 };
   }
   return origLookup(host, opts);
@@ -121,7 +121,20 @@ globalThis.fetch = async (input, init = {}) => {
     }
     return reply({ choices: [{ message: { role: 'assistant', content: '已核实：BLEU 为 28.4[1]。' } }], usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } });
   }
-  if (host === 'api.tavily.com') return reply({ results: [{ title: 'Fetch API', url: 'https://developer.mozilla.org/docs/Web/API/Fetch_API', content: 'Browser compatibility documentation.' }] });
+  if (host === 'api.tavily.com') {
+    const query = JSON.parse(init.body).query;
+    if (query.includes('site:openai.com') || query.includes('site:anthropic.com')) return reply({ results: [
+      { title: '二手转载', url: 'https://news.example.org/ai-repost', content: 'OpenAI Anthropic 官方公告 最新进展' },
+      { title: 'OpenAI 官方公告', url: 'https://openai.com/news', content: 'OpenAI 官方公告' },
+      { title: 'Anthropic 官方公告', url: 'https://www.anthropic.com/news', content: 'Anthropic 官方公告' },
+    ] });
+    return reply({ results: [{ title: 'Fetch API', url: 'https://developer.mozilla.org/docs/Web/API/Fetch_API', content: 'Browser compatibility documentation.' }] });
+  }
+  if (host === 'openai.com' || host === 'www.anthropic.com') {
+    if (u.pathname === '/robots.txt') return reply('User-agent: *\nAllow: /', 'text/plain');
+    const name = host.includes('anthropic') ? 'Anthropic' : 'OpenAI';
+    return reply(`<html><head><title>${name} official announcement</title><meta property="article:published_time" content="2026-11-28"></head><body><article><p>${`${name} OpenAI Anthropic 官方公告 AI 最新进展。`.repeat(30)}</p></article></body></html>`, 'text/html; charset=utf-8');
+  }
   if (host === 'api.openalex.org') {
     const suffix = llmMode === 'multi-round' ? `-${multiRoundIndex || 1}` : '';
     const work = suffix ? {
@@ -158,7 +171,14 @@ mountChatRoutes(apiApp);
 const apiServer = await new Promise(r => { const s = apiApp.listen(8803, '127.0.0.1', () => r(s)); });
 const API = 'http://127.0.0.1:8803';
 const Q_PAPER = '论文《Attention Is All You Need》在 WMT 2014 英德翻译任务上的 BLEU 值为 28.4，是否属实？';
+const Q_OFFICIAL_AI = '今日 AI 最新进展，重点检索 OpenAI、Anthropic 官方公告';
+const Q_GOLD = '上海黄金交易所 Au99.99 最近一个交易日的收盘价是否为 80 元/克？';
+const Q_DUP = '同一网页的多处摘录是否只显示一张来源卡？';
+const Q_CN_PAPER = '最近有没有新的有关生物曲面条纹相关论文的发布';
+const Q_AMBIG_GOLD = '今日金价是80吗';
 const WEB_SEARCH_CONFIG = { providers: { tavily: { enabled: true, key: 'mock-provider-key' } } };
+let AI_REPORT = null;
+let AI_PRIMARY_SSE = '';
 
 try {
   // scope=paper + date_from：路由覆盖 + OpenAlex 年份下限 + 元数据全量透传 + Crossref 撤稿回写
@@ -205,6 +225,23 @@ try {
   await searchPrimarySources({ question: '你好，帮我查一下资料' }, { onEvent: ev => ev5.push(ev), searchConfig: WEB_SEARCH_CONFIG });
   ok('api-scope-default-all', ev5.find(e => e.type === 'phase' && e.phase === 'route')?.route?.scope === 'all');
 
+  hits = [];
+  const aiEvents = [];
+  AI_REPORT = await searchPrimarySources({ question: Q_OFFICIAL_AI, max_sources: 2 }, { searchConfig: WEB_SEARCH_CONFIG, onEvent: event => aiEvents.push(event) });
+  const aiQueries = AI_REPORT.search_log.filter(entry => entry.source === 'tavily').map(entry => entry.query);
+  const aiSelected = aiEvents.find(event => event.phase === 'selected')?.sources || [];
+  ok('official-ai-route', AI_REPORT.route.type === 'tech' && AI_REPORT.route.official_publishers.join(',') === 'OpenAI,Anthropic', AI_REPORT.route);
+  ok('official-ai-two-queries', aiQueries.length === 2 && aiQueries[0].includes('site:openai.com') && aiQueries[1].includes('site:anthropic.com') && aiQueries.every(query => !query.includes('gov.cn')), aiQueries);
+  ok('official-ai-selected-first', aiSelected.length === 2 && aiSelected[0].url.includes('openai.com') && aiSelected[1].url.includes('anthropic.com'), aiSelected);
+  ok('official-ai-read-originals', AI_REPORT.access.full_text === 2 && AI_REPORT.evidence.length === 2 && AI_REPORT.evidence.every(item => item.supports === 'direct'), { access: AI_REPORT.access, evidence: AI_REPORT.evidence.length });
+  await writeFile(new URL('official-ai-report.json', ART), JSON.stringify({ report: AI_REPORT, selected: aiSelected, queries: aiQueries }, null, 2));
+  AI_PRIMARY_SSE = [
+    ['step', { type: 'phase', phase: 'route', route: AI_REPORT.route }],
+    ['step', { type: 'phase', phase: 'selected', sources: aiSelected }],
+    ['step', { type: 'phase', phase: 'verdict', verdict: AI_REPORT.verdict, evidence: AI_REPORT.evidence.length }],
+    ['report', AI_REPORT],
+  ].map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join('');
+
   // HTTP 端点：POST /api/primary-sources 接收 scope / date_from
   const httpReport = await (await origFetch(API + '/api/primary-sources', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -231,10 +268,10 @@ try {
     body: JSON.stringify({
       messages: [{ role: 'user', content: Q_PAPER }],
       llm: { baseUrl: 'http://127.0.0.1:8804/v1', apiKey: 'sk-mock', model: 'mock' },
-      scope: 'paper', date_from: '2023-01-01',
+      scope: 'paper', date_from: '2023-01-01', date_to: '2024-12-31',
     }),
   })).json();
-  ok('http-chat-tool-defaults', chatOut.toolResults?.[0]?.route?.scope === 'paper' && chatOut.toolResults?.[0]?.route?.date_from === '2023-01-01', chatOut.toolResults?.[0]?.route);
+  ok('http-chat-tool-defaults', chatOut.toolResults?.[0]?.route?.scope === 'paper' && chatOut.toolResults?.[0]?.route?.date_from === '2023-01-01' && chatOut.toolResults?.[0]?.route?.date_to === '2024-12-31', chatOut.toolResults?.[0]?.route);
   ok('http-chat-answer-cited', typeof chatOut.answer === 'string' && chatOut.answer.includes('[1]'), chatOut.answer);
 
   // 自主补检：四轮不同查询后强制综合，引用编号跨工具累计
@@ -351,12 +388,77 @@ const REPORT = {
   access: { pages_read: 3, full_text: 2, abstract_only: 1, toc_only: 0, failed: 0, note: '所有 quote 均来自实际读取的页面/PDF 文本。' },
   gaps: [], merged_sources: [], search_log: [], elapsed_ms: 4200,
 };
+const GOLD_REPORT = {
+  question: Q_GOLD,
+  route: { type: 'general', language: 'zh', bilingual_search: false, agencies: [], official_publishers: [], scope: 'all', date_from: null, date_to: null },
+  conclusion: '与原始报价不符：用户输入值 80 元/克；上海黄金交易所 Au99.99 原文收盘价为 82 元/克。',
+  verdict: '未证实', verdict_notes: ['原始来源给出的数值（82 元/克）与说法（80 元/克）不符。'],
+  comparison: {
+    status: 'mismatch', label: '与原始报价不符',
+    claimed: { raw: '80 元/克', value: 80, unit: '元/克' },
+    actual: { raw: '82 元/克', value: 82, unit: '元/克' },
+    subject: 'Au99.99', metric: '收盘价', unit: '元/克', date: '2026-11-27',
+    source: { title: '上海黄金交易所 Au99.99 收盘价', url: 'https://www.sge.com.cn/quotation/au9999', locator: '正文第1段', quote: '交易日期：2026-11-27。上海黄金交易所 Au99.99 收盘价为 82 元/克。' },
+    gaps: [],
+  },
+  evidence: [{
+    claim: '数值 80 元/克 与原始报价对照', title: '上海黄金交易所 Au99.99 收盘价', author_or_issuer: '上海黄金交易所',
+    url: 'https://www.sge.com.cn/quotation/au9999', locator: '正文第1段',
+    quote: '交易日期：2026-11-27。上海黄金交易所 Au99.99 收盘价为 82 元/克。',
+    date: '2026-11-27', date_status: 'in_range', source_kind: 'primary', access: 'full_text', supports: 'direct', matched: '80 元/克',
+  }],
+  access: { pages_read: 1, full_text: 1, abstract_only: 0, toc_only: 0, failed: 0 },
+  gaps: [], merged_sources: [], search_log: [], elapsed_ms: 1200,
+};
+const DUP_REPORT = {
+  ...REPORT, question: Q_DUP,
+  evidence: [1, 2, 3].map(index => ({ ...EV_LIST[1], locator: `PDF第${index}页第3行`, quote: `${PDF_LINE} 摘录 ${index}` })),
+};
+const CN_PAPER_REPORT = {
+  ...REPORT, question: Q_CN_PAPER, verdict: '未证实', conclusion: '查过但未找到一手原文。',
+  evidence: [{ ...EV_LIST[2], url: 'https://researching.cn/paper', source_kind: 'secondary', supports: 'indirect', retracted: false }],
+  access: { pages_read: 1, full_text: 1, abstract_only: 0, toc_only: 0, failed: 0 },
+};
+const AMBIG_GOLD_REPORT = {
+  ...GOLD_REPORT, question: Q_AMBIG_GOLD, conclusion: '无法严格对照，判定未证实；以下为本次读到的参考报价。',
+  comparison: {
+    status: 'ambiguous', label: '报价口径不足，无法对照', claimed: { raw: '80', value: 80, unit: null }, actual: null,
+    gaps: ['缺少具体品种（如 Au99.99、现货黄金或期货合约）', '缺少单位（如元/克或美元/盎司）'],
+  },
+  numeric_findings: [{
+    raw: '82元/克', value: 82, unit: '元/克', product: 'Au99.99', market: '上海黄金交易所', metric: '收盘价',
+    quoteDate: '2026-11-27', publishedDate: '2026-11-27', timing: '最近交易日', sourceKind: 'primary',
+    title: '上海黄金交易所 Au99.99 收盘价', url: 'https://www.sge.com.cn/quotation/au9999',
+    locator: '正文第1段', quote: '交易日期：2026-11-27。上海黄金交易所 Au99.99 收盘价为 82 元/克。',
+  }],
+};
 const sse = events => events.map(([ev, data]) => `event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`).join('');
 const PRIMARY_SSE = sse([
   ['step', { type: 'phase', phase: 'route', route: REPORT.route }],
   ['step', { type: 'phase', phase: 'selected', sources: EV_LIST.map(e => ({ title: e.title, url: e.url })) }],
   ['step', { type: 'phase', phase: 'verdict', verdict: '已证实', evidence: 3 }],
   ['report', REPORT],
+]);
+const GOLD_SSE = sse([
+  ['step', { type: 'phase', phase: 'route', route: GOLD_REPORT.route }],
+  ['step', { type: 'phase', phase: 'selected', sources: [{ title: GOLD_REPORT.evidence[0].title, url: GOLD_REPORT.evidence[0].url }] }],
+  ['step', { type: 'phase', phase: 'verdict', verdict: '未证实', evidence: 1 }],
+  ['report', GOLD_REPORT],
+]);
+const CN_PAPER_SSE = sse([
+  ['step', { type: 'phase', phase: 'route', route: CN_PAPER_REPORT.route }],
+  ['step', { type: 'phase', phase: 'verdict', verdict: '未证实', evidence: 1 }],
+  ['report', CN_PAPER_REPORT],
+]);
+const DUP_SSE = sse([
+  ['step', { type: 'phase', phase: 'route', route: DUP_REPORT.route }],
+  ['step', { type: 'phase', phase: 'verdict', verdict: '已证实', evidence: 3 }],
+  ['report', DUP_REPORT],
+]);
+const AMBIG_GOLD_SSE = sse([
+  ['step', { type: 'phase', phase: 'route', route: AMBIG_GOLD_REPORT.route }],
+  ['step', { type: 'phase', phase: 'verdict', verdict: '未证实', evidence: 1 }],
+  ['report', AMBIG_GOLD_REPORT],
 ]);
 const CHAT_SSE = sse([
   ['step', { type: 'llm', phase: 'thinking', iteration: 1, effort: 'auto' }],
@@ -406,7 +508,8 @@ try {
     const u = req.url();
     if (u.includes('/api/primary-sources/stream')) {
       try { captured.primary.push(JSON.parse(req.postData())); } catch { /* ignore */ }
-      req.respond({ status: 200, contentType: 'text/event-stream; charset=utf-8', body: PRIMARY_SSE });
+      const payload = captured.primary.at(-1) || {};
+      req.respond({ status: 200, contentType: 'text/event-stream; charset=utf-8', body: payload.question === Q_OFFICIAL_AI ? AI_PRIMARY_SSE : payload.question === Q_GOLD ? GOLD_SSE : payload.question === Q_DUP ? DUP_SSE : payload.question === Q_CN_PAPER ? CN_PAPER_SSE : payload.question === Q_AMBIG_GOLD ? AMBIG_GOLD_SSE : PRIMARY_SSE });
     } else if (u.includes('/api/chat/stream')) {
       try { captured.chat.push(JSON.parse(req.postData())); } catch { /* ignore */ }
       req.respond({ status: 200, contentType: 'text/event-stream; charset=utf-8', body: CHAT_SSE });
@@ -477,6 +580,30 @@ try {
   await page.evaluate(() => document.querySelectorAll('.source-strip .source-mini')[1].click());
   ok('strip-click-pulse', await waitFor(() => page.evaluate(() => !!document.querySelector('.ev-item[data-ev-index="1"].pulse-highlight')), 3000));
   await shot('w612a-desktop-cards.png');
+
+  await page.evaluate(q => {
+    const input = document.getElementById('input');
+    input.value = q;
+    input.dispatchEvent(new Event('input'));
+    document.getElementById('sendBtn').click();
+  }, Q_DUP);
+  ok('duplicate-url-report-rendered', await waitFor(() => page.evaluate(() => {
+    const card = [...document.querySelectorAll('.evidence-card')].at(-1);
+    return card?.querySelectorAll('.ev-item').length === 3;
+  })));
+  const deduped = await page.evaluate(() => {
+    const card = [...document.querySelectorAll('.evidence-card')].at(-1);
+    return {
+      minis: card.querySelectorAll('.source-strip .source-mini').length,
+      evidence: card.querySelectorAll('.ev-item').length,
+      count: card.querySelector('.sm-excerpt-count')?.textContent || '',
+      firstIndex: card.querySelector('.source-mini')?.dataset.evIndex,
+    };
+  });
+  ok('source-strip-dedupes-url', deduped.minis === 1 && deduped.evidence === 3 && deduped.firstIndex === '0', deduped);
+  ok('source-strip-excerpt-count', deduped.count === '×3 处摘录', deduped.count);
+  await page.evaluate(() => [...document.querySelectorAll('.evidence-card')].at(-1).querySelector('.source-mini').click());
+  ok('deduped-source-click-first-evidence', await waitFor(() => page.evaluate(() => [...document.querySelectorAll('.evidence-card')].at(-1).querySelector('.ev-item[data-ev-index="0"].pulse-highlight'))));
 
   /* ---------- D. Elicit 对比矩阵：切换 / 排序 / 存材料库 / 导出 ---------- */
   await page.evaluate(() => [...document.querySelectorAll('.ev-view-btn')].find(b => b.textContent.includes('对比矩阵')).click());
@@ -599,6 +726,98 @@ try {
     }
   }
   await page.setViewport({ width: 1440, height: 900 });
+  await page.evaluate(() => {
+    const RealDate = Date;
+    const fixed = RealDate.parse('2026-11-28T12:00:00+08:00');
+    window.Date = class extends RealDate {
+      constructor(...args) { super(...(args.length ? args : [fixed])); }
+      static now() { return fixed; }
+    };
+    document.getElementById('modeDirect').click();
+    document.querySelector('#searchScopeBar button[data-scope="all"]').click();
+    document.querySelector('#searchYearBar button[data-years="0"]').click();
+    const input = document.getElementById('input');
+    input.value = '今日 AI 最新进展，重点检索 OpenAI、Anthropic 官方公告';
+    input.dispatchEvent(new Event('input'));
+    document.getElementById('sendBtn').click();
+  });
+  ok('official-ai-ui-report', await waitFor(() => page.evaluate(() => {
+    const cards = [...document.querySelectorAll('.evidence-card')];
+    const card = cards.at(-1);
+    return !!card && card.querySelectorAll('.ev-item').length === 2 && card.textContent.includes('类型 技术文档');
+  })));
+  const officialAiUi = await page.evaluate(() => {
+    const card = [...document.querySelectorAll('.evidence-card')].at(-1);
+    return {
+      route: card.querySelector('.ev-route')?.textContent || '',
+      sources: [...card.querySelectorAll('.ev-item')].map(item => item.textContent),
+      hasGov: card.textContent.includes('gov.cn'),
+    };
+  });
+  const officialAiRequest = captured.primary.at(-1);
+  ok('official-ai-ui-request', officialAiRequest?.question === Q_OFFICIAL_AI && (officialAiRequest?.scope || 'all') === 'all' && officialAiRequest?.date_from === '2026-11-28' && officialAiRequest?.date_to === '2026-11-28', officialAiRequest);
+  ok('official-ai-ui-two-originals', officialAiUi.sources.length === 2 && officialAiUi.sources[0].includes('openai.com') && officialAiUi.sources[1].includes('anthropic.com') && !officialAiUi.hasGov, officialAiUi);
+  await writeFile(new URL('official-ai-browser.json', ART), JSON.stringify({ mocked_upstream: true, fixed_date: '2026-11-28', request: officialAiRequest, report: AI_REPORT }, null, 2));
+  await shot('official-ai-retest.png');
+
+  await page.evaluate(q => {
+    const input = document.getElementById('input');
+    input.value = q;
+    input.dispatchEvent(new Event('input'));
+    document.getElementById('sendBtn').click();
+  }, Q_GOLD);
+  ok('numeric-comparison-ui-report', await waitFor(() => page.evaluate(() => {
+    const card = [...document.querySelectorAll('.evidence-card')].at(-1);
+    return !!card?.question || !!card?.querySelector('.ev-comparison');
+  })));
+  const numericCard = await page.evaluate(() => {
+    const card = [...document.querySelectorAll('.evidence-card')].at(-1);
+    const comparison = card.querySelector('.ev-comparison');
+    return {
+      text: comparison?.textContent || '',
+      visible: !!comparison && comparison.getClientRects().length > 0,
+      link: comparison?.querySelector('a')?.href || '',
+      logOpened: !!card.querySelector('.ev-log[open]'),
+    };
+  });
+  ok('numeric-comparison-card-values', numericCard.visible && numericCard.text.includes('用户输入值') && numericCard.text.includes('80 元/克') && numericCard.text.includes('原文值') && numericCard.text.includes('82 元/克'), numericCard);
+  ok('numeric-comparison-card-context', numericCard.text.includes('Au99.99') && numericCard.text.includes('收盘价') && numericCard.text.includes('2026-11-27') && numericCard.link === 'https://www.sge.com.cn/quotation/au9999' && !numericCard.logOpened, numericCard);
+  await page.evaluate(() => [...document.querySelectorAll('.ev-comparison')].at(-1)?.scrollIntoView({ block: 'center' }));
+  await sleep(250);
+  await shot('numeric-comparison-card.png');
+
+  await page.evaluate(q => {
+    const input = document.getElementById('input');
+    input.value = q;
+    input.dispatchEvent(new Event('input'));
+    document.getElementById('sendBtn').click();
+  }, Q_CN_PAPER);
+  ok('chinese-paper-zero-primary-hint', await waitFor(() => page.evaluate(() => {
+    const card = [...document.querySelectorAll('.evidence-card')].at(-1);
+    return card?.textContent.includes('中文学术词可能未匹配英文论文库');
+  })));
+  const chatCountBeforeHandoff = captured.chat.length;
+  await page.evaluate(() => [...document.querySelectorAll('.evidence-card')].at(-1).querySelector('.ev-academic-handoff').click());
+  ok('ai-paper-handoff-runs-current-question', await waitFor(async () => captured.chat.length > chatCountBeforeHandoff && await page.evaluate(() => document.getElementById('modeAi').getAttribute('aria-pressed') === 'true')), { captured: captured.chat.length });
+  ok('ai-paper-handoff-request', captured.chat.at(-1)?.messages?.at(-1)?.content === Q_CN_PAPER, captured.chat.at(-1)?.messages?.at(-1));
+  await page.evaluate(() => document.getElementById('modeDirect').click());
+  await page.evaluate(q => {
+    const input = document.getElementById('input');
+    input.value = q;
+    input.dispatchEvent(new Event('input'));
+    document.getElementById('sendBtn').click();
+  }, Q_AMBIG_GOLD);
+  ok('ambiguous-gold-reference-card', await waitFor(() => page.evaluate(() => {
+    const card = [...document.querySelectorAll('.evidence-card')].at(-1);
+    return card?.querySelector('.ev-numeric-title')?.textContent === '参考报价（输入缺少品种/单位/市场，仅供参考）';
+  })));
+  const ambiguousUi = await page.evaluate(() => {
+    const card = [...document.querySelectorAll('.evidence-card')].at(-1);
+    return { value: card.querySelector('.ev-numeric-value')?.textContent, link: card.querySelector('.ev-numeric a')?.href, verdict: card.querySelector('.verdict')?.textContent };
+  });
+  ok('ambiguous-gold-reference-value-link', ambiguousUi.value === '82元/克' && ambiguousUi.link === 'https://www.sge.com.cn/quotation/au9999' && ambiguousUi.verdict === '未证实', ambiguousUi);
+  await shot('ambiguous-gold-reference.png');
+
   ok('zero-console-errors', errors.length === 0, [...new Set(errors)].slice(0, 8));
   ok('zero-http-4xx-5xx', bad.length === 0, bad.slice(0, 8));
 } finally {

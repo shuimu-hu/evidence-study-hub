@@ -1,3 +1,5 @@
+import { queryTokens } from '../../functions/shared/query.js';
+
 export const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
 async function readLimitedBuffer(response, maxBytes) {
@@ -117,28 +119,7 @@ export async function mapLimit(items, limit, fn) {
   return out;
 }
 
-const STOP_ZH = new Set(['的', '了', '是', '在', '和', '与', '及', '或', '多少', '什么', '如何', '是否', '能否', '请问', '查', '查询', '告诉', '一下', '媒体', '报道', '称', '说法', '核实', '验证', '真的', '吗', '呢', '啊', '哪些', '这个', '那个', '以及', '对于', '关于', '根据', '来源', '原始', '出处', '有', '没有', '我', '你', '他', '她', '它', '们', '这', '那', '就', '都', '也', '还', '要', '会', '能', '可以', '一个', '一些', '进行', '相关', '得到', '已经', '被', '把', '给', '为', '以', '之', '其', '中', '上', '下', '里', '个', '年', '月', '日', '号', '表', '第', '请给出', '请提供', '相比', '表现', '此前', '最好', '任务', '值']);
-const STOP_EN = new Set(['the', 'a', 'an', 'is', 'are', 'was', 'were', 'of', 'in', 'on', 'for', 'to', 'and', 'or', 'what', 'which', 'how', 'much', 'many', 'does', 'did', 'do', 'can', 'could', 'please', 'find', 'verify', 'check', 'claim', 'said', 'says', 'that', 'this', 'it', 'its', 'by', 'with', 'from', 'as', 'at', 'be', 'been', 'paper', 'study', 'result', 'results', 'according', 'report', 'reported', 'news', 'true', 'really', 'source', 'original']);
-
 let segmenter = null;
 try { segmenter = new Intl.Segmenter('zh', { granularity: 'word' }); } catch { /* fallback below */ }
 
-export function tokenize(text) {
-  const out = [];
-  const en = text.toLowerCase().match(/[a-z][a-z0-9._-]{1,}/g) || [];
-  for (const w of en) if (!STOP_EN.has(w)) out.push(w);
-  const zhRuns = text.match(/[一-鿿]{2,}/g) || [];
-  for (const run of zhRuns) {
-    if (segmenter) {
-      for (const seg of segmenter.segment(run)) {
-        if (seg.isWordLike && seg.segment.length >= 2 && !STOP_ZH.has(seg.segment)) out.push(seg.segment);
-      }
-    } else {
-      for (let i = 0; i < run.length - 1; i++) {
-        const bg = run.slice(i, i + 2);
-        if (!STOP_ZH.has(bg)) out.push(bg);
-      }
-    }
-  }
-  return [...new Set(out)];
-}
+export const tokenize = text => queryTokens(text, segmenter);

@@ -38,6 +38,16 @@ const THINK_LABEL = { auto: '自动', off: '关闭', low: '低', medium: '中', 
 function shortUrl(u) {
   try { const x = new URL(u); return (x.host + x.pathname).replace(/\/$/, '').slice(0, 70); } catch { return String(u || '').slice(0, 70); }
 }
+function canonicalEvidenceUrl(url) {
+  try {
+    const parsed = new URL(url);
+    parsed.hostname = parsed.hostname.toLowerCase();
+    parsed.hash = '';
+    parsed.pathname = parsed.pathname.replace(/\/+$/, '') || '/';
+    parsed.searchParams.sort();
+    return parsed.href;
+  } catch { return String(url || '').trim(); }
+}
 function srcLabel(s) {
   return String(s || '').replace('open-websearch(', 'ows·').replace('built-in(', '').replace(/\)$/, '').replace('stats-index', '统计局列表页');
 }
@@ -79,7 +89,8 @@ function stepText(e) {
     if (e.error) return { status: 'fail', text: `学术检索 ${src} 失败：${e.error}` };
     return { status: 'ok', text: `学术检索 ${src}：「${e.query}」→ ${e.hits ?? 0} 条` };
   }
-  if (e.step === 'rank') return { status: 'info', text: `相关性过滤：丢弃无关结果 ${e.discarded_junk ?? 0} 条，保留 ${e.kept ?? 0} 条` };
+  if (e.step === 'rank') return { status: 'info', text: `相关性过滤：主题「${e.theme || '自动识别'}」｜丢弃无关结果 ${e.discarded_junk ?? 0} 条，保留 ${e.kept ?? 0} 条（标题/摘要仅作线索）` };
+  if (e.step === 'admission') return { status: 'info', text: `最终候选准入：${e.admitted ?? 0} / ${e.ranked ?? 0} 条，筛除 ${e.discarded ?? 0} 条` };
   if (e.step === 'oa-fallback') {
     if (e.error) return { status: 'fail', text: `OA 预印本兜底失败：${e.error}` };
     return { status: 'info', text: `OA 预印本兜底（${src}）：${shortUrl(e.url)}` };
@@ -106,7 +117,7 @@ function stageFor(e) {
   }
   if (e.step === 'fetch' || e.step === 'fetch-round2' || e.step === 'oa-fallback') return 2;
   if (e.step === 'crossref') return 3;
-  if (['search', 'search-round2', 'academic', 'rank', 'direct', 'round2'].includes(e.step)) return 1;
+  if (['search', 'search-round2', 'academic', 'rank', 'admission', 'direct', 'round2'].includes(e.step)) return 1;
   return null;
 }
 function buildStageBar() {
@@ -285,14 +296,24 @@ export function initSearch(hub) {
   // ---- 检索通道 / 年份快筛（直连与 AI 对话共用） ----
   let filterScope = 'all';
   let filterYears = 0;
-  function filterParams() {
+  function filterParams(question = '') {
     const p = {};
+    let derivedToday = false;
     if (filterScope !== 'all') p.scope = filterScope;
     if (filterYears > 0) {
       const d = new Date();
       d.setFullYear(d.getFullYear() - filterYears);
       p.date_from = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
+    if (/今日|今天|\btoday\b/i.test(question)) {
+      const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+      const value = type => parts.find(part => part.type === type)?.value;
+      const today = `${value('year')}-${value('month')}-${value('day')}`;
+      if (!p.date_from || p.date_from < today) p.date_from = today;
+      p.date_to = today;
+      derivedToday = true;
+    }
+    if (p.date_from || p.date_to) p.date_constraint_source = derivedToday && !filterYears ? 'derived' : 'explicit';
     return p;
   }
   function wireFilterBar(barId, attr, onPick) {
@@ -689,7 +710,7 @@ export function initSearch(hub) {
     return wrap;
   }
 
-  function renderEvidence(container, r, question) {
+  function renderEvidence(container, r, question, { allowAiHandoff = true } = {}) {
     const ev = r.evidence || [];
     const card = el('div', undefined, 'evidence-card');
     const head = el('div', undefined, 'ev-head');
@@ -702,10 +723,102 @@ export function initSearch(hub) {
       card.appendChild(el('div', '⚠ 检测到已撤稿文献，请谨慎引用', 'ev-retract-banner'));
     }
     card.appendChild(el('div', r.conclusion || '', 'ev-conclusion'));
+    const numericCard = buildNumericCard(r.numeric_findings, r.verdict, r.comparison);
+    if (numericCard) card.appendChild(numericCard);
+    const comparisonCard = buildComparisonCard(r.comparison, r.conflict);
+    if (comparisonCard) card.appendChild(comparisonCard);
     const meter = buildConsensusMeter(r);
     if (meter) card.appendChild(meter);
+    const primaryCount = ev.filter(e => e.source_kind === 'primary').length;
+    if (allowAiHandoff && r.route?.type === 'paper' && r.verdict === '未证实' && primaryCount === 0) {
+      const hint = el('div', undefined, 'ev-academic-hint');
+      hint.appendChild(el('p', '中文学术词可能未匹配英文论文库。可提炼核心专业术语，改用英文学术词补检 OpenAlex、arXiv 或 PubMed。', 'ev-academic-hint-text'));
+      if (store.llmReady()) {
+        const button = el('button', '用 AI 循证自动英译并补检', 'ev-act-btn primary ev-academic-handoff');
+        button.type = 'button';
+        button.addEventListener('click', () => {
+          mode = 'ai';
+          syncMode();
+          input.value = question || r.question || '';
+          input.dispatchEvent(new Event('input'));
+          send();
+        });
+        hint.appendChild(button);
+      } else {
+        const button = el('button', '配置模型', 'ev-act-btn ev-academic-config');
+        button.type = 'button';
+        button.addEventListener('click', () => byId('llmBtn')?.click());
+        hint.appendChild(button);
+      }
+      card.appendChild(hint);
+    }
     if (r.verdict_notes && r.verdict_notes.length) {
       card.appendChild(el('div', r.verdict_notes.join(' '), 'ev-notes'));
+    }
+
+    function buildNumericCard(findings, verdict, comparison) {
+      if (!findings?.length) return null;
+      const wrap = el('section', undefined, 'ev-numeric');
+      wrap.setAttribute('aria-label', comparison?.status === 'ambiguous' ? '参考报价' : '直接查数值结果');
+      const title = comparison?.status === 'ambiguous'
+        ? '参考报价（输入缺少品种/单位/市场，仅供参考）'
+        : verdict === '已证实' ? '已核实数值' : '已读取报价（尚未取得一手来源确认）';
+      wrap.appendChild(el('h3', title, 'ev-numeric-title'));
+      for (const item of findings) {
+        const row = el('article', undefined, 'ev-numeric-item');
+        row.append(el('strong', item.raw, 'ev-numeric-value'), el('span', item.product, 'ev-numeric-product'), el('span', item.sourceKind === 'primary' ? '一手来源' : '二手来源', 'chip'));
+        row.appendChild(el('div', `口径：${item.market} · ${item.metric}`, 'ev-numeric-meta'));
+        row.appendChild(el('div', `${item.timing}：${item.quoteDate || '原文未注明'}${item.time ? ' ' + item.time : ''}｜网页发布：${item.publishedDate || '未注明'}`, 'ev-numeric-meta'));
+        row.appendChild(el('blockquote', item.quote, 'ev-numeric-quote'));
+        const link = safeLink(item.url, `查看原文 · ${item.title || shortUrl(item.url)}`, 'ev-link');
+        if (link) row.appendChild(link);
+        wrap.appendChild(row);
+      }
+      wrap.appendChild(el('p', `本次按上海时区「${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())}」核对；未指定市场时，仅展示本次实际核实的口径，现货、交易所收盘与零售报价不可直接互换。`, 'ev-numeric-note'));
+      return wrap;
+    }
+
+    function buildComparisonCard(comparison, conflict) {
+      const wrap = el('div', undefined, 'ev-comparison' + (conflict ? ' is-conflict' : ''));
+      wrap.appendChild(el('div', conflict ? '同口径来源冲突' : (comparison?.label || '数值对照'), 'ev-comparison-title'));
+      if (conflict) {
+        const row = el('div', undefined, 'ev-compare-values');
+        for (const source of conflict.sources || []) {
+          const box = el('div', undefined, 'ev-compare-value');
+          box.append(el('span', '原文值', 'ev-compare-label'), el('strong', source.raw || '未读取', 'ev-compare-number'));
+          const link = safeLink(source.url, source.title || source.url, 'ev-compare-link');
+          if (link) box.appendChild(link);
+          if (source.locator) box.appendChild(el('div', source.locator, 'ev-compare-note'));
+          row.appendChild(box);
+        }
+        wrap.appendChild(row);
+        const conditions = [conflict.benchmark, conflict.statistic, ...(conflict.conditions || [])].filter(Boolean);
+        if (conditions.length) wrap.appendChild(el('div', `可对齐条件：${conditions.join('｜')}`, 'ev-compare-note'));
+        return wrap;
+      }
+      if (!comparison) return null;
+      const row = el('div', undefined, 'ev-compare-values');
+      for (const [label, value] of [['用户输入值', comparison.claimed], ['原文值', comparison.actual]]) {
+        const box = el('div', undefined, 'ev-compare-value');
+        box.appendChild(el('span', label, 'ev-compare-label'));
+        box.appendChild(el('strong', value?.raw || '未读到可靠原文数值', 'ev-compare-number'));
+        if (value?.unit && !String(value.raw || '').includes(value.unit)) box.appendChild(el('span', value.unit, 'ev-compare-unit'));
+        row.appendChild(box);
+      }
+      wrap.appendChild(row);
+      const meta = [comparison.subject && `对象：${comparison.subject}`, comparison.metric && `指标：${comparison.metric}`, comparison.unit && `单位：${comparison.unit}`, comparison.date && `日期：${comparison.date}`].filter(Boolean);
+      if (meta.length) wrap.appendChild(el('div', meta.join('｜'), 'ev-compare-meta'));
+      if (comparison.source?.quote) wrap.appendChild(el('div', comparison.source.quote, 'ev-compare-quote'));
+      if (comparison.source?.url) {
+        const link = safeLink(comparison.source.url, comparison.source.title || comparison.source.url, 'ev-compare-link');
+        if (link) wrap.appendChild(link);
+      }
+      if (comparison.gaps?.length) {
+        const gaps = el('ul', undefined, 'ev-compare-gaps');
+        comparison.gaps.forEach(gap => gaps.appendChild(el('li', gap)));
+        wrap.appendChild(gaps);
+      }
+      return wrap;
     }
 
     let viewMode = 'cards';
@@ -727,7 +840,15 @@ export function initSearch(hub) {
     if (ev.length) {
       const strip = el('div', undefined, 'source-strip');
       strip.setAttribute('aria-label', '来源速览');
+      const sourcesByUrl = new Map();
       ev.forEach((e, i) => {
+        const key = canonicalEvidenceUrl(e.url);
+        const group = sourcesByUrl.get(key);
+        if (group) group.indices.push(i);
+        else sourcesByUrl.set(key, { evidence: e, indices: [i] });
+      });
+      for (const { evidence: e, indices } of sourcesByUrl.values()) {
+        const i = indices[0];
         const mini = el('button', undefined, 'source-mini');
         mini.type = 'button';
         mini.dataset.evIndex = String(i);
@@ -741,10 +862,11 @@ export function initSearch(hub) {
         if (e.pdf_url) badges.appendChild(el('span', 'OA PDF', 'sm-badge sm-oa'));
         if (e.retracted) badges.appendChild(el('span', '⚠ 已撤稿', 'sm-badge sm-retracted'));
         if (badges.childNodes.length) mini.appendChild(badges);
-        mini.title = `${e.title || ''}${e.venue ? ' · ' + e.venue : ''}`;
+        if (indices.length > 1) mini.appendChild(el('span', `×${indices.length} 处摘录`, 'sm-excerpt-count'));
+        mini.title = `${e.title || ''}${e.venue ? ' · ' + e.venue : ''}${indices.length > 1 ? ` · ${indices.length} 处摘录` : ''}`;
         mini.addEventListener('click', () => focusEvidence(i));
         strip.appendChild(mini);
-      });
+      }
       card.appendChild(strip);
     }
 
@@ -973,7 +1095,7 @@ export function initSearch(hub) {
     const handles = [];
     const allEv = [];
     (toolResults || []).forEach(tr => {
-      const h = renderEvidence(bubble, tr, lastUser);
+      const h = renderEvidence(bubble, tr, lastUser, { allowAiHandoff: false });
       handles.push({ h, base: allEv.length });
       allEv.push(...(tr.evidence || []));
     });
@@ -995,6 +1117,8 @@ export function initSearch(hub) {
 
   function failText(err) {
     const s = String(err && err.message || err);
+    if (err?.code === 'internal_no_candidates') return '上游有结果，但内部主题筛选未保留相关候选；请调整关键词或更换提供商。';
+    if (err?.code === 'upstream_no_results') return '搜索上游未返回结果或请求失败；请检查提供商额度与网络后重试。';
     if (/Failed to fetch|NetworkError|Load failed|ERR_CONNECTION/i.test(s)) {
       return '无法连接检索服务。请确认本地服务已启动（npm start），然后刷新页面重试。';
     }
@@ -1029,7 +1153,7 @@ export function initSearch(hub) {
     const steps = run.steps;
     let report = null;
     try {
-      await streamPost(await apiPath('/api/primary-sources/stream'), { question, ...filterParams(), ...store.searchPayload() }, (ev, data) => {
+      await streamPost(await apiPath('/api/primary-sources/stream'), { question, ...filterParams(question), ...store.searchPayload() }, (ev, data) => {
         if (ev === 'step') { steps.push(data); const s = stepText(data); wl.add(s.status, s.text, data); }
         else if (ev === 'report') report = data;
         else if (ev === 'error') throw Object.assign(new Error(data.error), { code: data.code, status: data.status });
@@ -1072,7 +1196,7 @@ export function initSearch(hub) {
         role: m.role,
         content: m.kind === 'evidence' ? (m.report?.text || m.text || '') : (m.text || ''),
       }));
-      await streamPost(await apiPath('/api/chat/stream'), { messages, llm: store.profileForTask('fast'), enableTools: true, ...filterParams(), ...store.searchPayload() }, (ev, data) => {
+      await streamPost(await apiPath('/api/chat/stream'), { messages, llm: store.profileForTask('fast'), enableTools: true, ...filterParams(lastUser), ...store.searchPayload() }, (ev, data) => {
         if (ev === 'step') { steps.push(data); const s = stepText(data); wl.add(s.status, s.text, data); }
         else if (ev === 'answer') out = data;
         else if (ev === 'error') throw Object.assign(new Error(data.error), { code: data.code, status: data.status });
@@ -1257,7 +1381,7 @@ export function initSearch(hub) {
     syncBatchControls();
     try {
       let report = null;
-      await streamPost(await apiPath('/api/primary-sources/stream'), { question: item.text.trim(), ...store.searchPayload() }, (ev, data) => {
+      await streamPost(await apiPath('/api/primary-sources/stream'), { question: item.text.trim(), ...filterParams(item.text.trim()), ...store.searchPayload() }, (ev, data) => {
         if (ev === 'step') item.steps.push(data);
         else if (ev === 'report') report = data;
         else if (ev === 'error') throw Object.assign(new Error(data.error), { code: data.code, status: data.status });

@@ -3,6 +3,7 @@ import { httpGet, decodeHtml, hostOf, normText, mapLimit, sleep, tokenize, UA } 
 import { scoreCandidate, expandTokens, extractYears } from '../router.js';
 import { searchProviders } from '../../search-service.js';
 import { hasEnabledSearchProvider } from '../../../functions/shared/search.js';
+import { hostnameMatchesDomain, officialPublisherForUrl } from '../../../functions/shared/http.js';
 
 // 合法检索栈：仅官方免费 API（Tavily 可选 key）与 robots 允许的公开列表页导航。
 // 不做搜索引擎 SERP 抓取、不做指纹伪装、不绕验证码；原文抓取另受 fetch.js 的 robots/Crawl-delay 闸门约束。
@@ -19,7 +20,7 @@ const cleanUrl = (u) => {
 const searchCache = new Map();
 const CACHE_TTL = 5 * 60 * 1000;
 const CACHE_MAX = 50;
-const cacheKey = (query, limit, zh, config) => `${zh ? 'zh' : 'en'}|${limit}|${config.order.filter(id => config.providers[id]?.enabled).join(',')}|${query}`;
+const cacheKey = (query, limit, zh, config) => `${zh ? 'zh' : 'en'}|${limit}|${config.order.filter(id => config.providers[id]?.enabled).map(id => [id, config.providers[id].key || '', config.providers[id].endpoint || ''])}|${query}`;
 function cacheGet(key) {
   const e = searchCache.get(key);
   if (!e) return null;
@@ -266,18 +267,19 @@ export function rankWebResults(results, route, question, log) {
         || /实录|发布会|公告|采访|原文|transcript|press|speech|interview/i.test(`${r.title} ${r.url}`);
       if (!attributable) { c.sourceKind = 'secondary'; c.primaryHint = false; }
     }
-    const agencyHost = route.agencies?.some(a => a.sites.some(s => hostOf(r.url).endsWith(s)));
+    const agencyHost = route.agencies?.some(a => a.sites.some(s => hostnameMatchesDomain(r.url, s)));
     if (!agencyHost && (c.relevance || 0) < 0.4) { junk++; continue; }
     cands.push(c);
   }
-  if (junk && log) log.push({ step: 'rank', query: question, discarded_junk: junk, kept: cands.length });
+  if (log) log.push({ step: 'rank', query: question, theme: route.topic, discarded_junk: junk, kept: cands.length, candidates: cands.map(c => ({ title: c.title, url: c.url, relevance: c.relevance, score: c.score, source_kind: c.sourceKind })) });
   cands.sort((a, b) => b.score - a.score);
   return cands;
 }
 
 export function isOfficialHost(url, route) {
   const host = hostOf(url);
-  if (route?.agencies?.some(a => a.sites.some(s => host.endsWith(s)))) return true;
+  if (officialPublisherForUrl(url, route?.officialPublishers)) return true;
+  if (route?.agencies?.some(a => a.sites.some(s => hostnameMatchesDomain(url, s)))) return true;
   return /(?:^|\.)(?:gov\.cn|gov|arxiv\.org|nih\.gov|who\.int|un\.org|europa\.eu|bls\.gov|census\.gov|bea\.gov|federalreserve\.gov)$/i.test(host)
     || /(?:^|\.)(?:github\.com|readthedocs\.io|rfc-editor\.org|w3\.org|ietf\.org|python\.org|nodejs\.org|mozilla\.org)$/i.test(host);
 }

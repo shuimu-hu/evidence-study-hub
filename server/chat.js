@@ -38,12 +38,15 @@ function buildSystemPrompt() {
 - 每次调用检索一个相对独立的子问题。复杂问题应在同一轮发起多个工具调用，从不同角度并行覆盖；同义表达、中英文关键词和官方名称可分别检索。
 - 查询以自然语言为主，不依赖 site:、filetype:、inurl:、OR 等并非所有搜索后端都支持的操作符。
 - 根据问题选择 scope：all、paper、statistics、pubmed 或 tech；无法确定时用 all。尊重前端已选的 scope 和 date_from。
+- 遇到中文学术或论文检索，必须先提炼核心专业术语并生成英文学术检索词，使用 language: 'en'、scope: 'paper' 检索 OpenAlex、arXiv、PubMed；禁止把中文长口语直接当作英文论文查询。
+- 遇到「今日金价是80吗」这类口径不全的数值核对，先查主流市场实时报价；回答既要说明缺少品种、单位或市场而无法严格对照，也要给出查到的真实参考报价和来源链接，不得把参考报价说成对输入数值的证实。
 - 用户说“最新、今天、现在、今年、近期”时，根据当前日期换算 date_from/date_to；历史时期按用户限定。没有时间要求时不要无故添加年份过滤。
 - 简单问题避免过度拆分；复杂比较可提高 max_sources，优先覆盖权威来源、原始来源、最新版本和不同立场。
 - 不要编造用户未提供的精确数字或限定条件；需要澄清且不同答案会显著改变结果时，先问一个最关键的问题。
 
 【迭代补检与停止】
 - 每轮检索后对照用户目标检查：问题是否覆盖、来源是否权威或原始、信息是否足够新、原文是否直接支持结论、是否存在冲突。
+- 首轮结果偏题或全部为二手来源时，主动换更精准的专业术语、英文关键词或官方名称补检 1–2 轮，不要重复原查询。
 - 发现缺口时，基于已读内容换关键词、语言、scope、日期范围或官方名称继续补检；也可针对证据中未展开的实体、版本、表格或反方观点单独检索。
 - 不设固定检索轮数；持续补检直到证据足以支持回答，或继续检索已无法产生新的相关信息。证据充分时立即回答，不要为了增加数量而继续搜索。
 - 不要重复完全相同的查询与过滤条件。若工具返回 skipped，必须改变查询角度；连续没有新增证据时停止检索并说明缺口。
@@ -54,7 +57,63 @@ function buildSystemPrompt() {
 - 严格依据工具返回的 evidence 作答，不虚构来源、引文、数字或链接。摘要、搜索片段和间接来源不能冒充原始全文。
 - 工具结果的 citation_start 至 citation_end 是本次回答的全局引用范围。按所有工具返回 evidence 的累计顺序使用方括号序号，如 [1]、[2]，跨工具调用和跨轮次不重新从 1 开始；不得编造不存在的编号。
 - 引用具体事实时在对应句末标注序号，同时给出可点击的来源链接和原文位置。
-- 证据不足时明确说明缺口；可补充标注为“一般经验”的建议，但不得声称已由本次检索证实。`;
+- 证据不足时明确说明缺口；可补充标注为“一般经验”的建议，但不得声称已由本次检索证实。
+- 最终回答必须严格区分三种状态并明确写出：「未查证（仅模型既有知识）」「查过但未找到一手原文」「已从一手原文核实」；不得混用。`;
+}
+
+const TOOL_SCOPES = ['all', 'paper', 'statistics', 'pubmed', 'tech'];
+
+export function needsPrimaryVerification(userText) {
+  const text = String(userText || '').trim();
+  if (!text) return false;
+  if (/查证|核查|核实|验证|来源|出处|引文|参考文献|\bverify\b|\bsource\b|\bcitation\b/i.test(text)) return true;
+  if (/^(?:你好|您好|嗨|早上好|晚上好|谢谢|辛苦了)[！!。.\s]*$/.test(text)) return false;
+  if (/^(?:请)?(?:帮我)?(?:改写|润色|翻译|扩写|缩写|总结这|修改.{0,20}代码|写.{0,20}代码|实现.{0,20}函数)/.test(text)) return false;
+  if (/^(?:计算|求解|证明|推导|化简)(?:\s|：|:)/.test(text) || /^[\d\s+\-*/^().=]+$/.test(text)) return false;
+  return /最新|最新进展|最新动态|今天|今日|当前|现在|实时|天气|近期|目前|发布|论文|文献|paper|study|research|价格|报价|汇率|股价|金价|统计|数据|数值|版本|更新|release|price|quote|rate|statistics|version|update|是否|能否|是不是|对吗|属实|真的|机构|公司|产品|政策|法规|新闻|事件|\b(?:is|are|does|did|can)\b/i.test(text);
+}
+
+export function validateToolArguments(args) {
+  if (!args || typeof args !== 'object' || Array.isArray(args)
+    || ![Object.prototype, null].includes(Object.getPrototypeOf(args))) return 'arguments 必须是普通非 null 对象';
+  if (typeof args.question !== 'string' || !args.question.trim()) return 'question 必须是非空字符串';
+  if (args.language !== undefined && !['zh', 'en'].includes(args.language)) return 'language 若传入必须是 zh 或 en';
+  if (args.scope !== undefined && !TOOL_SCOPES.includes(args.scope)) return `scope 若传入必须是 ${TOOL_SCOPES.join('|')} 之一`;
+  for (const field of ['date_from', 'date_to']) {
+    if (args[field] === undefined) continue;
+    const value = args[field];
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      return `${field} 若传入必须是 YYYY-MM-DD 格式的字符串`;
+    }
+    const [year, month, day] = value.split('-').map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return `${field} 必须是真实存在的日期，格式 YYYY-MM-DD`;
+  }
+  return null;
+}
+
+export function parseToolArguments(raw) {
+  let args;
+  try { args = JSON.parse(raw || '{}'); }
+  catch { return { args: null, error: 'arguments 必须是有效 JSON；question 必须是非空字符串' }; }
+  return { args, error: validateToolArguments(args) };
+}
+
+export function applyToolDefaults(args, toolDefaults = {}) {
+  if (toolDefaults.scope && toolDefaults.scope !== 'all' && TOOL_SCOPES.includes(toolDefaults.scope)) args.scope = toolDefaults.scope;
+  const explicitDates = toolDefaults.date_constraint_source !== 'derived' && (toolDefaults.date_from || toolDefaults.date_to);
+  if (explicitDates) {
+    args.date_constraint_source = 'explicit';
+    if (toolDefaults.date_from) args.date_from = toolDefaults.date_from;
+    else delete args.date_from;
+    if (toolDefaults.date_to) args.date_to = toolDefaults.date_to;
+    else delete args.date_to;
+  } else {
+    if (args.date_from === undefined && toolDefaults.date_from) args.date_from = toolDefaults.date_from;
+    if (args.date_to === undefined && toolDefaults.date_to) args.date_to = toolDefaults.date_to;
+  }
+  if (!explicitDates && toolDefaults.date_constraint_source) args.date_constraint_source = toolDefaults.date_constraint_source;
+  return args;
 }
 
 const MAX_SEARCH_ROUNDS = 12;
@@ -125,6 +184,10 @@ async function llmChatLoop({ messages, llm, enableTools, onEvent, searchConfig, 
     else body.reasoning_effort = thinkLevel;
   };
   const toolResults = [];
+  const lastUserText = [...messages].reverse().find(message => message.role === 'user')?.content || '';
+  const verificationRequired = enableTools && needsPrimaryVerification(lastUserText);
+  let toolCallCount = 0;
+  let verificationPromptAdded = false;
   const seenQueries = new Set();
   const seenEvidence = new Set();
   const seenSources = new Set();
@@ -143,10 +206,16 @@ async function llmChatLoop({ messages, llm, enableTools, onEvent, searchConfig, 
     }
     emit({ type: 'llm', phase: 'thinking', iteration: iter + 1, effort: thinkLevel });
     let res;
+    let toolChoiceMode = verificationRequired && iter === 0 ? 'named' : 'auto';
+    let toolChoiceFallbacks = 0;
     for (;;) {
       const body = { model: llm.model, messages: history };
-      if (enableTools && !forceFinal) { body.tools = [OPENAI_TOOL]; body.tool_choice = 'auto'; }
-      else body.tool_choice = 'none';
+      if (enableTools && !forceFinal) {
+        body.tools = [OPENAI_TOOL];
+        body.tool_choice = toolChoiceMode === 'named'
+          ? { type: 'function', function: { name: TOOL_NAME } }
+          : toolChoiceMode;
+      } else body.tool_choice = 'none';
       applyThink(body);
       res = await fetch(url, {
         method: 'POST',
@@ -159,6 +228,18 @@ async function llmChatLoop({ messages, llm, enableTools, onEvent, searchConfig, 
       if (res.status === 400 && allowThink && thinkLevel !== 'auto' && /reasoning_effort|thinking/i.test(detail)) {
         allowThink = false;
         emit({ type: 'llm', phase: 'thinking_fallback' });
+        continue;
+      }
+      if (res.status === 400 && toolChoiceFallbacks < 2 && (typeof body.tool_choice === 'object' || body.tool_choice === 'required') && /tool_choice|tool[_ ]choice|function name|unsupported.*(?:tool|function)|required/i.test(detail)) {
+        const previous = body.tool_choice;
+        toolChoiceMode = previous === 'required' ? 'auto' : 'required';
+        toolChoiceFallbacks++;
+        body.tool_choice = toolChoiceMode;
+        if (body.tool_choice === 'auto' && !verificationPromptAdded) {
+          history.push({ role: 'system', content: '必须先调用 search_primary_sources 工具进行联网核查，不能仅凭模型既有知识回答；如参数不确定，也请先发起检索。' });
+          verificationPromptAdded = true;
+        }
+        emit({ type: 'llm', phase: 'tool_choice_fallback', from: typeof previous === 'string' ? previous : 'named', to: body.tool_choice });
         continue;
       }
       throw new Error(`LLM 接口 HTTP ${res.status}：${detail}`);
@@ -185,10 +266,15 @@ async function llmChatLoop({ messages, llm, enableTools, onEvent, searchConfig, 
           history.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify({ error: 'unsupported_tool', message: '没有这个工具，请使用 search_primary_sources。' }) });
           continue;
         }
-        let args = {};
-        try { args = JSON.parse(tc.function?.arguments || '{}'); } catch { /* 让工具返回参数错误 */ }
-        if (args.scope === undefined && toolDefaults.scope) args.scope = toolDefaults.scope;
-        if (args.date_from === undefined && toolDefaults.date_from) args.date_from = toolDefaults.date_from;
+        toolCallCount++;
+        const parsed = parseToolArguments(tc.function?.arguments);
+        if (parsed.error) {
+          const message = `${parsed.error}。请使用 { question: string, language?: 'zh'|'en', scope?: 'all'|'paper'|'statistics'|'pubmed'|'tech', date_from?: 'YYYY-MM-DD', date_to?: 'YYYY-MM-DD', max_sources?: 2..10 } 重新调用。`;
+          emit({ type: 'llm', phase: 'tool_error', name: TOOL_NAME, code: 'invalid_arguments', error: message });
+          history.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify({ error: 'invalid_arguments', message }) });
+          continue;
+        }
+        const args = applyToolDefaults(parsed.args, toolDefaults);
         const key = queryKey(args);
         if (seenQueries.has(key)) {
           emit({ type: 'llm', phase: 'tool_skipped', name: TOOL_NAME, args, reason: 'duplicate_query' });
@@ -220,11 +306,19 @@ async function llmChatLoop({ messages, llm, enableTools, onEvent, searchConfig, 
       if (configurationFailed || stagnantRounds >= 2) finalize = true;
       continue;
     }
-    const answer = msg.content || (toolResults.length ? '已完成检索，但模型未返回最终回答。' : '模型未返回内容。');
-    if (usage) return { answer, toolResults, iterations: iter + 1, usage };
+    if (verificationRequired && toolCallCount === 0 && iter === 0 && !forceFinal) {
+      history.push({ role: 'system', content: '本轮尚未调用 search_primary_sources。必须立即发起联网核查，不得仅凭既有知识回答这个查证问题。' });
+      verificationPromptAdded = true;
+      emit({ type: 'llm', phase: 'verification_retry' });
+      continue;
+    }
+    let answer = msg.content || (toolResults.length ? '已完成检索，但模型未返回最终回答。' : '模型未返回内容。');
+    if (verificationRequired && toolResults.length === 0) answer = '【未联网核查】本轮未成功调用检索工具，以下内容仅基于模型既有记忆，**未经一手原文核实**。\n\n' + answer;
+    const verification = { verification_required: verificationRequired, verification_attempted: toolCallCount > 0, verification_performed: toolResults.length > 0 };
+    if (usage) return { answer, toolResults, iterations: iter + 1, usage, ...verification };
     const prompt = estTokens(history.slice(0, -1).map(m => m.content).join('\n'));
     const completion = estTokens(answer);
-    return { answer, toolResults, iterations: iter + 1, usage: { prompt, completion, total: prompt + completion, estimated: true } };
+    return { answer, toolResults, iterations: iter + 1, usage: { prompt, completion, total: prompt + completion, estimated: true }, ...verification };
   }
   const prompt = estTokens(history.map(m => m.content).join('\n'));
   return { answer: '检索已结束，请根据已取得的证据重新作答。', toolResults, iterations: MAX_SEARCH_ROUNDS + 1, usage: { prompt, completion: 0, total: prompt, estimated: true } };
@@ -258,7 +352,7 @@ export function mountChatRoutes(app) {
   });
 
   app.post('/api/chat', async (req, res) => {
-    const { messages, llm, enableTools = true, search, scope, date_from } = req.body || {};
+    const { messages, llm, enableTools = true, search, scope, date_from, date_to, date_constraint_source } = req.body || {};
     if (!validChatBody(req.body)) {
       return res.status(400).json({ error: '需要 messages 与 llm:{baseUrl,apiKey,model}' });
     }
@@ -266,7 +360,7 @@ export function mountChatRoutes(app) {
       return res.status(e.status || 400).json({ error: e.message });
     }
     try {
-      const out = await llmChatLoop({ messages, llm, enableTools, searchConfig: search, toolDefaults: { scope, date_from } });
+      const out = await llmChatLoop({ messages, llm, enableTools, searchConfig: search, toolDefaults: { scope, date_from, date_to, date_constraint_source } });
       res.json(out);
     } catch (e) {
       res.status(e.status || 502).json({ error: String(e.message || e), code: e.code });
@@ -277,7 +371,7 @@ export function mountChatRoutes(app) {
     if (!checkSameOrigin(req)) {
       return res.status(403).json({ error: '请从本工作台发起对话。' });
     }
-    const { messages, llm, enableTools = true, search, scope, date_from } = req.body || {};
+    const { messages, llm, enableTools = true, search, scope, date_from, date_to, date_constraint_source } = req.body || {};
     if (!validChatBody(req.body)) {
       return res.status(400).json({ error: '需要 messages 与 llm:{baseUrl,apiKey,model}' });
     }
@@ -286,7 +380,7 @@ export function mountChatRoutes(app) {
     }
     const send = sseInit(res);
     try {
-      const out = await llmChatLoop({ messages, llm, enableTools, onEvent: ev => send('step', ev), searchConfig: search, toolDefaults: { scope, date_from } });
+      const out = await llmChatLoop({ messages, llm, enableTools, onEvent: ev => send('step', ev), searchConfig: search, toolDefaults: { scope, date_from, date_to, date_constraint_source } });
       send('answer', out);
     } catch (e) {
       send('error', { error: String(e.message || e), code: e.code, status: e.status });

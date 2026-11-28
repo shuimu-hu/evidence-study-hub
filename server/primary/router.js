@@ -1,4 +1,7 @@
 import { normText, tokenize } from './util.js';
+import { queryTopic } from '../../functions/shared/query.js';
+import { isDirectNumericRequest } from '../../functions/shared/numeric.js';
+import { hostnameMatchesDomain, namedOfficialPublishers, officialPublisherForUrl, officialQuerySubject } from '../../functions/shared/http.js';
 
 const PATTERNS = {
   paper: /论文|paper|arxiv|doi|预印本|期刊|学报|实验结果|bleu|accuracy|f1|perplexity|消融|ablation|baseline|对照方法|数据集|benchmark|transformer|attention is all|引用|撤稿|retract/i,
@@ -49,12 +52,17 @@ export function classify(question) {
     const m = question.match(new RegExp(re.source, 'gi')) || [];
     scores[type] = m.length;
   }
+  const namedPublishers = namedOfficialPublishers(question);
+  const strongRegulation = /法规|条例|办法|法律|政策|文件号|国发|令|修订|施行|regulation|statute|act of|compliance/i.test(question)
+    || (!namedPublishers.length && /条款|规定/.test(question));
+  const officialPublishers = strongRegulation ? [] : namedPublishers;
+  if (officialPublishers.length) scores.tech = Math.max(scores.tech || 0, Math.max(0, ...Object.values(scores)) + 1);
   const ranked = Object.entries(scores).filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1]);
   const type = ranked.length ? ranked[0][0] : 'general';
   const lang = detectLanguage(question);
   const agencies = AGENCY_HINTS.filter(a => a.re.test(question));
   const bilingual = lang === 'zh' && (type === 'paper' || type === 'tech');
-  return { type, lang, agencies, bilingual, scores, pubmed: PUBMED_RE.test(question), docSites: docSiteHints(question) };
+  return { type, lang, agencies, bilingual, scores, pubmed: PUBMED_RE.test(question), docSites: docSiteHints(question), officialPublishers, topic: queryTopic(question), directNumeric: isDirectNumericRequest(question) };
 }
 
 export function extractEnglishTerms(question) {
@@ -122,11 +130,12 @@ export function extractDocNumbers(question) {
   return [...new Set((question.match(/[一-鿿]{1,8}〔?\(?\d{4}〕?\)?\s*\d+\s*号/g) || []))];
 }
 
-const SUBJECT_DICT = /国内生产总值|生产总值|GDP|居民消费价格|CPI|工业生产者出厂价格|PPI|失业率|城镇调查失业|人口|出生人口|进出口|社会融资|贷款市场报价利率|LPR|粮食产量|人均可支配收入|财政收入|税收|快递业务量|软件业务收入|发电量|粗钢|水泥|汽车产销|商品房销售|社会消费品零售|固定资产投资|规模以上工业|采购经理指数|PMI|外汇储备|黄金储备|人均GDP|BLEU|accuracy|perplexity|F1/i;
+const SUBJECT_DICT = /国内生产总值|生产总值|GDP|居民消费价格|CPI|工业生产者出厂价格|PPI|失业率|城镇调查失业|人口|出生人口|进出口|社会融资|贷款市场报价利率|LPR|粮食产量|人均可支配收入|财政收入|税收|快递业务量|软件业务收入|发电量|粗钢|水泥|汽车产销|商品房销售|社会消费品零售|固定资产投资|规模以上工业|采购经理指数|PMI|外汇储备|黄金储备|上海黄金交易所|Au99\.99|金价|黄金报价|黄金价格|人均GDP|BLEU|accuracy|perplexity|F1/i;
 
 function compactKeywords(question, max = 6) {
   const years = extractYears(question);
-  const nums = (question.match(/\d+(?:\.\d+)?\s*(?:万亿|亿元|亿|万|%|个百分点)/g) || []).slice(0, 2);
+  const nums = (question.match(/\d+(?:\.\d+)?\s*(?:万亿|亿元|亿|万|%|个百分点)?/g) || [])
+    .filter(value => !/^(?:19|20)\d{2}$/.test(value.trim())).slice(0, 2);
   const subjects = (question.match(new RegExp(SUBJECT_DICT.source, 'gi')) || []).slice(0, 2);
   const en = extractEnglishTerms(question).slice(0, 2);
   const toks = tokenize(question).filter(t => /[一-鿿]/.test(t) && t.length >= 2 && !subjects.includes(t)).slice(0, max);
@@ -138,15 +147,31 @@ export function buildWebQueries(route, question, { round = 1, leads = [] } = {})
   const queries = [];
   const agencySites = route.agencies.flatMap(a => a.sites);
   const agencyName = route.agencies[0]?.name || '';
+  const kw = compactKeywords(question);
+
+  if (route.officialPublishers?.length) {
+    const subject = officialQuerySubject(question, route.lang);
+    if (round === 2 && leads.length) {
+      for (const publisher of route.officialPublishers) queries.push(`${leads[0]} ${subject} site:${publisher.domain}`);
+      for (const lead of leads.slice(1)) {
+        for (const publisher of route.officialPublishers) queries.push(`${lead} ${subject} site:${publisher.domain}`);
+      }
+      return dedupeQueries(queries);
+    }
+    for (const publisher of route.officialPublishers) {
+      queries.push(`${publisher.name} ${subject} site:${publisher.domain}`.replace(/\s+/g, ' ').trim());
+    }
+    return dedupeQueries(queries);
+  }
 
   if (round === 2 && leads.length) {
     for (const lead of leads.slice(0, 3)) queries.push(lead);
     return dedupeQueries(queries);
   }
 
-  const kw = compactKeywords(question);
   const year = years[0] ? `${years[0]}年` : '';
-  const subject = kw.subjects[0] || kw.toks.slice(0, 2).join(' ');
+  const subject = route.topic || kw.subjects[0] || kw.toks.slice(0, 2).join(' ');
+  if (round === 1) queries.push(question.replace(/\s+/g, ' ').trim());
 
   switch (route.type) {
     case 'paper': {
@@ -209,6 +234,7 @@ export function buildWebQueries(route, question, { round = 1, leads = [] } = {})
       const core = [...kw.subjects, ...kw.toks.slice(0, 4), ...kw.en.slice(0, 2)].join(' ');
       queries.push(`${year} ${core}`.replace(/\s+/g, ' ').trim());
       queries.push(`${core} 官方 来源 原文`.replace(/\s+/g, ' ').trim());
+      if (kw.nums.length) queries.push(`${kw.subjects[0] || core} ${kw.nums[0]} 原始 报价`.replace(/\s+/g, ' ').trim());
     }
   }
   return dedupeQueries(queries);
@@ -224,7 +250,7 @@ function dedupeQueries(queries) {
   }).slice(0, 3);
 }
 
-const PRIMARY_DOMAINS = /(?:^|\.)(?:gov\.cn|gov|stats\.gov\.cn|arxiv\.org|doi\.org|nature\.com|science\.org|acm\.org|ieee\.org|springer\.com|wiley\.com|elsevier\.com|sciencedirect\.com|openalex\.org|crossref\.org|nih\.gov|ncbi\.nlm\.nih\.gov|who\.int|un\.org|worldbank\.org|imf\.org|oecd\.org|europa\.eu|whitehouse\.gov|bls\.gov|census\.gov|bea\.gov|federalreserve\.gov|pbc\.gov\.cn|customs\.gov\.cn|mof\.gov\.cn|miit\.gov\.cn|moe\.gov\.cn|nhc\.gov\.cn|gov\.uk|admin\.ch|bund\.de)$/i;
+const PRIMARY_DOMAINS = /(?:^|\.)(?:gov\.cn|gov|stats\.gov\.cn|sge\.com\.cn|nvidia\.com|arxiv\.org|doi\.org|nature\.com|science\.org|acm\.org|ieee\.org|springer\.com|wiley\.com|elsevier\.com|sciencedirect\.com|openalex\.org|crossref\.org|nih\.gov|ncbi\.nlm\.nih\.gov|who\.int|un\.org|worldbank\.org|imf\.org|oecd\.org|europa\.eu|whitehouse\.gov|bls\.gov|census\.gov|bea\.gov|federalreserve\.gov|pbc\.gov\.cn|customs\.gov\.cn|mof\.gov\.cn|miit\.gov\.cn|moe\.gov\.cn|nhc\.gov\.cn|gov\.uk|admin\.ch|bund\.de)$/i;
 const SECONDARY_HINTS = /baike\.|wikipedia\.|zhihu\.|csdn\.|jianshu\.|sohu\.|163\.com|sina\.|qq\.com|ifeng\.|thepaper\.|chinanews|people\.com\.cn|xinhuanet|huanqiu|guancha|toutiao|baijiahao|medium\.com|reddit\.|quora\.|stackexchange|stackoverflow/i;
 const TECH_OFFICIAL = /github\.com|readthedocs\.io|docs\.|developer\.|mozilla\.org|python\.org|pytorch\.org|nodejs\.org|typescriptlang\.org|rust-lang\.org|kernel\.org|rfc-editor\.org|w3\.org|ietf\.org|iso\.org/i;
 
@@ -234,6 +260,13 @@ export function scoreCandidate(cand, route) {
   const isPrimaryDomain = PRIMARY_DOMAINS.test(host);
   const isSecondary = SECONDARY_HINTS.test(host);
   const isTechOfficial = TECH_OFFICIAL.test(host);
+  const officialPublisher = officialPublisherForUrl(cand.url, route.officialPublishers);
+  if (officialPublisher) {
+    score += 12;
+    cand.officialPublisher = officialPublisher.key;
+    if (cand.dateStatus === 'in_range') score += 4;
+    else if (cand.dateStatus === 'outside_range') score -= 3;
+  }
   if (route.type === 'tech') {
     if (isTechOfficial) score += 4;
     if (isSecondary) score -= 2;
@@ -244,11 +277,11 @@ export function scoreCandidate(cand, route) {
     if (isPrimaryDomain) score += 5;
     if (isSecondary) score -= 3;
   }
-  if (route.agencies.some(a => a.sites.some(s => host.endsWith(s)))) score += 6;
+  if (route.agencies.some(a => a.sites.some(s => hostnameMatchesDomain(cand.url, s)))) score += 6;
   if (/\.pdf($|\?)/i.test(cand.url)) score += 1;
   if (cand.doi) score += 3;
   if (cand.oaUrl) score += 2;
-  cand.primaryHint = isPrimaryDomain || isTechOfficial || !!cand.doi;
+  cand.primaryHint = isPrimaryDomain || isTechOfficial || !!cand.doi || !!officialPublisher;
   cand.score = score;
   return cand;
 }
