@@ -95,7 +95,7 @@
             <div class="hero-orb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="m8.5 11 1.8 1.8 3.2-3.6"/></svg></div>
             <span class="welcome-eyebrow">PRIMARY SOURCES · 直连一手来源</span>
             <h1>让每个结论，<span>都有据可查。</span></h1>
-            <p class="welcome-copy">直连一手检索：实时打开论文原文、统计局原表与引语考证页面，<br>给出判定、逐字引文与来源链接。配置模型后可切换 AI 对话模式。</p>
+            <p class="welcome-copy">直连检索不调用 AI 模型、无需任何配置：实时打开论文原文、统计局原表与引语考证页面，<br>给出判定、逐字引文与来源链接。配置模型后可切换 AI 对话模式。</p>
             <div class="suggestions" id="suggestions"></div>
           </section>
           <div class="chat-token-stat" id="chatTokenStat" role="status" hidden></div>
@@ -145,7 +145,7 @@
             <div class="composer-bar">
               <div class="composer-tools">
                 <div class="mode-switch" role="group" aria-label="检索模式">
-                  <button type="button" id="modeDirect" aria-pressed="true" title="无需配置模型，直接检索原始来源">直连检索</button>
+                  <button type="button" id="modeDirect" aria-pressed="true" title="规则化直接检索一手来源：不调用任何 AI 模型，无需配置模型">直连检索（无 AI）</button>
                   <button type="button" id="modeBatch" aria-pressed="false" title="整段多句拆分后逐条直连核查，限并发">批量核查</button>
                   <button type="button" id="modeAi" aria-pressed="false" title="配置模型后，由 AI 对话并自动调用检索工具">AI 对话</button>
                 </div>
@@ -173,7 +173,7 @@
               </div>
             </div>
           </div>
-          <div class="composer-footnote"><span class="privacy-dot" aria-hidden="true"></span><span id="composerHint">直连一手来源 · Enter 发送，Shift+Enter 换行</span></div>
+          <div class="composer-footnote"><span class="privacy-dot" aria-hidden="true"></span><span id="composerHint">不调用 AI · 规则化检索一手来源 · Enter 发送，Shift+Enter 换行</span></div>
         </footer>
       </section>
 
