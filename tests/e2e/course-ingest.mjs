@@ -1,19 +1,22 @@
 import puppeteer from 'puppeteer-core';
 import express from 'express';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { extractBvid as extractServerBvid, mountCourseRoutes } from '../../server/course-ingest.js';
 import { buildCourseBundle, buildLocalCourseNote, buildOutlineSectionsFromPages, extractBvid, formatTs, parseTranscript } from '../../public/src/course-ingest.js';
 import { buildMindmapData } from '../../public/modules/tutor/concept-canvas.js';
-import { buildCourseSearchIndex, buildLocalEvidenceAnswer, searchCourseEvidence, tokenizeCourseText } from '../../public/modules/tutor/course-workspace.js';
+import { buildCourseNoteMarkdown, buildCourseSearchIndex, buildLocalEvidenceAnswer, mergeSynthesizedCourseNote, searchCourseEvidence, tokenizeCourseText } from '../../public/modules/tutor/course-workspace.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const ART = path.join(ROOT, 'artifacts');
+await mkdir(ART, { recursive: true });
 const PORT = 8809;
 const BASE = `http://127.0.0.1:${PORT}/`;
 const BV = 'BV1xx411c7mD';
+const MOCK_MODEL = { id: 'qa-model', name: 'QA Mock', baseUrl: 'https://mock-llm.test/v1', apiKey: 'test-key', model: 'qa-model' };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const R = { pass: [], fail: [] };
 const ok = (name, condition, extra) => (condition ? R.pass : R.fail).push(name + (extra !== undefined ? ` ${JSON.stringify(extra)}` : ''));
@@ -161,7 +164,7 @@ const outlineMeta = {
 };
 const outlineSections = buildOutlineSectionsFromPages(outlineMeta, [1, 2]);
 const outlineNote = buildLocalCourseNote({ meta: outlineMeta, selectedPages: [1, 2], sections: outlineSections, sourceMode: 'outline' });
-ok('node-outline-independent-pages', outlineSections.length === 2 && outlineSections[1].heading === 'P2 · 时域与频域' && outlineNote.sourceMode === 'outline' && outlineNote.chapters.length === 2 && outlineNote.chapters.map(chapter => chapter.page).join(',') === '1,2' && outlineNote.chapters[1].durationLabel === '03:40' && outlineNote.sections[1].jumpUrl.includes('?p=2&t=0'), outlineNote.chapters.map(chapter => chapter.page));
+ok('node-outline-independent-pages', outlineSections.length === 2 && outlineSections[1].heading === 'P2 · 时域与频域' && outlineNote.sourceMode === 'outline' && outlineNote.chapters.length === 2 && outlineNote.chapters.map(chapter => chapter.page).join(',') === '1,2' && outlineNote.chapters[1].durationLabel === '03:40' && outlineNote.sections[1].jumpUrl === `https://www.bilibili.com/video/${BV}?p=2`, outlineNote.chapters.map(chapter => chapter.page));
 ok('node-outline-human-copy', outlineNote.chapters[0].keyPoints[0] === '本集主题：信号与频率（时长 03:30）' && outlineNote.chapters[0].keyPoints[1] === '所属课程：公开速成课！！ · UP 主：公开教师' && outlineNote.chapters[0].keyPoints[2] === '课程简介：课程简介' && outlineNote.chapters[0].keyPoints[3].startsWith('研学指引：') && outlineNote.takeaways.join('|') === 'P1 · 信号与频率（03:30）|P2 · 时域与频域（03:40）' && !outlineNote.chapters.flatMap(chapter => chapter.keyPoints).join(' ').includes('分P序号：'), outlineNote.takeaways);
 const punctuationNote = buildLocalCourseNote({
   meta: { bvid: BV, title: '速成课！！' },
@@ -173,6 +176,62 @@ ok('node-course-sentences-no-punctuation-fragments', punctuationNote.chapters[0]
 const annotatedNote = { ...localNote, annotations: { [localNote.chapters[0].id]: '独特批注口诀' } };
 const annotationHits = searchCourseEvidence(buildCourseSearchIndex(annotatedNote), '独特批注口诀', 1);
 ok('node-course-annotations-indexed', annotationHits.length === 1, annotationHits.map(hit => hit.ts));
+
+const threePageMeta = {
+  bvid: BV, title: '三分P高数课', owner: '测试教师',
+  pages: [{ page: 1, cid: 101, part: '极限', duration: 210 }, { page: 2, cid: 102, part: '导数', duration: 220 }, { page: 3, cid: 103, part: '积分', duration: 190 }],
+};
+const p2Srt = `1\n00:00:00,000 --> 00:00:05,000\n导数是瞬时变化率。\n\n2\n00:01:35,000 --> 00:01:42,000\nP2 导数尖峰表示对应频率分量更强。`;
+const p3Srt = `1\n00:00:00,000 --> 00:00:05,000\n积分 accumulates 面积。\n\n2\n00:01:35,000 --> 00:01:42,000\nP3 积分尖峰表示对应频率分量更强。`;
+const makeMaterial = (page, text, name) => ({ page, name, ext: 'srt', text, timed: true, sections: parseTranscript(text, 'srt') });
+const mixedNote = buildLocalCourseNote({ meta: threePageMeta, selectedPages: [1, 2, 3], sections: [], materials: { 2: makeMaterial(2, p2Srt, 'P2.srt'), 3: makeMaterial(3, p3Srt, 'P3.srt') } });
+ok('node-mixed-page-materials', mixedNote.sourceMode === 'mixed' && mixedNote.chapters.map(chapter => chapter.page).join(',') === '1,2,3' && mixedNote.chapters.map(chapter => chapter.sourceKind).join(',') === 'outline,subtitle,subtitle', mixedNote.chapters.map(chapter => chapter.sourceKind));
+ok('node-same-time-distinct-pages', mixedNote.sections.filter(section => section.startSec === 95).map(section => `${section.page}:${section.jumpUrl}`).join('|') === `2:https://www.bilibili.com/video/${BV}?p=2&t=95|3:https://www.bilibili.com/video/${BV}?p=3&t=95`);
+const mixedIndex = buildCourseSearchIndex(mixedNote);
+const p2Hits = searchCourseEvidence(mixedIndex, 'P2 导数尖峰', 2);
+const p3Hits = searchCourseEvidence(mixedIndex, 'P3 积分尖峰', 2);
+ok('node-qa-page-attribution', p2Hits[0]?.page === 2 && p3Hits[0]?.page === 3 && p2Hits[0]?.jumpUrl.includes('?p=2&t=95') && p3Hits[0]?.jumpUrl.includes('?p=3&t=95'));
+ok('node-directory-not-qa-evidence', searchCourseEvidence(mixedIndex, '极限 分P标题', 4).every(hit => hit.sourceKind !== 'outline'));
+const oldOutlineNote = {
+  ...outlineNote,
+  sections: outlineNote.sections.map(({ sourceKind, sourceName, hasTime, ...section }) => section),
+  chapters: outlineNote.chapters.map(({ sourceKind, sourceName, hasTime, sectionIds, sectionIndexes, ...chapter }) => chapter),
+};
+ok('node-old-outline-not-course-evidence', buildCourseSearchIndex(oldOutlineNote).size === 0 && searchCourseEvidence(buildCourseSearchIndex(oldOutlineNote), '分P标题 课程简介', 4).length === 0);
+const oldTranscriptNote = {
+  ...localNote,
+  sections: localNote.sections.map(({ sourceKind, sourceName, hasTime, jumpUrl, ...section }) => section),
+  chapters: localNote.chapters.map(({ sourceKind, sourceName, hasTime, sectionIds, sectionIndexes, ...chapter }) => chapter),
+};
+ok('node-old-transcript-kept-with-real-link', buildCourseSearchIndex(oldTranscriptNote).chunks.some(chunk => chunk.startSec === 95 && chunk.jumpUrl === `https://www.bilibili.com/video/${BV}?p=2&t=95`));
+const mixedMarkdown = buildCourseNoteMarkdown(mixedNote);
+ok('node-markdown-section-source-links', mixedMarkdown.includes('[P2 · 01:35](https://www.bilibili.com/video/' + BV + '?p=2&t=95)') && mixedMarkdown.includes('[P3 · 01:35](https://www.bilibili.com/video/' + BV + '?p=3&t=95)') && mixedMarkdown.includes('P2 导数尖峰表示对应频率分量更强。'));
+const oldOutlineMarkdown = buildCourseNoteMarkdown(oldOutlineNote);
+ok('node-old-outline-markdown-labeled', oldOutlineMarkdown.includes('AI 预习提纲 · 基于分P标题') && oldOutlineMarkdown.includes(`?p=1`) && !oldOutlineMarkdown.includes('?p=1&t=0'));
+const annotatedMixed = { ...mixedNote, annotations: { [mixedNote.chapters[1].id]: 'P2 精编后批注仍在' } };
+const p2Anchor = mixedNote.sections.find(section => section.page === 2 && section.startSec === 95);
+const mergedModel = mergeSynthesizedCourseNote(annotatedMixed, {
+  summary: '模型只精编了导数。', takeaways: ['导数模型结论'],
+  chapters: [{ id: 'ch1', title: '导数模型精编', page: 2, startSec: 95, ts: '01:35', sectionIds: [p2Anchor.id], rawExcerpt: p2Anchor.text, keyPoints: ['导数模型要点'] }],
+  mindmap: { topic: '模型导图', branches: [] }, glossary: [], reviewCards: [], suggestedQuestions: [],
+});
+ok('node-partial-model-keeps-chapters-and-annotations', mergedModel.chapters.length === 3 && mergedModel.chapters.map(chapter => chapter.id).join('|') === mixedNote.chapters.map(chapter => chapter.id).join('|') && mergedModel.chapters[1].title === '导数模型精编' && mergedModel.annotations[annotatedMixed.chapters[1].id] === 'P2 精编后批注仍在' && mergedModel.mindmap.branches.length === mixedNote.mindmap.branches.length);
+const coursewareNote = buildLocalCourseNote({ meta: threePageMeta, selectedPages: [1, 2, 3], sections: [], materials: { 3: { page: 3, name: '积分课件.pdf', ext: 'pdf', text: '积分课件第一段。\n\n积分课件第二段。', timed: false } } });
+ok('node-untimed-courseware-no-video-seconds', coursewareNote.chapters[2].sourceKind === 'courseware' && coursewareNote.chapters[2].ts === '' && coursewareNote.sections.filter(section => section.page === 3).every(section => !section.jumpUrl));
+const coursewareText = coursewareNote.sections.filter(section => section.page === 3).map(section => section.text).join('\n\n');
+ok('node-untimed-courseware-raw-excerpt-not-duplicated', coursewareNote.chapters[2].rawExcerpt === coursewareText && coursewareNote.chapters[2].rawExcerpt.split('积分课件第一段。').length === 2, coursewareNote.chapters[2].rawExcerpt);
+const coursewareMarkdown = buildCourseNoteMarkdown(coursewareNote);
+ok('node-untimed-courseware-markdown-capsule', coursewareMarkdown.includes(`[P3 · 课件正文](https://www.bilibili.com/video/${BV}?p=3)`) && !coursewareMarkdown.includes('P3 · 查看分P目录') && !coursewareMarkdown.includes('?p=3&t=0'));
+const legacyNote = buildLocalCourseNote({ meta: threePageMeta, selectedPages: [1, 2, 3], sections: [{ index: 1, startSec: 95, ts: '01:35', heading: '旧字幕', text: '旧版归属不明字幕。' }] });
+ok('node-legacy-unknown-page-preserved', legacyNote.chapters[0].rawExcerpt.includes('旧版归属不明字幕') && legacyNote.chapters[0].needsPageConfirmation && legacyNote.sections[0].jumpUrl === '' && buildCourseSearchIndex(legacyNote).chunks[0].jumpUrl === '');
+const initialOutline = buildLocalCourseNote({ meta: threePageMeta, selectedPages: [1, 2, 3], sections: buildOutlineSectionsFromPages(threePageMeta, [1, 2, 3]), sourceMode: 'outline' });
+initialOutline.annotations[initialOutline.chapters[0].id] = 'P1 极限口诀';
+const supplemented = buildLocalCourseNote({ meta: threePageMeta, selectedPages: [1, 2, 3], sections: [], materials: { 2: makeMaterial(2, p2Srt, 'P2.srt') }, previousNote: initialOutline });
+ok('node-supplement-preserves-annotation', supplemented.chapters[0].id === initialOutline.chapters[0].id && supplemented.annotations[supplemented.chapters[0].id] === 'P1 极限口诀');
+const cueTs = seconds => `${String(Math.floor(seconds / 3600)).padStart(2, '0')}:${String(Math.floor(seconds % 3600 / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')},000`;
+const longCues = Array.from({ length: 55 }, (_, index) => `${index + 1}\n${cueTs(index * 100)} --> ${cueTs(index * 100 + 1)}\n长字幕第${index + 1}段。\n`).join('\n');
+const longNote = buildLocalCourseNote({ meta: threePageMeta, selectedPages: [1, 2, 3], sections: [], materials: { 1: makeMaterial(1, longCues, 'P1-long.srt'), 2: makeMaterial(2, p2Srt, 'P2.srt') } });
+ok('node-long-first-page-keeps-later-pages', longNote.sections.filter(section => section.page === 1).length === 40 && longNote.sections.some(section => section.page === 2 && section.startSec === 95) && longNote.chapters.at(-1).page === 3);
 
 const mockCalls = [];
 let mockCourseTitle = '高等数学 · 傅里叶变换';
@@ -259,7 +318,7 @@ try {
   page.on('console', message => {
     if (message.type() === 'error' && !(expectedSynthesisFailure && message.text().includes('503'))) consoleErrors.push(message.text());
   });
-  page.on('pageerror', error => consoleErrors.push(`pageerror: ${error.message}`));
+  page.on('pageerror', error => consoleErrors.push(`pageerror: ${error.stack || error.message}`));
   page.on('response', response => {
     if (response.status() >= 400 && !(expectedSynthesisFailure && response.status() === 503 && response.url().endsWith('/api/course/synthesize'))) badResponses.push(`${response.status()} ${response.url()}`);
   });
@@ -285,10 +344,18 @@ try {
           body: JSON.stringify({ error: '模型暂时不可用' }),
         });
       }
+      const requestBody = JSON.parse(request.postData() || '{}');
       return request.respond({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ ...localNote, ok: true, source: 'model' }),
+        body: JSON.stringify({
+          ...localNote,
+          ok: true,
+          source: 'model',
+          style: requestBody.style,
+          sourceMode: requestBody.sourceMode,
+          chapters: requestBody.sourceMode === 'outline' ? [] : localNote.chapters,
+        }),
       });
     }
     if (pathname === '/api/tutor/turn/stream') {
@@ -310,11 +377,11 @@ try {
   await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadDir });
 
   await page.goto(BASE, { waitUntil: 'networkidle0' });
-  await page.evaluate(() => {
+  await page.evaluate(model => {
     localStorage.clear();
-    localStorage.setItem('llmProfiles', JSON.stringify([{ id: 'qa-model', name: 'QA Mock', baseUrl: 'https://mock-llm.test/v1', apiKey: 'test-key', model: 'qa-model' }]));
+    localStorage.setItem('llmProfiles', JSON.stringify([model]));
     localStorage.setItem('llmActiveId', 'qa-model');
-  });
+  }, MOCK_MODEL);
   await page.reload({ waitUntil: 'networkidle0' });
   await sleep(500);
 
@@ -362,10 +429,16 @@ try {
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
-  await page.type('.ph-course-source-row input', `https://www.bilibili.com/video/${BV}`);
+  await page.$eval('.ph-course-source-row input', (input, bvid) => {
+    input.value = `https://www.bilibili.com/video/${bvid}`;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }, BV);
+  await page.waitForFunction(bvid => document.querySelector('.ph-course-source-row input')?.value === `https://www.bilibili.com/video/${bvid}`, {}, BV);
+  const browserMetaResponse = page.waitForResponse(response => response.url().endsWith('/api/course/bilibili-meta'));
   await page.click('.ph-course-source-row button');
-  await page.waitForSelector('.ph-course-meta', { timeout: 10000 });
-  ok('browser-meta-multip', await page.evaluate(() => document.querySelectorAll('.ph-course-page input').length === 3 && document.querySelector('.ph-course-meta').textContent.includes('数学公开课')));
+  await browserMetaResponse;
+  await page.waitForFunction(() => document.querySelectorAll('.ph-course-page input').length === 3 && document.querySelector('.ph-course-meta')?.textContent.includes('数学公开课'), { timeout: 10000 });
+  ok('browser-meta-multip', await page.evaluate(() => document.querySelectorAll('.ph-course-page input').length === 3 && document.querySelector('.ph-course-meta').textContent.includes('数学公开课')), await page.evaluate(() => ({ pages: document.querySelectorAll('.ph-course-page input').length, meta: document.querySelector('.ph-course-meta')?.textContent })));
   ok('course-pages-class-no-literal', await page.evaluate(() => !!document.querySelector('.ph-course-pages') && !document.body.textContent.includes('ph-course-pages')));
   await page.evaluate(() => {
     const boxes = [...document.querySelectorAll('.ph-course-page input')];
@@ -423,11 +496,7 @@ try {
   }));
 
   await page.evaluate(() => document.querySelector('.nav-item[data-view="learn"]').click());
-  await page.waitForSelector('[data-action="open-course-ingest"]');
-  await page.waitForFunction(() => {
-    const view = document.querySelector('.view-learn');
-    return !!view && !view.classList.contains('view-in-down') && !view.classList.contains('view-in-up');
-  });
+  await page.waitForSelector('[data-action="open-course-ingest"]', { visible: true });
   await page.click('[data-action="open-course-ingest"]');
   await page.waitForSelector('#packHubOverlay.open .ph-course-source');
   await page.click('.ph-course-primary');
@@ -661,6 +730,17 @@ try {
   await page.evaluate(() => document.querySelector('.ph-course-primary')?.click());
   await page.waitForFunction(id => {
     const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    return saved.activeSessionId === id && saved.sessions.filter(session => session.courseNote).length === 1 && !document.querySelector('#packHubOverlay').classList.contains('open');
+  }, {}, firstCourseId);
+  ok('course-reingest-unchanged-reuses-session', await page.evaluate(id => JSON.parse(localStorage.getItem('tutor-module-state')).sessions.filter(session => session.courseNote).length === 1 && JSON.parse(localStorage.getItem('tutor-module-state')).activeSessionId === id, firstCourseId));
+  await page.click('.tutor-chat-header [data-action="open-course-ingest"]');
+  await page.waitForSelector('#packHubOverlay.open .ph-course-source');
+  const recreateResponse = page.waitForResponse(response => response.url().endsWith('/api/course/bilibili-meta'));
+  await page.click('.ph-course-source-row button');
+  await recreateResponse;
+  await page.evaluate(() => document.querySelector('.ph-course-primary')?.click());
+  await page.waitForFunction(id => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
     return saved.activeSessionId !== id && !!saved.sessions?.find(session => session.id === saved.activeSessionId)?.courseNote;
   }, {}, firstCourseId);
   await page.waitForSelector('.course-workspace');
@@ -782,21 +862,52 @@ try {
     const textarea = document.querySelector('.ph-course-textarea');
     textarea.value = '';
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
-    const boxes = [...document.querySelectorAll('.ph-course-page input')];
-    [true, true, false].forEach((checked, index) => { if (boxes[index].checked !== checked) boxes[index].click(); });
   });
+  for (const [index, checked] of [true, true, false].entries()) {
+    const current = await page.evaluate(index => document.querySelectorAll('.ph-course-page input')[index].checked, index);
+    if (current !== checked) await page.evaluate(index => document.querySelectorAll('.ph-course-page input')[index].click(), index);
+    await page.waitForFunction(({ index, checked }) => document.querySelectorAll('.ph-course-page input')[index]?.checked === checked, {}, { index, checked });
+  }
   await page.waitForFunction(() => document.querySelector('.ph-course-primary')?.textContent.includes('按已选 2 个分P进入研学工作台'));
   ok('outline-mode-unlocks-all-actions', await page.evaluate(() => [...document.querySelectorAll('.ph-course-actions button')].every(button => !button.disabled) && document.querySelector('.ph-course-preview .ph-card-head').textContent.includes('已选 2 个分P目录（无字幕模式）')));
+  ok('outline-auto-synthesize-default-checked', await page.evaluate(() => document.querySelector('[data-action="course-auto-synthesize"]')?.checked === true));
+  await page.evaluate(async () => {
+    const store = await import('/src/store.js');
+    store.removeProfile('qa-model');
+    [...document.querySelectorAll('.ph-imp-tab')].find(button => button.textContent === '错题导入')?.click();
+  });
+  await page.waitForSelector('.ph-textarea');
+  await page.evaluate(() => [...document.querySelectorAll('.ph-imp-tab')].find(button => button.textContent === '网课收课')?.click());
+  await page.waitForSelector('.ph-course-source');
+  ok('outline-no-model-hides-auto-synthesize', await page.evaluate(() => !document.querySelector('[data-action="course-auto-synthesize"]')));
+  await page.evaluate(async model => {
+    const store = await import('/src/store.js');
+    store.upsertProfile(model);
+    [...document.querySelectorAll('.ph-imp-tab')].find(button => button.textContent === '错题导入')?.click();
+  }, MOCK_MODEL);
+  await page.waitForSelector('.ph-textarea');
+  await page.evaluate(() => [...document.querySelectorAll('.ph-imp-tab')].find(button => button.textContent === '网课收课')?.click());
+  await page.waitForSelector('[data-action="course-auto-synthesize"]');
+  ok('outline-model-restored-auto-synthesize-checked', await page.evaluate(() => document.querySelector('[data-action="course-auto-synthesize"]')?.checked === true));
+  await page.evaluate(() => {
+    const checkbox = document.querySelector('[data-action="course-auto-synthesize"]');
+    if (checkbox?.checked) checkbox.click();
+  });
   const outlinePreviewLinks = await page.evaluate(() => [...document.querySelectorAll('.ph-course-preview a.ph-course-ts')].map(link => link.href));
-  ok('outline-preview-page-links', outlinePreviewLinks.length === 2 && outlinePreviewLinks[0].includes('?p=1&t=0') && outlinePreviewLinks[1].includes('?p=2&t=0'), outlinePreviewLinks);
+  ok('outline-preview-page-links', outlinePreviewLinks.length === 2 && outlinePreviewLinks[0] === `https://www.bilibili.com/video/${BV}?p=1` && outlinePreviewLinks[1] === `https://www.bilibili.com/video/${BV}?p=2`, outlinePreviewLinks);
+  const synthesisBeforeOutline = synthesisRequests.length;
   await page.click('[data-action="course-outline-enter"]');
-  await page.waitForFunction(() => document.querySelector('.course-workspace')?.textContent.includes('公开分P目录'));
+  await page.waitForFunction(() => document.querySelector('.course-workspace')?.textContent.includes('高等数学速成课！！') && document.querySelector('.course-workspace')?.textContent.includes('公开分P目录'));
   await page.waitForSelector('.course-ws-chapter-heading a.course-ws-page-link');
-  ok('outline-workspace-two-chapters', await page.evaluate(() => {
+  ok('outline-workspace-two-chapters', await page.evaluate(bvid => {
     const workspace = document.querySelector('.course-workspace');
     const links = [...workspace.querySelectorAll('.course-ws-chapter-heading a.course-ws-page-link')].map(link => link.href);
-    return workspace.querySelectorAll('[data-course-chapter]').length === 2 && links.length === 1 && links[0].includes('?p=1&t=0') && workspace.textContent.includes('公开分P目录') && !workspace.textContent.includes('[object Object]');
-  }));
+    return workspace.querySelectorAll('[data-course-chapter]').length === 2 && links.length === 1 && links[0] === `https://www.bilibili.com/video/${bvid}?p=1` && workspace.textContent.includes('公开分P目录') && !workspace.textContent.includes('[object Object]');
+  }, BV));
+  ok('outline-auto-synthesize-unchecked-does-not-trigger', synthesisRequests.length === synthesisBeforeOutline && await page.evaluate(() => {
+    const note = JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions?.find(item => item.id === JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId)?.courseNote;
+    return note?.autoSynthesize === false && !!document.querySelector('[data-action="course-outline-synthesize"]');
+  }), synthesisRequests.length - synthesisBeforeOutline);
   const outlineCopyCheck = await page.evaluate(() => {
     const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
     const note = saved.sessions?.find(item => item.id === saved.activeSessionId)?.courseNote;
@@ -818,11 +929,11 @@ try {
     const buttons = [...rail.querySelectorAll('.course-ws-chapter')];
     return rail.querySelectorAll('a.course-ws-page-link').length === 0 && buttons.map(button => button.querySelector('.course-ws-chapter-ts')?.textContent).join('|') === 'P1 · 03:30|P2 · 03:40' && buttons.map(button => button.querySelector('.course-ws-chapter-title')?.textContent).join('|') === '信号与频率|时域与频域';
   }));
-  ok('outline-heading-single-bilibili-link', await page.evaluate(() => {
+  ok('outline-heading-single-bilibili-link', await page.evaluate(bvid => {
     const heading = document.querySelector('.course-ws-chapter-heading');
     const links = [...heading.querySelectorAll('a.course-ws-page-link')];
-    return links.length === 1 && links[0].href.includes('?p=1&t=0') && links[0].textContent === 'P1 · 03:30 ↗' && heading.querySelectorAll('.course-ws-timestamp').length === 0;
-  }));
+    return links.length === 1 && links[0].href === `https://www.bilibili.com/video/${bvid}?p=1` && links[0].textContent === 'P1 · 查看分P目录' && heading.querySelectorAll('.course-ws-timestamp').length === 0;
+  }, BV), await page.evaluate(() => ({ title: document.querySelector('.course-ws-chapter-heading h3')?.textContent, links: [...document.querySelectorAll('.course-ws-chapter-heading a.course-ws-page-link')].map(link => ({ href: link.href, text: link.textContent })), timestamps: document.querySelectorAll('.course-ws-chapter-heading .course-ws-timestamp').length })));
   const outlineSavedPages = await page.evaluate(() => {
     const session = JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions?.find(item => item.courseNote?.sourceMode === 'outline');
     return session?.courseNote?.chapters?.map(chapter => chapter.page) || [];
@@ -830,7 +941,7 @@ try {
   ok('outline-session-pages-persisted', outlineSavedPages.join(',') === '1,2', outlineSavedPages);
   await page.evaluate(() => [...document.querySelectorAll('.course-ws-chapter')][1]?.click());
   const secondChapterLink = await page.$eval('.course-ws-chapter-heading a.course-ws-page-link', link => link.href);
-  ok('outline-second-chapter-page-link', secondChapterLink.includes('?p=2&t=0'), secondChapterLink);
+  ok('outline-second-chapter-page-link', secondChapterLink === `https://www.bilibili.com/video/${BV}?p=2`, secondChapterLink);
   await page.evaluate(() => [...document.querySelectorAll('.course-ws-style')].find(button => button.textContent === '学术严谨')?.click());
   await page.waitForFunction(() => document.querySelector('.course-ws-style.active')?.textContent === '学术严谨');
   ok('outline-style-preserves-pages', await page.evaluate(() => {
@@ -842,6 +953,83 @@ try {
     return { transform: style.textTransform, spacing: style.letterSpacing, margin: style.marginBottom };
   });
   ok('chapter-heading-no-global-uppercase', chapterHeadingStyle.transform === 'none' && (chapterHeadingStyle.spacing === '0px' || chapterHeadingStyle.spacing === 'normal') && chapterHeadingStyle.margin === '0px', chapterHeadingStyle);
+  ok('outline-chapter-inline-ai-cta-visible', await page.evaluate(() => {
+    const cta = document.querySelector('.course-ws-outline-cta');
+    const primary = cta?.querySelector('[data-action="course-outline-synthesize"]');
+    const supplement = cta?.querySelector('[data-action="course-outline-supplement"]');
+    return primary?.textContent === '立即 AI 深度精编本课' && supplement?.textContent === '补充字幕 / 课件'
+      && cta?.textContent.includes('合规说明：浏览器扩展可一键带入本机可见官方字幕');
+  }));
+  const ctaOverflows = [];
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    await page.setViewport({ width, height });
+    await page.$eval('.course-ws-outline-cta', node => node.scrollIntoView({ block: 'center' }));
+    await sleep(150);
+    const geometry = await page.evaluate(() => {
+      const cta = document.querySelector('.course-ws-outline-cta');
+      const workspace = document.querySelector('.course-workspace');
+      const rect = cta.getBoundingClientRect();
+      const buttons = [...cta.querySelectorAll('button')].map(button => {
+        const box = button.getBoundingClientRect();
+        return { left: box.left, right: box.right, width: box.width };
+      });
+      return {
+        viewport: window.innerWidth,
+        docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+        workspaceOverflow: workspace.scrollWidth - workspace.clientWidth,
+        ctaLeft: rect.left,
+        ctaRight: rect.right,
+        buttons,
+      };
+    });
+    if (geometry.docOverflow > 1 || geometry.workspaceOverflow > 1 || geometry.ctaLeft < 0 || geometry.ctaRight > width + 1
+      || geometry.buttons.some(button => button.left < 0 || button.right > width + 1 || button.width <= 0)) ctaOverflows.push({ width, ...geometry });
+    await page.screenshot({ path: path.join(ART, `course-outline-cta-${width}x${height}.png`) });
+  }
+  ok('outline-chapter-cta-no-h-overflow-desktop-mobile', ctaOverflows.length === 0, ctaOverflows);
+  await page.setViewport({ width: 1440, height: 900 });
+  await page.evaluate(async () => {
+    const store = await import('/src/store.js');
+    store.removeProfile('qa-model');
+    document.querySelector('[data-action="course-outline-synthesize"]')?.click();
+  });
+  await page.waitForSelector('#llmOverlay.open');
+  ok('outline-chapter-ai-cta-no-model-opens-settings', synthesisRequests.length === synthesisBeforeOutline && await page.evaluate(() => document.querySelector('.course-ws-status')?.textContent === '配置模型后即可按分P大纲生成核心公式、定理与导图'), synthesisRequests.length - synthesisBeforeOutline);
+  await page.evaluate(() => document.getElementById('llmCancel').click());
+  await page.evaluate(async model => {
+    const store = await import('/src/store.js');
+    store.upsertProfile(model);
+  }, MOCK_MODEL);
+  await page.click('[data-action="course-outline-supplement"]');
+  await page.waitForSelector('#packHubOverlay.open [data-action="course-auto-synthesize"]');
+  ok('outline-chapter-supplement-opens-course-ingest', await page.evaluate(() => !!document.querySelector('#packHubOverlay.open .ph-course-source')));
+  await page.evaluate(() => {
+    const checkbox = document.querySelector('[data-action="course-auto-synthesize"]');
+    if (checkbox && !checkbox.checked) checkbox.click();
+  });
+  ok('outline-auto-synthesize-checkbox-enabled-before-enter', await page.evaluate(() => document.querySelector('[data-action="course-auto-synthesize"]')?.checked === true));
+  const autoSynthesisResponse = page.waitForResponse(response => response.url().endsWith('/api/course/synthesize'));
+  await page.click('.ph-course-primary');
+  await autoSynthesisResponse;
+  await page.waitForFunction(() => document.querySelector('.course-ws-status')?.textContent.includes('AI 精编完成'));
+  const autoCourseId = await page.evaluate(() => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId);
+  ok('outline-auto-synthesize-triggers-once-and-clears-flag', synthesisRequests.length === synthesisBeforeOutline + 1 && await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    return saved.sessions?.find(session => session.id === saved.activeSessionId)?.courseNote?.autoSynthesize === false;
+  }), synthesisRequests.length - synthesisBeforeOutline);
+  await page.click('[data-action="back-welcome"]');
+  await page.waitForSelector('.tutor-welcome');
+  await page.evaluate(id => document.querySelector(`[data-session="${id}"]`)?.click(), autoCourseId);
+  await page.waitForFunction(id => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId === id && !!document.querySelector('.course-workspace'), {}, autoCourseId);
+  await sleep(200);
+  ok('outline-auto-synthesize-remount-does-not-repeat', synthesisRequests.length === synthesisBeforeOutline + 1, synthesisRequests.length - synthesisBeforeOutline);
+  await page.evaluate(() => [...document.querySelectorAll('.course-ws-style')].find(button => button.textContent === '学术严谨')?.click());
+  await page.waitForSelector('[data-action="course-outline-synthesize"]');
+  const ctaSynthesisResponse = page.waitForResponse(response => response.url().endsWith('/api/course/synthesize'));
+  await page.click('[data-action="course-outline-synthesize"]');
+  await ctaSynthesisResponse;
+  await page.waitForFunction(() => document.querySelector('.course-ws-status')?.textContent.includes('AI 精编完成'));
+  ok('outline-chapter-ai-cta-triggers-synthesis', synthesisRequests.length === synthesisBeforeOutline + 2 && JSON.parse(synthesisRequests.at(-1).body).sourceMode === 'outline' && await page.evaluate(() => !document.querySelector('.course-ws-outline-cta')), synthesisRequests.length - synthesisBeforeOutline);
 
   await page.click('.tutor-studio-bar [data-action="open-course-ingest"]');
   await page.waitForSelector('#packHubOverlay.open .ph-course-source');
@@ -892,9 +1080,158 @@ try {
   ok('course-mobile-return-and-restore', await page.evaluate(() => !document.querySelector('.tutor-welcome') && !!document.querySelector('.course-workspace') && !!document.querySelector(`[data-session="${JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId}"]`)));
   await page.setViewport({ width: 1440, height: 900 });
 
+  const postExtensionImport = data => page.evaluate(data => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      window.removeEventListener('message', onMessage);
+      reject(new Error('extension import ack timeout'));
+    }, 10000);
+    const onMessage = event => {
+      if (event.source !== window || event.data?.type !== 'ESH_EXTENSION_COURSE_IMPORT_ACK') return;
+      clearTimeout(timer);
+      window.removeEventListener('message', onMessage);
+      resolve({ ...event.data, origin: event.origin });
+    };
+    window.addEventListener('message', onMessage);
+    window.postMessage({ type: 'ESH_EXTENSION_COURSE_IMPORT', ...data }, window.location.origin);
+  }), data);
+  const bridgePages = [
+    { page: 1, cid: 101, part: '信号与频率', duration: 210, cookie: 'discard-page-cookie' },
+    { page: 2, cid: 102, part: '时域与频域', duration: 220, headers: { authorization: 'discard' } },
+  ];
+  const bridgeMeta = { bvid: BV, title: '扩展桥纯目录', owner: '扩展桥教师', desc: '公开目录', duration: 430, url: 'https://evil.example/steal', pages: bridgePages, selectedPages: [], token: 'discard-token' };
+  const bridgeUtf8Limits = await page.evaluate(async () => {
+    const { sanitizeExtensionCourseImport } = await import('/src/pack-hub.js');
+    const sanitize = text => sanitizeExtensionCourseImport({
+      bvid: 'BV1xx411c7mD',
+      materials: { 1: { page: 1, name: '字幕.srt', ext: 'srt', text } },
+    }).materials[1].text;
+    const encoder = new TextEncoder();
+    const exact = '😀'.repeat(30720);
+    const multibyte = '中'.repeat(50000) + '😀'.repeat(10000);
+    const partialBoundary = 'a'.repeat(122879) + '😀';
+    const exactResult = sanitize(exact);
+    const multibyteResult = sanitize(multibyte);
+    const partialResult = sanitize(partialBoundary);
+    return {
+      exactBytes: encoder.encode(exactResult).length,
+      multibyteBytes: encoder.encode(multibyteResult).length,
+      partialBytes: encoder.encode(partialResult).length,
+      exactUnchanged: exactResult === exact,
+      noReplacement: ![exactResult, multibyteResult, partialResult].some(text => text.includes('\ufffd')),
+      partialPreserved: partialResult === 'a'.repeat(122879),
+      multibyteEndsCleanly: /[\u4e00-\u9fff😀]$/u.test(multibyteResult),
+    };
+  });
+  ok('extension-bridge-utf8-limit-exact-120-kib', bridgeUtf8Limits.exactBytes === 122880 && bridgeUtf8Limits.exactUnchanged, bridgeUtf8Limits);
+  ok('extension-bridge-utf8-limit-multibyte', bridgeUtf8Limits.multibyteBytes <= 122880 && bridgeUtf8Limits.noReplacement && bridgeUtf8Limits.multibyteEndsCleanly, bridgeUtf8Limits);
+  ok('extension-bridge-utf8-limit-partial-character', bridgeUtf8Limits.partialBytes === 122879 && bridgeUtf8Limits.partialPreserved && bridgeUtf8Limits.noReplacement, bridgeUtf8Limits);
+  const bridgeRequestsBefore = mockedRequests.length;
+  const bridgeOutlineAck = await postExtensionImport(bridgeMeta);
+  ok('extension-bridge-valid-outline-ack', bridgeOutlineAck.ok === true && bridgeOutlineAck.bvid === BV && bridgeOutlineAck.origin === await page.evaluate(() => window.location.origin), bridgeOutlineAck);
+  await page.waitForFunction(bvid => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    return saved.activeSessionId && saved.sessions?.find(session => session.id === saved.activeSessionId)?.courseNote?.bvid === bvid;
+  }, {}, BV);
+  ok('extension-bridge-outline-local-workspace', await page.evaluate(bvid => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    const note = saved.sessions?.find(session => session.id === saved.activeSessionId)?.courseNote;
+    return note?.sourceMode === 'outline' && note.pages.map(page => page.page).join(',') === '1,2'
+      && note.url === `https://www.bilibili.com/video/${bvid}` && note.materials.length === 0
+      && !!document.querySelector('.course-workspace') && !JSON.stringify(note).includes('evil.example') && !JSON.stringify(note).includes('discard-token');
+  }, BV));
+  const bridgeSubtitleData = {
+    ...bridgeMeta,
+    title: '桥'.repeat(260),
+    owner: '师'.repeat(130),
+    desc: '简'.repeat(430),
+    pages: [bridgePages[0]],
+    selectedPages: [1],
+    materials: [{
+      page: 1, name: '课'.repeat(130), ext: 'srt', text: srt,
+      cookie: 'discard-material-cookie', cookies: { session: 'discard' }, token: 'discard-material-token', authorization: 'discard', headers: { cookie: 'discard' },
+    }],
+  };
+  const bridgeSubtitleAck = await postExtensionImport(bridgeSubtitleData);
+  ok('extension-bridge-valid-subtitle-ack', bridgeSubtitleAck.ok === true && bridgeSubtitleAck.bvid === BV, bridgeSubtitleAck);
+  await page.waitForFunction(() => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    return saved.sessions?.find(session => session.id === saved.activeSessionId)?.courseNote?.sections?.some(section => section.sourceKind === 'subtitle' && section.startSec === 95);
+  });
+  const bridgeSubtitleNote = await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    const session = saved.sessions?.find(item => item.id === saved.activeSessionId);
+    const note = session?.courseNote;
+    const forbiddenKeys = [];
+    const visit = value => {
+      if (!value || typeof value !== 'object') return;
+      for (const [key, child] of Object.entries(value)) {
+        if (['cookie', 'cookies', 'token', 'authorization', 'headers'].includes(key.toLowerCase())) forbiddenKeys.push(key);
+        visit(child);
+      }
+    };
+    visit(note);
+    return { id: session?.id, note, forbiddenKeys };
+  });
+  ok('extension-bridge-subtitle-parsed-and-whitelisted', bridgeSubtitleNote.note?.title.length <= 160 && bridgeSubtitleNote.note.owner.length <= 120
+    && bridgeSubtitleNote.note.sections.some(section => section.ts === '01:35' && section.hasTime === true)
+    && bridgeSubtitleNote.note.materials[0].name.length <= 120 && bridgeSubtitleNote.note.materials[0].sections.length === 3
+    && bridgeSubtitleNote.note.url === `https://www.bilibili.com/video/${BV}` && bridgeSubtitleNote.forbiddenKeys.length === 0
+    && !JSON.stringify(bridgeSubtitleNote.note).includes('discard-'), { title: bridgeSubtitleNote.note?.title.length, forbiddenKeys: bridgeSubtitleNote.forbiddenKeys });
+  const bridgeSessionCount = await page.evaluate(() => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions.length);
+  const bridgeUpdateAck = await postExtensionImport({
+    ...bridgeMeta,
+    title: '扩展桥同会话更新',
+    pages: [bridgePages[0]],
+    selectedPages: [1],
+    sessionId: bridgeSubtitleNote.id,
+    materials: {
+      1: { name: '更新课件.txt', ext: 'txt', text: '更新后的无时间课件正文。', cookie: 'discard' },
+      cookies: { session: 'discard' },
+      authorization: 'discard',
+    },
+  });
+  ok('extension-bridge-update-ack', bridgeUpdateAck.ok === true, bridgeUpdateAck);
+  await page.waitForFunction(({ id, count }) => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    const note = saved.sessions?.find(session => session.id === id)?.courseNote;
+    return saved.activeSessionId === id && saved.sessions.length === count && note?.sections?.[0]?.text === '更新后的无时间课件正文。';
+  }, {}, { id: bridgeSubtitleNote.id, count: bridgeSessionCount });
+  ok('extension-bridge-same-session-updates-without-duplicate', await page.evaluate(({ id, count }) => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    const note = saved.sessions?.find(session => session.id === id)?.courseNote;
+    return saved.sessions.length === count && note.sections[0].sourceKind === 'courseware'
+      && note.sections[0].hasTime === false && Object.keys(note.materials[0]).join(',') === 'page,name,ext,text,sections,timed';
+  }, { id: bridgeSubtitleNote.id, count: bridgeSessionCount }));
+  const invalidBridgeCases = [
+    { name: 'invalid-bvid', data: { ...bridgeMeta, bvid: 'BV123' } },
+    { name: 'malicious-page', data: { ...bridgeMeta, pages: [{ page: 0, cid: 1, part: '非法分P', duration: 1 }] } },
+    { name: 'malicious-material', data: { ...bridgeMeta, materials: [{ page: 1, name: 'x.pdf', ext: 'pdf', text: '非法材料' }] } },
+    { name: 'too-many-pages', data: { ...bridgeMeta, pages: Array.from({ length: 201 }, (_, index) => ({ page: index + 1, cid: index, part: 'P', duration: 0 })) } },
+  ];
+  for (const testCase of invalidBridgeCases) {
+    const before = await page.evaluate(() => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions.length);
+    const ack = await postExtensionImport(testCase.data);
+    ok(`extension-bridge-rejects-${testCase.name}`, ack.ok === false && ack.error === '无效的课程数据格式' && await page.evaluate(() => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions.length) === before, ack);
+  }
+  const foreignSourceState = await page.evaluate(async () => {
+    const before = JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions.length;
+    window.__foreignSourceAck = 0;
+    const onMessage = event => { if (event.data?.type === 'ESH_EXTENSION_COURSE_IMPORT_ACK') window.__foreignSourceAck++; };
+    window.addEventListener('message', onMessage);
+    window.dispatchEvent(new MessageEvent('message', {
+      source: null,
+      data: { type: 'ESH_EXTENSION_COURSE_IMPORT', bvid: 'BV1xx411c7mD', title: '伪造来源', pages: [] },
+    }));
+    await new Promise(resolve => setTimeout(resolve, 150));
+    window.removeEventListener('message', onMessage);
+    return { before, after: JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions.length, ack: window.__foreignSourceAck };
+  });
+  ok('extension-bridge-rejects-foreign-message-source', foreignSourceState.before === foreignSourceState.after && foreignSourceState.ack === 0, foreignSourceState);
+  ok('extension-bridge-never-calls-course-backend', mockedRequests.length === bridgeRequestsBefore, mockedRequests.length - bridgeRequestsBefore);
+
   ok('zero-console-errors', consoleErrors.length === 0, [...new Set(consoleErrors)]);
   ok('zero-4xx-5xx', badResponses.length === 0, [...new Set(badResponses)]);
-  ok('browser-api-mocked', mockedRequests.length === 2, mockedRequests.length);
+  ok('browser-api-mocked', mockedRequests.length === 3, mockedRequests.length);
 
   const wave7hSources = await Promise.all([
     'public/modules/tutor/tutor-view.js',
@@ -906,7 +1243,7 @@ try {
 
   const swText = await (await fetch(BASE + 'sw.js')).text();
   const shellBlock = swText.slice(swText.indexOf('SHELL_ASSETS'), swText.indexOf('];'));
-  ok('sw-v11-course-assets', swText.includes("VERSION = 'quiz-views-v11'") && shellBlock.includes('/src/course-ingest.js') && shellBlock.includes('/modules/tutor/course-workspace.js') && shellBlock.includes('/src/chat-rail.js') && !/[\w-]+\.json/.test(shellBlock));
+  ok('sw-course-assets', /VERSION = 'quiz-views-v\d+'/.test(swText) && shellBlock.includes('/src/course-ingest.js') && shellBlock.includes('/modules/tutor/course-workspace.js') && shellBlock.includes('/src/chat-rail.js') && !/[\w-]+\.json/.test(shellBlock));
 } catch (error) {
   const failureState = await page?.evaluate(() => ({
     activeSessionId: JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId,
@@ -917,9 +1254,13 @@ try {
     viewport: window.innerWidth,
     collapsed: document.querySelector('.tutor-layout')?.classList.contains('left-collapsed'),
     activeCourseNote: !!JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions?.find(session => session.id === JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId)?.courseNote,
+    autoSynthesize: JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions?.find(session => session.id === JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId)?.courseNote?.autoSynthesize,
+    autoCheckbox: document.querySelector('[data-action="course-auto-synthesize"]')?.checked,
     workspaceHeight: document.querySelector('.tutor-course-workspace')?.getBoundingClientRect().height,
+    courseStatus: document.querySelector('.ph-course-result')?.textContent,
+    previewCount: document.querySelectorAll('.ph-course-preview-item').length,
   })).catch(() => null);
-  ok('browser-suite-no-exception', false, `${error.stack || error.message}\n${JSON.stringify(failureState)}`);
+  ok('browser-suite-no-exception', false, `${error.stack || error.message}\n${JSON.stringify(failureState)}\n${JSON.stringify(consoleErrors)}`);
 } finally {
   await browser?.close().catch(() => {});
   await new Promise(resolve => {

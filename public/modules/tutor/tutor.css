@@ -618,7 +618,7 @@ body.light .tutor-root {
 .tutor-root .course-ws-takeaways ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 20px; padding-left: 20px; color: var(--text-secondary); font-size: 12px; line-height: 1.65; }
 .tutor-root .course-ws-takeaways li::marker { color: var(--brand); font-variant-numeric: tabular-nums; }
 .tutor-root .course-ws-lecture { padding-top: 10px; }
-.tutor-root .course-ws-lecture-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.tutor-root .course-ws-lecture-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .tutor-root .course-ws-search-label { display: flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: 10px; }
 .tutor-root .course-ws-lecture-search { width: min(330px, 55vw); padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; outline: none; background: var(--input-bg); color: var(--text); font: inherit; font-size: 11px; }
 .tutor-root .course-ws-lecture-search:focus { border-color: var(--brand-line); }
@@ -643,12 +643,33 @@ body.light .tutor-root {
 .tutor-root .course-ws-timestamp { color: var(--brand); font-family: var(--mono); font-size: 10px; white-space: nowrap; }
 .tutor-root .course-ws-page-link { flex: 0 0 auto; padding: 1px 7px; border: 1px solid var(--brand-line); border-radius: 999px; background: var(--brand-soft); color: var(--brand); font-family: var(--mono); font-size: 10px; white-space: nowrap; }
 .tutor-root .course-ws-outline-note { max-width: 430px; color: var(--text-muted); font-size: 10px; line-height: 1.6; text-align: right; }
+.tutor-root .course-ws-source-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; color: var(--text-muted); font-size: 10px; }
+.tutor-root .course-ws-excerpt { padding: 9px 0; border-bottom: 1px solid var(--border); }
+.tutor-root .course-ws-excerpt:last-child { border-bottom: 0; }
+.tutor-root .course-ws-excerpt-meta { display: flex; align-items: center; gap: 9px; margin-bottom: 5px; }
+.tutor-root .course-ws-excerpt-text { margin-top: 0; color: var(--text-secondary); font-size: 12px; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tutor-root .course-ws-evidence-source { color: var(--text-muted); font-size: 10px; }
 .tutor-root .course-ws-chapter-detail section { padding: 10px 0; border-top: 1px solid var(--border); }
 .tutor-root .course-ws-chapter-detail h4 { margin-bottom: 7px; color: var(--text-muted); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
 .tutor-root .course-ws-points ul,
 .tutor-root .course-ws-pitfalls ul { display: grid; gap: 6px; padding-left: 18px; color: var(--text-secondary); font-size: 12px; line-height: 1.75; }
 .tutor-root .course-ws-points li::marker,
 .tutor-root .course-ws-pitfalls li::marker { color: var(--brand); }
+.tutor-root .course-ws-outline-cta {
+  display: grid; gap: 9px; margin: 2px 0 12px; padding: 14px;
+  border: 1px solid var(--brand-line); border-radius: 12px; background: var(--brand-soft);
+}
+.tutor-root .course-ws-outline-actions { display: flex; align-items: center; justify-content: center; gap: 9px; flex-wrap: wrap; }
+.tutor-root .course-ws-outline-actions .course-ws-primary { min-height: 38px; padding: 9px 16px; font-size: 12px; }
+.tutor-root .course-ws-outline-actions .course-ws-secondary { min-height: 38px; padding: 9px 13px; }
+.tutor-root .course-ws-outline-compliance { color: var(--text-muted); font-size: 10px; line-height: 1.65; text-align: center; overflow-wrap: anywhere; }
+#packHubOverlay .ph-course-auto-synth {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 7px;
+  margin-top: 8px; padding: 7px 9px; cursor: pointer; border: 1px solid var(--border);
+  border-radius: 9px; background: var(--surface-soft); color: var(--text-secondary); font-size: 10.5px;
+}
+#packHubOverlay .ph-course-auto-synth input { width: 14px; height: 14px; accent-color: var(--brand); }
+#packHubOverlay .ph-course-auto-synth > span { min-width: 0; overflow-wrap: anywhere; }
 .tutor-root .course-ws-formula { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 12px; padding: 6px 0; font-size: 12px; }
 .tutor-root .course-ws-formula strong { color: var(--text); font-weight: 600; }
 .tutor-root .course-ws-formula-expr { color: var(--text-secondary); line-height: 1.7; overflow-wrap: anywhere; }
@@ -736,7 +757,8 @@ body.light .tutor-root {
   .tutor-root .course-ws-glossary-row { grid-template-columns: 150px minmax(0, 1fr); }
 }
 @media (max-width: 560px) {
-  .tutor-root .course-ws-controls { align-items: flex-start; }
+  .tutor-root .course-ws-controls { align-items: flex-start; width: 100%; }
+  .tutor-root .course-ws-controls > .course-ws-secondary { order: -1; border-color: var(--brand-line); color: var(--brand); }
   .tutor-root .course-ws-styles { gap: 1px; }
   .tutor-root .course-ws-style { padding: 5px 7px; }
   .tutor-root .course-ws-tabs { gap: 13px; overflow-x: auto; }

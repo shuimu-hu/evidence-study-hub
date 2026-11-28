@@ -124,6 +124,10 @@ function normalizeSourceSections(sections, sourceMode = 'transcript') {
       ts: formatSynthesisTimestamp(startSec),
       heading: cleanText(section.heading || section.title, 120),
       page: cleanDuration(section.page) || null,
+      sourceKind: ['outline', 'subtitle', 'courseware', 'legacy'].includes(section.sourceKind) ? section.sourceKind : 'subtitle',
+      sourceName: cleanText(section.sourceName, 200),
+      hasTime: section.hasTime !== false,
+      needsPageConfirmation: section.needsPageConfirmation === true || (!cleanDuration(section.page) && sourceMode !== 'outline'),
       text,
     };
   }).filter(Boolean);
@@ -139,13 +143,17 @@ function resolveSourceAnchor(raw, sections, label = '', parentSource = null) {
   const requestedPage = cleanDuration(raw?.page ?? parentSource?.page);
   const pageSources = requestedPage ? sections.filter(section => section.page === requestedPage) : [];
   const candidates = pageSources.length ? pageSources : sections;
+  const anchor = section => ({
+    ...section,
+    needsPageConfirmation: !requestedPage && candidates.filter(item => item.startSec === section.startSec && item.page !== section.page).length > 0,
+  });
   const tsSeconds = parseSynthesisTimestamp(raw?.ts);
   const rawStart = Number(raw?.startSec);
   const explicit = Number.isSafeInteger(rawStart) && rawStart >= 0 ? rawStart : tsSeconds;
   if (explicit !== null) {
-    return candidates.reduce((best, section) => Math.abs(section.startSec - explicit) < Math.abs(best.startSec - explicit) ? section : best, candidates[0]);
+    return anchor(candidates.reduce((best, section) => Math.abs(section.startSec - explicit) < Math.abs(best.startSec - explicit) ? section : best, candidates[0]));
   }
-  if (raw?.ts !== undefined || raw?.startSec !== undefined) return parentSource || candidates[0];
+  if (raw?.ts !== undefined || raw?.startSec !== undefined) return anchor(parentSource || candidates[0]);
   const terms = labelTerms(label);
   let best = parentSource || candidates[0];
   let bestScore = -1;
@@ -157,7 +165,7 @@ function resolveSourceAnchor(raw, sections, label = '', parentSource = null) {
       bestScore = score;
     }
   }
-  return best;
+  return anchor(best);
 }
 
 function cleanStringArray(value, maxItems, maxLength) {
@@ -177,9 +185,13 @@ function normalizeMindmapNode(raw, sections, depth, maxChildren, parentSource = 
     : [];
   return {
     label,
-    ts: source.ts,
+    ts: source.hasTime === false ? '' : source.ts,
     startSec: source.startSec,
     page: source.page,
+    sourceKind: source.sourceKind,
+    sourceName: source.sourceName,
+    hasTime: source.hasTime,
+    needsPageConfirmation: source.needsPageConfirmation,
     detail: cleanText(raw.detail || raw.description, 500),
     children,
   };
@@ -205,8 +217,12 @@ export function normalizeSynthesizedNote(raw, sections, { title = '网课讲义'
         id: `ch${index + 1}`,
         title: chapterTitle,
         startSec: source.startSec,
-        ts: source.ts,
+        ts: source.hasTime === false ? '' : source.ts,
         page: source.page,
+        sourceKind: source.sourceKind,
+        sourceName: source.sourceName,
+        hasTime: source.hasTime,
+        needsPageConfirmation: source.needsPageConfirmation,
         keyPoints: cleanStringArray(chapter.keyPoints, 10, 800),
         formulas: (Array.isArray(chapter.formulas) ? chapter.formulas : []).slice(0, 10)
           .filter(formula => formula && typeof formula === 'object')
@@ -214,6 +230,7 @@ export function normalizeSynthesizedNote(raw, sections, { title = '网课讲义'
           .filter(formula => formula.name && formula.expr),
         pitfalls: cleanStringArray(chapter.pitfalls, 8, 500),
         rawExcerpt: source.text,
+        sectionIds: [source.id],
       };
     }).filter(Boolean);
   if (!chapters.length) throw synthesisError('模型未生成有效的分章讲义。', 502);
@@ -256,7 +273,7 @@ export function normalizeSynthesizedNote(raw, sections, { title = '网课讲义'
     const term = cleanText(item.term, 120);
     if (!term) return null;
     const source = resolveSourceAnchor(item, sources, term);
-    return { term, definition: cleanText(item.definition, 700), ts: source.ts, startSec: source.startSec, page: source.page };
+    return { term, definition: cleanText(item.definition, 700), ts: source.hasTime === false ? '' : source.ts, startSec: source.startSec, page: source.page, sourceKind: source.sourceKind, hasTime: source.hasTime, needsPageConfirmation: source.needsPageConfirmation };
   }).filter(Boolean);
 
   const suggestedQuestions = (Array.isArray(raw.suggestedQuestions) ? raw.suggestedQuestions : []).slice(0, 16).map(item => {
@@ -264,7 +281,7 @@ export function normalizeSynthesizedNote(raw, sections, { title = '网课讲义'
     const q = cleanText(item.q || item.question, 500);
     if (!q) return null;
     const source = resolveSourceAnchor(item, sources, q);
-    return { q, ts: source.ts, startSec: source.startSec, page: source.page };
+    return { q, ts: source.hasTime === false ? '' : source.ts, startSec: source.startSec, page: source.page, sourceKind: source.sourceKind, hasTime: source.hasTime, needsPageConfirmation: source.needsPageConfirmation };
   }).filter(Boolean);
 
   const reviewCards = (Array.isArray(raw.reviewCards) ? raw.reviewCards : []).slice(0, 30).map(item => {
@@ -274,7 +291,7 @@ export function normalizeSynthesizedNote(raw, sections, { title = '网课讲义'
     const back = cleanText(item.back, 1200);
     if (!title || !front || !back) return null;
     const source = resolveSourceAnchor(item, sources, `${title} ${front}`);
-    return { title, front, back, ts: source.ts, startSec: source.startSec, page: source.page };
+    return { title, front, back, ts: source.hasTime === false ? '' : source.ts, startSec: source.startSec, page: source.page, sourceKind: source.sourceKind, hasTime: source.hasTime, needsPageConfirmation: source.needsPageConfirmation };
   }).filter(Boolean);
 
   return {

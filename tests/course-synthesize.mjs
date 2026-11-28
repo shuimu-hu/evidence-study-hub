@@ -57,6 +57,7 @@ test('normalizer anchors every node to real timestamps and restores raw excerpts
   assert.equal(note.style, 'academic');
   assert.equal(note.chapters[0].id, 'ch1');
   assert.equal(note.chapters[0].rawExcerpt, sections[1].text);
+  assert.deepEqual(note.chapters[0].sectionIds, ['section-2']);
   assert.equal(note.mindmap.branches[0].children[0].children[0].ts, '00:00');
   const allowed = new Set(sections.map(section => section.ts));
   const visit = node => {
@@ -149,6 +150,34 @@ test('outline mode uses directory prompt while preserving allowed anchors and pa
   assert.equal(result.sourceMode, 'outline');
   assert.equal(result.chapters[0].page, 1);
   assert.equal(result.chapters[0].rawExcerpt, outlineSections[0].text);
+});
+
+test('same timestamps on different pages stay distinct and untimed material has no seconds', () => {
+  const mixedSections = [
+    { page: 2, startSec: 95, ts: '01:35', text: 'P2 导数原文。', sourceKind: 'subtitle', sourceName: 'P2.srt', hasTime: true },
+    { page: 3, startSec: 95, ts: '01:35', text: 'P3 积分原文。', sourceKind: 'subtitle', sourceName: 'P3.srt', hasTime: true },
+    { page: 3, startSec: 0, ts: '00:00', text: '无时间戳课件正文。', sourceKind: 'courseware', sourceName: '积分课件.pdf', hasTime: false },
+  ];
+  const note = normalizeSynthesizedNote({
+    ...modelNote,
+    chapters: [
+      { title: '导数', page: 2, ts: '01:35', keyPoints: ['P2 导数'] },
+      { title: '积分', page: 3, ts: '01:35', keyPoints: ['P3 积分'] },
+      { title: '课件', page: 3, ts: '00:00', keyPoints: ['课件正文'] },
+    ],
+  }, mixedSections);
+  assert.deepEqual(note.chapters.map(chapter => chapter.rawExcerpt), ['P2 导数原文。', 'P3 积分原文。', '无时间戳课件正文。']);
+  assert.equal(note.chapters[2].ts, '');
+  assert.equal(note.chapters[2].hasTime, false);
+  assert.equal(note.chapters[2].sourceName, '积分课件.pdf');
+});
+
+test('ambiguous model anchors do not produce a precise page jump', () => {
+  const note = normalizeSynthesizedNote(modelNote, [
+    { page: 2, startSec: 95, ts: '01:35', text: 'P2 原文。' },
+    { page: 3, startSec: 95, ts: '01:35', text: 'P3 原文。' },
+  ]);
+  assert.equal(note.chapters[0].needsPageConfirmation, true);
 });
 
 test('synthesis route enforces same-origin before validation', async () => {
