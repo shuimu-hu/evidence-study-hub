@@ -24,6 +24,7 @@
     "test:quiz-layouts": "node tests/e2e/quiz-layouts.mjs",
     "test:whiteboard": "node tests/e2e/seewo-whiteboard.mjs",
     "test:home": "node tests/e2e/home-and-mobile.mjs",
+    "test:tutor-math": "node tests/e2e/tutor-math.mjs",
     "test:course": "node tests/e2e/course-ingest.mjs",
     "test:course-synth": "node --test tests/course-synthesize.mjs"
   },

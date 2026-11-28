@@ -435,6 +435,9 @@ function renderSearchSettings(config = readSearchConfig()) {
       urlInput.placeholder = 'https://search.example.com';
       urlInput.maxLength = 500;
       urlInput.autocomplete = 'off';
+      urlInput.name = 'search-searx-url';
+      urlInput.setAttribute('data-lpignore', 'true');
+      urlInput.setAttribute('data-1p-ignore', 'true');
       urlInput.spellcheck = false;
       urlInput.addEventListener('input', () => {
         config.url = urlInput.value;
@@ -454,6 +457,9 @@ function renderSearchSettings(config = readSearchConfig()) {
     keyInput.placeholder = meta.placeholder;
     keyInput.maxLength = 500;
     keyInput.autocomplete = 'off';
+    keyInput.name = `search-${id}-key`;
+    keyInput.setAttribute('data-lpignore', 'true');
+    keyInput.setAttribute('data-1p-ignore', 'true');
     keyInput.spellcheck = false;
     keyInput.addEventListener('input', () => {
       config.key = keyInput.value;
@@ -508,6 +514,9 @@ function renderSearchSettings(config = readSearchConfig()) {
   jinaKeyInput.placeholder = '留空使用免密钥 Reader';
   jinaKeyInput.maxLength = 500;
   jinaKeyInput.autocomplete = 'off';
+  jinaKeyInput.name = 'search-jina-key';
+  jinaKeyInput.setAttribute('data-lpignore', 'true');
+  jinaKeyInput.setAttribute('data-1p-ignore', 'true');
   jinaKeyInput.spellcheck = false;
   jinaKeyInput.addEventListener('input', () => {
     searchDraft.extraction.jina.key = jinaKeyInput.value;

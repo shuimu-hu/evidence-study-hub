@@ -204,7 +204,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
       ${buildScriptPicker(st, FEYNMAN_SCRIPTS)}
       <div class="tutor-free-form">
         <h3>真实模型 · 任意主题</h3>
-        <input class="tutor-input" data-field="feynman-topic" placeholder="输入你要讲懂的主题，如：熵为什么增加" />
+        <input type="text" class="tutor-input" data-field="feynman-topic" name="tutor-feynman-topic" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="输入你要讲懂的主题，如：熵为什么增加" />
         ${buildPdfImport()}
         <button class="tutor-btn-primary" data-action="start-feynman-free">${TI.mic}<span>开始费曼讲解</span></button>
         ${!hooks.getLlmConfig?.() ? '<p class="tutor-hint-text">尚未配置模型：可先体验上方内置费曼演练剧本，或在右上角配置模型开启任意主题。</p>' : ''}
@@ -214,8 +214,8 @@ export function mountTutorModule(rootEl, hooks = {}) {
   function buildFreeTopicForm(st) {
     return `<div class="tutor-free-form">
       <h3>自由研学（课题 / 课件 / 错题）</h3>
-      <input class="tutor-input" data-field="topic" placeholder="输入学习主题，如：傅里叶变换的直觉" />
-      <textarea class="tutor-textarea" data-field="material" placeholder="粘贴你的材料/题目（可选）" rows="3"></textarea>
+      <input type="text" class="tutor-input" data-field="topic" name="tutor-topic" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="输入学习主题，如：傅里叶变换的直觉" />
+      <textarea class="tutor-textarea" data-field="material" name="tutor-material" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="粘贴你的材料/题目（可选）" rows="3"></textarea>
       ${buildPdfImport()}
       <button class="tutor-btn-primary tutor-course-ingest-btn" data-action="open-course-ingest">网课收课（B 站 / 字幕）</button>
       <button class="tutor-btn-primary" data-action="start-free">开始引导学习</button>
@@ -359,7 +359,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
     const paragraphs = parseContext(sess.context);
     return `<details class="tutor-context-panel" ${sess.context ? 'open' : ''}>
       <summary>${TI.pin}<span>挂载参考依据 ${paragraphs.length ? `(${paragraphs.length} 段)` : ''}</span></summary>
-      <textarea class="tutor-textarea" data-field="context" placeholder="粘贴讲义段落或题目背景，空行分段自动标 [P1][P2]..." rows="4">${escHtml(sess.context)}</textarea>
+      <textarea class="tutor-textarea" data-field="context" name="tutor-context" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="粘贴讲义段落或题目背景，空行分段自动标 [P1][P2]..." rows="4">${escHtml(sess.context)}</textarea>
       ${paragraphs.length ? `<div class="tutor-context-preview">${paragraphs.map((p, i) => `<div class="tutor-para"><span class="tutor-para-tag">[P${i + 1}]</span> ${escHtml(p)}</div>`).join('')}</div>` : ''}
     </details>`;
   }
@@ -515,7 +515,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
         ${capsules.map((qr, i) => `<button class="tutor-capsule ${qr.correct ? 'correct' : 'wrong'}" data-capsule="${i}">${escHtml(qr.text)}</button>`).join('')}
       </div>` : ''}
       <div class="tutor-input-row">
-        <input class="tutor-input tutor-chat-input" data-field="user-input" placeholder="${llmBusy ? 'AI 回复中，可直接输入插话打断…' : '输入你的思考...'}" />
+        <input type="text" class="tutor-input tutor-chat-input" data-field="user-input" name="tutor-message" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="${llmBusy ? 'AI 回复中，可直接输入插话打断…' : '输入你的思考...'}" />
         <button class="tutor-btn-send" data-action="send">${llmBusy ? '插话发送' : '发送'}</button>
         ${llmBusy ? `<button class="tutor-btn-pause" data-action="pause-stream" title="${streamPaused ? '继续显示后续内容' : '暂停滚动与输出显示'}">${streamPaused ? '继续' : '暂停'}</button>` : ''}
         ${llmBusy ? '<button class="tutor-btn-stop" data-action="stop-stream" title="停止生成，保留已输出内容">■ 停止</button>' : ''}
@@ -1085,15 +1085,20 @@ export function mountTutorModule(rootEl, hooks = {}) {
     if (window.katex && window.renderMathInElement) {
       const msgEl = rootEl.querySelector('#tutor-messages');
       if (msgEl) {
-        window.renderMathInElement(msgEl, {
-          delimiters: [
-            { left: '$$', right: '$$', display: true },
-            { left: '\\[', right: '\\]', display: true },
-            { left: '$', right: '$', display: false },
-            { left: '\\(', right: '\\)', display: false },
-          ],
-          throwOnError: false,
-        });
+        try {
+          window.renderMathInElement(msgEl, {
+            delimiters: [
+              { left: '$$', right: '$$', display: true },
+              { left: '\\[', right: '\\]', display: true },
+              { left: '$', right: '$', display: false },
+              { left: '\\(', right: '\\)', display: false },
+            ],
+            throwOnError: false,
+            strict: 'ignore',
+            trust: false,
+          });
+          msgEl.querySelectorAll('.katex-display').forEach(formula => { formula.scrollLeft = 0; });
+        } catch { /* Keep the escaped source readable when math rendering fails. */ }
       }
     }
   }
@@ -1104,13 +1109,20 @@ export function mountTutorModule(rootEl, hooks = {}) {
   }
 
   function renderRichText(text) {
-    let html = escHtml(text);
+    const source = String(text || '');
+    const math = [];
+    let prefix = '\uE000TUTORMATH';
+    while (source.includes(prefix)) prefix += '\uE000';
+    let html = source.replace(/\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$\$[\s\S]*?\$\$|(?<![\\$])\$(?!\$)(?:\\[\s\S]|[^$\\\n])+?(?<!\\)\$(?!\$)/g, match => {
+      const token = `${prefix}${math.length}\uE001`;
+      math.push(escHtml(match));
+      return token;
+    });
+    html = escHtml(html);
     html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
     html = html.replace(/\n/g, '<br>');
     html = html.replace(/\[P(\d+)\]/g, '<span class="tutor-cite-inline">[P$1]</span>');
-    html = html.replace(/\$\$(.+?)\$\$/gs, (_, m) => `$$${m}$$`);
-    html = html.replace(/\$(.+?)\$/g, (_, m) => `$${m}$`);
-    return html;
+    return html.replace(new RegExp(`${prefix}(\\d+)\uE001`, 'g'), (_, index) => math[Number(index)]);
   }
 
   function parseContext(text) {

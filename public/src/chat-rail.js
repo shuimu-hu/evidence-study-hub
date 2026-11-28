@@ -4,7 +4,6 @@
  * 一手检索与辅助学习共用。
  */
 const MIN_TURNS = 2;
-const EDGE_WIDTH = 820; // .messages 最大内容宽度，用于把圆点放进左侧留白
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function mountChatRail({
@@ -83,7 +82,11 @@ export function mountChatRail({
       state.active = -1;
       return;
     }
-    const inset = Math.max(12, Math.min(110, (r.width - EDGE_WIDTH) / 4));
+    // 贴正文列左缘外侧的留白放刻度，避免盖住消息内容（对话区左对齐时尤其明显）
+    const listRect = state.list.getBoundingClientRect();
+    const listPadLeft = parseFloat(getComputedStyle(state.list).paddingLeft) || 0;
+    const contentLeft = listRect.left - r.left + listPadLeft;
+    const inset = Math.max(4, Math.min(110, contentLeft - 30));
     rail.style.left = Math.round(r.left - h.left + inset) + 'px';
     rail.style.top = Math.round(r.top - h.top) + 'px';
     rail.style.height = Math.round(r.height) + 'px';
