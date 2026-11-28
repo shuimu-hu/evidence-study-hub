@@ -3,7 +3,7 @@
 import { el, safeLink } from './dom.js';
 import { askTutor, ensureQuizMounted, getQuizApi, ensureVocabMounted, getVocabApi } from './views/modules.js';
 import * as store from './store.js';
-import { buildCourseBundle, buildLocalCourseNote, buildOutlineSectionsFromPages, formatTs, parseTranscript } from './course-ingest.js';
+import { buildCourseBundle, buildCourseSections, buildLocalCourseNote, formatTs, parseTranscript } from './course-ingest.js';
 import * as vocabStore from '../modules/vocab/vocab-store.js';
 
 const CUSTOM_ESSAYS_KEY = 'evidenceVocab.customEssays.v1';
@@ -166,6 +166,7 @@ function courseButton(label, className = 'm-btn') {
 
 function renderCourseIngest(panel, hub, state) {
   const courses = store.getCourses();
+  let autoSynthesizeCheckbox = null;
   const titleInput = el('input', undefined, 'ph-input ph-course-title');
   titleInput.placeholder = '笔记标题（留空使用网课标题或文件名）';
   titleInput.value = state.courseTitle || state.courseMeta?.title || '';
@@ -191,6 +192,8 @@ function renderCourseIngest(panel, hub, state) {
   sourceCard.append(sourceHead, sourceRow, sourceStatus);
 
   const meta = state.courseMeta;
+  const materials = state.courseMaterials || (state.courseMaterials = {});
+  if (!(state.courseSelectedPages || []).includes(state.courseTargetPage)) state.courseTargetPage = state.courseSelectedPages?.[0] || null;
   if (meta?.bvid) {
     const metaInfo = el('div', undefined, 'ph-course-meta');
     const metaTitle = el('div', undefined, 'ph-course-meta-title');
@@ -209,10 +212,12 @@ function renderCourseIngest(panel, hub, state) {
       const allButton = courseButton('全选', 'm-btn ph-btn ph-ghost');
       const noneButton = courseButton('清空', 'm-btn ph-btn ph-ghost');
       allButton.addEventListener('click', () => {
+        if (state.courseSessionId) state.courseDirty = true;
         state.courseSelectedPages = meta.pages.map(page => page.page);
         renderImportCenter(panel, hub, state);
       });
       noneButton.addEventListener('click', () => {
+        if (state.courseSessionId) state.courseDirty = true;
         state.courseSelectedPages = [];
         renderImportCenter(panel, hub, state);
       });
@@ -229,9 +234,24 @@ function renderCourseIngest(panel, hub, state) {
           const selected = new Set(state.courseSelectedPages || []);
           if (checkbox.checked) selected.add(page.page); else selected.delete(page.page);
           state.courseSelectedPages = [...selected].sort((a, b) => a - b);
+          if (state.courseSessionId) state.courseDirty = true;
           renderImportCenter(panel, hub, state);
         });
-        label.append(checkbox, el('span', `P${page.page} · ${page.part}`), el('span', formatTs(page.duration), 'ph-num'));
+        const material = materials[page.page];
+        const materialStatus = material ? (material.timed ? '已导入字幕' : '已导入课件') : '仅目录';
+        label.append(checkbox, el('span', `P${page.page} · ${page.part}`), el('span', materialStatus, material ? 'ph-badge ph-ok' : 'ph-badge ph-muted'));
+        if (material) {
+          const supplement = courseButton('补充材料', 'm-btn ph-btn ph-ghost');
+          supplement.dataset.courseTarget = String(page.page);
+          supplement.addEventListener('click', () => {
+            state.courseTargetPage = page.page;
+            state.courseText = material.text || '';
+            state.courseExt = material.ext || '';
+            renderImportCenter(panel, hub, state);
+            panel.querySelector('.ph-course-textarea')?.focus();
+          });
+          label.append(supplement);
+        }
         pageList.append(label);
       }
       sourceCard.append(pageHead, pageList);
@@ -241,6 +261,19 @@ function renderCourseIngest(panel, hub, state) {
       shortcut.addEventListener('click', () => tutorButton.click());
       const shortcutNote = el('p', '无字幕也可直接研学；下方补充字幕或课件可升级为逐字时间戳溯源', 'ph-note ph-course-shortcut-note');
       sourceCard.append(shortcut, shortcutNote);
+      if (store.llmReady() && !Object.keys(materials).length) {
+        const autoLabel = el('label', undefined, 'ph-course-auto-synth');
+        autoSynthesizeCheckbox = el('input');
+        autoSynthesizeCheckbox.type = 'checkbox';
+        autoSynthesizeCheckbox.checked = state.courseAutoSynthesize !== false;
+        autoSynthesizeCheckbox.dataset.action = 'course-auto-synthesize';
+        autoSynthesizeCheckbox.setAttribute('aria-label', '进入研学工作台后自动启动 AI 深度精编');
+        autoSynthesizeCheckbox.addEventListener('change', () => {
+          state.courseAutoSynthesize = autoSynthesizeCheckbox.checked;
+        });
+        autoLabel.append(autoSynthesizeCheckbox, el('span', '进入研学工作台后自动启动 AI 深度精编'));
+        sourceCard.append(autoLabel);
+      }
     }
   }
 
@@ -261,8 +294,15 @@ function renderCourseIngest(panel, hub, state) {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || '公开目录读取失败，请稍后重试。');
+      state.courseMaterials = {};
+      state.courseText = '';
+      state.courseExt = '';
       state.courseMeta = data;
+      state.courseSessionId = null;
+      state.courseDirty = false;
+      state.courseAutoSynthesize = true;
       state.courseSelectedPages = data.pages?.length ? [data.pages[0].page] : [];
+      state.courseTargetPage = state.courseSelectedPages[0] || null;
       state.courseStatus = `已读取「${data.title}」的 ${data.pages.length} 个分P。`;
       if (!state.courseTitle && !titleInput.value.trim()) {
         state.courseTitle = data.title;
@@ -278,6 +318,28 @@ function renderCourseIngest(panel, hub, state) {
   const textCard = el('section', undefined, 'ph-card ph-course-text');
   textCard.append(el('div', undefined, 'ph-card-head'));
   textCard.firstChild.append(el('strong', '字幕 / 逐字稿'), el('span', '文件只在浏览器本机解析', 'ph-faint'));
+  const linkedCourse = !!state.courseMeta?.bvid && (state.courseSelectedPages || []).length > 0;
+  const targetPicker = el('label', undefined, 'ph-course-target');
+  targetPicker.append(el('span', '本次材料所属分P'));
+  const targetSelect = el('select', undefined, 'ph-input');
+  for (const page of state.courseSelectedPages || []) {
+    const option = el('option', `P${page} · ${state.courseMeta.pages.find(item => item.page === page)?.part || ''}`);
+    option.value = String(page);
+    targetSelect.append(option);
+  }
+  targetSelect.value = String(state.courseTargetPage || state.courseSelectedPages?.[0] || '');
+  targetSelect.dataset.courseTarget = 'select';
+  targetSelect.addEventListener('change', () => {
+    state.courseTargetPage = Number(targetSelect.value);
+    const material = materials[state.courseTargetPage];
+    state.courseText = material?.text || '';
+    state.courseExt = material?.ext || '';
+    textarea.value = state.courseText;
+    renderImportCenter(panel, hub, state);
+  });
+  targetPicker.append(targetSelect);
+  if (linkedCourse) textCard.append(targetPicker);
+
   const drop = el('div', undefined, 'ph-drop ph-course-drop');
   drop.tabIndex = 0;
   drop.setAttribute('role', 'button');
@@ -301,6 +363,7 @@ function renderCourseIngest(panel, hub, state) {
     state.courseText = COURSE_SAMPLE_SRT;
     state.courseNote = '已填入傅里叶变换示例字幕，可直接预览或送入 Studio。';
     textarea.value = COURSE_SAMPLE_SRT;
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
     status.textContent = state.courseNote;
     updatePreview();
   });
@@ -308,17 +371,33 @@ function renderCourseIngest(panel, hub, state) {
 
   const handleFile = async file => {
     if (!file) return;
+    const targetPage = linkedCourse ? Number(targetSelect.value) : null;
+    if (linkedCourse && !targetPage) {
+      state.courseNote = '请先选择这份材料所属的分P。';
+      renderImportCenter(panel, hub, state);
+      return;
+    }
     state.importBusy = true;
-    state.courseExt = (file.name.split('.').pop() || '').toLowerCase();
-    state.courseNote = `正在本机解析「${file.name}」…`;
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    state.courseNote = `正在本机解析「${file.name}」${targetPage ? `（P${targetPage}）` : ''}…`;
     renderImportCenter(panel, hub, state);
     try {
       const text = await extractFileText(file);
-      state.courseText = text;
-      if (!state.courseTitle && !titleInput.value.trim()) {
-        state.courseTitle = file.name.replace(/\.[^.]+$/, '');
+      if (targetPage) {
+        state.courseDirty = true;
+        const parsed = parseTranscript(text, ext);
+        const timed = parsed.some(section => section.hasTime !== false);
+        materials[targetPage] = { page: targetPage, name: file.name, ext, text, sections: parsed, timed, updatedAt: Date.now() };
+        state.courseTargetPage = targetPage;
+        state.courseText = '';
+        state.courseExt = '';
+        state.courseNote = `已将「${file.name}」绑定到 P${targetPage}，其他分P保持不变。`;
+      } else {
+        state.courseText = text;
+        state.courseExt = ext;
+        state.courseNote = `已读取「${file.name}」（${text.length} 字）。`;
       }
-      state.courseNote = `已读取「${file.name}」（${text.length} 字）。`;
+      if (!state.courseTitle && !titleInput.value.trim()) state.courseTitle = file.name.replace(/\.[^.]+$/, '');
     } catch (error) {
       state.courseNote = `文件解析失败：${error.message}`;
     } finally {
@@ -402,16 +481,14 @@ function renderCourseIngest(panel, hub, state) {
   actions.append(tutorButton, materialButton, cardsButton, exportButton);
 
   const currentBundle = () => {
-    const hasTranscript = !!textarea.value.trim();
-    const outlineMode = !hasTranscript && !!state.courseMeta?.bvid && (state.courseSelectedPages || []).length > 0;
-    const sourceMode = outlineMode ? 'outline' : 'transcript';
-    const sections = outlineMode
-      ? buildOutlineSectionsFromPages(state.courseMeta, state.courseSelectedPages)
-      : parseTranscript(textarea.value, state.courseExt || '');
+    const linked = !!state.courseMeta?.bvid && (state.courseSelectedPages || []).length > 0;
+    const sections = linked ? [] : parseTranscript(textarea.value, state.courseExt || '');
+    const sourceMode = linked && !Object.keys(materials).length ? 'outline' : 'transcript';
     const course = courses.find(item => String(item.id) === String(courseSelect?.value || state.courseCourseId || ''));
     return {
-      sections,
+      sections: linked ? buildCourseSections({ meta: state.courseMeta, selectedPages: state.courseSelectedPages, sections, materials }) : sections,
       sourceMode,
+      materials,
       bundle: buildCourseBundle({
         meta: state.courseMeta || {},
         selectedPages: state.courseSelectedPages || [],
@@ -419,6 +496,7 @@ function renderCourseIngest(panel, hub, state) {
         courseId: course?.id || null,
         courseName: course?.name || '',
         sections,
+        materials,
       }),
       courseName: course?.name || '',
     };
@@ -428,11 +506,13 @@ function renderCourseIngest(panel, hub, state) {
     const { sections, sourceMode } = currentBundle();
     const selectedCount = (state.courseSelectedPages || []).length;
     const outlineMode = sourceMode === 'outline';
-    tutorButton.textContent = outlineMode ? `按已选 ${selectedCount} 个分P进入研学工作台` : '送入辅助学习 Studio';
+    tutorButton.textContent = state.courseSessionId
+      ? (state.courseDirty ? '补充材料并更新原会话' : '返回原会话（未修改材料）')
+      : state.courseMeta?.bvid ? `按已选 ${selectedCount} 个分P进入研学工作台` : '送入辅助学习 Studio';
     previewList.replaceChildren();
     previewCount.textContent = outlineMode
       ? `已选 ${selectedCount} 个分P目录（无字幕模式）`
-      : sections.length ? `${sections.length} 个时间戳分段` : '等待字幕或逐字稿';
+      : sections.length ? `${sections.length} 个材料分段` : '等待字幕或逐字稿';
     for (const button of [tutorButton, materialButton, cardsButton, exportButton]) button.disabled = sections.length === 0;
     if (!sections.length) {
       previewList.append(el('p', state.courseMeta?.bvid ? '勾选至少一个分P即可直接研学，或粘贴字幕 / 逐字稿获取时间戳溯源。' : '粘贴字幕或逐字稿后，这里会实时显示时间戳、小标题与正文摘要。', 'ph-note'));
@@ -441,13 +521,16 @@ function renderCourseIngest(panel, hub, state) {
     for (const section of sections) {
       const page = section.page || state.courseSelectedPages?.[0] || state.courseMeta?.pages?.[0]?.page || 1;
       const jumpUrl = state.courseMeta?.bvid
-        ? `https://www.bilibili.com/video/${state.courseMeta.bvid}?p=${page}&t=${Math.floor(section.startSec)}`
+        ? (section.sourceKind === 'outline' || section.hasTime === false
+          ? `https://www.bilibili.com/video/${state.courseMeta.bvid}?p=${page}`
+          : `https://www.bilibili.com/video/${state.courseMeta.bvid}?p=${page}&t=${Math.floor(section.startSec)}`)
         : '';
       const row = el('article', undefined, 'ph-course-preview-item');
-      const badgeText = outlineMode ? `P${page}` : section.ts;
+      const badgeText = section.sourceKind === 'outline' || section.hasTime === false ? `P${page}` : `P${page} · ${section.ts}`;
       let badge = jumpUrl ? safeLink(jumpUrl, badgeText, 'ph-course-ts') : el('span', badgeText, 'ph-course-ts');
       if (!badge) badge = el('span', section.ts, 'ph-course-ts');
       row.append(badge, el('strong', section.heading, 'ph-course-preview-heading'));
+      if (section.sourceName) row.append(el('span', section.sourceName, 'ph-faint'));
       row.append(el('p', section.text.length > 180 ? `${section.text.slice(0, 180)}…` : section.text, 'ph-course-preview-text'));
       previewList.append(row);
     }
@@ -455,31 +538,76 @@ function renderCourseIngest(panel, hub, state) {
 
   titleInput.addEventListener('input', () => {
     state.courseTitle = titleInput.value;
+    if (state.courseSessionId) state.courseDirty = true;
     updatePreview();
   });
   textarea.addEventListener('input', () => {
     state.courseText = textarea.value;
+    if (linkedCourse && targetSelect.value) {
+      state.courseDirty = true;
+      const page = Number(targetSelect.value);
+      if (textarea.value.trim()) {
+        const parsed = parseTranscript(textarea.value, state.courseExt || '');
+        materials[page] = { page, name: materials[page]?.name || `P${page} 粘贴材料`, ext: state.courseExt || '', text: textarea.value, sections: parsed, timed: parsed.some(section => section.hasTime !== false), updatedAt: Date.now() };
+      } else delete materials[page];
+    }
     updatePreview();
   });
-  tutorButton.addEventListener('click', () => {
-    const { sections, bundle, courseName, sourceMode } = currentBundle();
+  tutorButton.addEventListener('click', async () => {
+    const { sections, bundle, courseName, sourceMode, materials } = currentBundle();
     if (!sections.length) return;
     const title = titleInput.value.trim() || state.courseMeta?.title || '网课学习笔记';
+    const existing = state.courseSessionId
+      ? JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions?.find(item => item.id === state.courseSessionId)
+      : null;
+    if (existing && !state.courseDirty) {
+      state.courseSessionId = existing.id;
+      const courseNote = {
+        ...existing.courseNote,
+        autoSynthesize: !!(sourceMode === 'outline' && autoSynthesizeCheckbox?.checked),
+      };
+      const { updateSession } = await import('../modules/tutor/tutor-store.js');
+      updateSession(existing.id, { courseNote });
+      void askTutor({
+        sourceModule: '网课收课',
+        title: existing.title,
+        topic: existing.topic || existing.title,
+        courseName: existing.courseName,
+        courseNote,
+        sessionId: existing.id,
+        material: existing.material,
+        openMindmap: false,
+      });
+      hub.closeModals();
+      return;
+    }
     const courseNote = buildLocalCourseNote({
       meta: state.courseMeta || {},
       selectedPages: state.courseSelectedPages || [],
       title,
       owner: state.courseMeta?.owner || '',
       sections,
+      materials,
+      previousNote: existing?.courseNote,
+      sessionId: existing?.id,
       style: 'exam',
       sourceMode,
     });
+    courseNote.autoSynthesize = !!(sourceMode === 'outline' && autoSynthesizeCheckbox?.checked);
+    if (existing) {
+      courseNote.qa = existing.courseNote?.qa || [];
+      const { updateSession } = await import('../modules/tutor/tutor-store.js');
+      updateSession(existing.id, { courseNote, material: bundle.material, title });
+    }
+    state.courseSessionId = existing?.id || null;
+    state.courseDirty = false;
     void askTutor({
       sourceModule: '网课收课',
       title,
       topic: title,
       courseName,
       courseNote,
+      sessionId: existing?.id,
       material: bundle.material,
       goals: ['梳理本节知识脉络', '厘清关键概念与易错点', '完成 3 道验收题自测'],
       openMindmap: false,

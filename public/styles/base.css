@@ -299,18 +299,8 @@ body.light .theme-toggle .sun { display: block; }
 body.light .theme-toggle .moon { display: none; }
 
 .views { position: relative; min-height: 0; }
-.view { position: absolute; inset: 0; }
-/* 视图切换过渡：侧边栏 / 底部导航按导航顺序整页纵向一起滑动（旧页与新页首尾相接） */
-.view-enter { animation: view-fade-in .2s var(--ease-out) both; }
-.view-in-up { z-index: 2; animation: view-in-up .42s var(--ease-out) both; }
-.view-in-down { z-index: 2; animation: view-in-down .42s var(--ease-out) both; }
-.view-out-up { z-index: 1; animation: view-out-up .42s var(--ease-out) both; }
-.view-out-down { z-index: 1; animation: view-out-down .42s var(--ease-out) both; }
-@keyframes view-fade-in { from { opacity: 0; } }
-@keyframes view-in-up { from { transform: translate3d(0, 100%, 0); } }
-@keyframes view-in-down { from { transform: translate3d(0, -100%, 0); } }
-@keyframes view-out-up { to { transform: translate3d(0, -100%, 0); } }
-@keyframes view-out-down { to { transform: translate3d(0, 100%, 0); } }
+.view { position: absolute; inset: 0; animation: view-in .16s ease both; }
+@keyframes view-in { from { opacity: 0; transform: translateY(4px); } }
 
 /* 聊天消息轮次导航点（一手检索 / 辅助学习共用）：横向刻度条样式 */
 .chat-rail {

@@ -180,7 +180,7 @@
       <!-- 模块 2：依据核查（左原文证据库 · 右核查审阅台） -->
       <section class="view view-verify" id="view-verify" hidden aria-label="依据核查">
         <div class="verify-head">
-          <p class="verify-sub" id="mode-description">左栏拖入或粘贴原文，右栏填入汇报句，逐句判定并溯源原段。</p>
+          <p class="verify-sub" id="mode-description">输入待核查句，添加并选择原文依据，获得可定位的判定与改稿建议。</p>
           <div class="verify-head-actions">
             <button id="verify-left-toggle" class="tt-btn" type="button" aria-expanded="true" title="折叠 / 展开左侧原文证据库">⟨ 折叠原文栏</button>
             <button id="open-cards" class="tt-btn" hidden>复习卡 <span id="card-count">0</span></button>
@@ -189,9 +189,9 @@
         <div class="verify-columns" id="verifyColumns">
           <aside class="verify-left" id="verifyLeft" aria-label="原文证据库">
             <div class="vleft-toolbar">
-              <div class="v-drop" id="verifyDrop" tabindex="0" role="button" aria-label="拖入或点击上传原文文件">
-                <strong>⬆ 拖入或点击上传原文</strong>
-                <span>.pdf / .docx / .pptx / .md / .txt</span>
+              <div class="v-drop" id="verifyDrop" tabindex="0" role="button" aria-label="上传原文文件">
+                <strong>添加原文</strong>
+                <span>上传 .pdf / .docx / .pptx / .md / .txt</span>
               </div>
               <input id="pdf-file" type="file" accept=".pdf,.docx,.pptx,.md,.txt,application/pdf,text/markdown,text/plain" hidden>
               <div class="vleft-btns">
@@ -212,6 +212,8 @@
               <div class="vleft-list-head">
                 <h2 id="sources-title">原文依据段落</h2>
                 <div class="vleft-list-actions">
+                  <button id="source-return" class="v-mini-btn" type="button" hidden>返回核查结果</button>
+                  <button id="source-expand" class="v-mini-btn" type="button" aria-expanded="true">收起原文</button>
                   <button id="select-all" class="v-mini-btn" type="button">全选</button>
                   <button id="clear-selection" class="v-mini-btn" type="button">清空</button>
                   <button id="save-material" class="v-mini-btn" type="button" hidden>存入材料库</button>
@@ -229,20 +231,34 @@
               <div class="verify-input-head">
                 <h2 id="claim-title">待核查内容</h2>
                 <div class="mode-switch claim-mode-switch" role="group" aria-label="核查粒度">
-                  <button id="claim-single" type="button" aria-pressed="true">单句精核</button>
-                  <button id="claim-batch" type="button" aria-pressed="false">整篇批量体检</button>
+                  <button id="claim-single" type="button" aria-pressed="true">单句核查</button>
+                  <button id="claim-batch" type="button" aria-pressed="false">整篇核查</button>
                 </div>
               </div>
+              <p id="sample-banner" class="sample-banner" role="status" hidden>示例：预设材料与结果，不调用模型，也不会覆盖你的草稿。<button id="sample-exit" class="v-mini-btn" type="button">退出示例</button></p>
               <div id="single-claim-box">
-                <label class="field-label" for="claim">编辑你的论文 / 报告 / 汇报句</label>
+                <label class="field-label" for="claim">待核查的句子</label>
                 <textarea id="claim" rows="2" maxlength="1000" placeholder="如：本方法让准确率提升了 12%。"></textarea>
-                <button id="initial" class="v-btn primary">开始核查</button>
+                <div id="material-summary" class="material-summary" aria-live="polite">
+                  <span id="material-summary-text">原文状态：尚未添加</span>
+                  <button id="material-adjust" class="v-mini-btn" type="button">添加原文</button>
+                </div>
+                <div class="verify-run-row">
+                  <button id="initial" class="v-btn primary">开始核查</button>
+                  <p id="verify-next-step" class="note" role="status">先添加原文</p>
+                  <button id="configure-model" class="v-mini-btn" type="button" hidden>配置模型</button>
+                </div>
               </div>
               <div id="draft-box" hidden>
                 <div class="mode-switch draft-source-switch" role="group" aria-label="整篇体检来源">
                   <button id="draft-src-paste" type="button" aria-pressed="true">手动粘贴</button>
                   <button id="draft-src-paper" type="button" aria-pressed="false">导入稿件对照核查</button>
                   <button id="draft-src-self" type="button" aria-pressed="false">单篇论文一键自检</button>
+                </div>
+                <div id="batch-material-summary" class="material-summary" aria-live="polite">
+                  <span id="batch-material-summary-text">原文状态：尚未添加</span>
+                  <button id="batch-material-adjust" class="v-mini-btn" type="button">添加原文</button>
+                  <button id="batch-configure-model" class="v-mini-btn" type="button" hidden>配置模型</button>
                 </div>
                 <div id="draft-paste-box">
                   <label class="field-label" for="draft-input">粘贴整段 / 整篇汇报稿（自动拆句，上限 15 句）</label>
@@ -286,18 +302,24 @@
                   <div id="ref-check-list"></div>
                 </div>
                 <p class="note">每句先按本地 BM25 自动召回 Top-4 最相关段落，再顺序送当前模型核查，可随时停止。</p>
-                <button id="draft-run" class="v-btn primary">开始整篇体检</button>
-                <button id="draft-stop" class="v-btn secondary" hidden>停止剩余</button>
+                <div class="draft-run-row">
+                  <button id="draft-run" class="v-btn primary">开始整篇核查</button>
+                  <button id="draft-stop" class="v-btn secondary" hidden>停止剩余</button>
+                </div>
                 <p id="draft-progress" class="note" role="status"></p>
               </div>
             </section>
             <section class="panel feedback verify-review" aria-labelledby="feedback-title">
               <div class="feedback-header">
                 <div id="feedback-mode" class="mode-label">模型分析</div>
-                <h2 id="feedback-title">核查审阅台</h2>
+                <h2 id="feedback-title" tabindex="-1">核查审阅台</h2>
                 <p id="round-sources" class="note"></p>
-                <button id="export-report" class="v-btn secondary" hidden>⬇ 导出 Markdown 报告</button>
-                <button id="draft-export" class="v-btn secondary" hidden>⬇ 导出整篇体检报告（Markdown）</button>
+                <div class="feedback-header-actions">
+                  <button id="draft-back" class="v-mini-btn" type="button" hidden>返回原位置</button>
+                  <button id="verify-example" class="v-mini-btn" type="button">试用示例</button>
+                  <button id="export-report" class="v-btn secondary" hidden>导出 Markdown 报告</button>
+                  <button id="draft-export" class="v-btn secondary" hidden>导出整篇核查报告（Markdown）</button>
+                </div>
               </div>
               <div class="feedback-body">
                 <div id="action-status" class="action-status" role="status" hidden></div>

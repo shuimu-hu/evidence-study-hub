@@ -15,6 +15,7 @@
     "test:regress": "node tests/regress.mjs",
     "test:search": "node tests/e2e/search-flagship.mjs",
     "test:search-providers": "node --test tests/search-providers.mjs",
+    "test:primary-numeric": "node --test tests/primary-numeric.mjs",
     "test:qoder-function": "node --test tests/qoder-function.mjs",
     "test:verify": "node tests/e2e/verify-flagship.mjs",
     "test:paper": "node tests/e2e/paper-audit.mjs",
@@ -26,6 +27,7 @@
     "test:home": "node tests/e2e/home-and-mobile.mjs",
     "test:tutor-math": "node tests/e2e/tutor-math.mjs",
     "test:course": "node tests/e2e/course-ingest.mjs",
+    "test:course-parts": "node tests/e2e/course-parts.mjs",
     "test:course-synth": "node --test tests/course-synthesize.mjs"
   },
   "dependencies": {

@@ -6,6 +6,7 @@ node_modules/
 Thumbs.db
 
 # 自动化验收临时截图与结果产物
+artifacts/
 tests/artifacts/
 desktop-*.png
 ipad-*.png

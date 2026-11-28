@@ -100,7 +100,16 @@ export function mountTutorModule(rootEl, hooks = {}) {
     const wasFocused = prevInput && document.activeElement === prevInput;
     const st = store.getState();
     const sess = store.getActiveSession();
-    if (sess?.courseNote) studio.mindmap = false;
+    if (sess?.courseNote) {
+      studio.mindmap = false;
+      if (window.matchMedia('(max-width: 760px)').matches) {
+        const courseState = studio.courseStates[sess.id] || (studio.courseStates[sess.id] = {});
+        if (courseState.mobileCollapsed === undefined) {
+          leftOpen = false;
+          courseState.mobileCollapsed = true;
+        }
+      }
+    }
     const fragment = document.createRange().createContextualFragment(buildLayout(st, sess));
     rootEl.replaceChildren(fragment);
     bindEvents(st, sess);
@@ -561,7 +570,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
     const startFreeBtn = rootEl.querySelector('[data-action="start-free"]');
     if (startFreeBtn) startFreeBtn.onclick = () => startFreeTopic();
     rootEl.querySelectorAll('[data-action="open-course-ingest"]').forEach(btn => {
-      btn.onclick = () => hooks.onOpenCourseIngest?.();
+      btn.onclick = () => hooks.onOpenCourseIngest?.(sess);
     });
     const startFeynmanBtn = rootEl.querySelector('[data-action="start-feynman-free"]');
     if (startFeynmanBtn) startFeynmanBtn.onclick = () => startFeynmanFree();
@@ -1051,13 +1060,15 @@ export function mountTutorModule(rootEl, hooks = {}) {
   }
 
   function openWithContext(payload) {
-    const { sourceModule, title, topic, material, question, hiddenAnswer, courseName, context, draftImage, goals, openMindmap, courseNote } = payload;
+    const { sourceModule, title, topic, material, question, hiddenAnswer, courseName, context, draftImage, goals, openMindmap, courseNote, sessionId } = payload;
     const cleanDraft = safeDraftImage(draftImage) || '';
-    const sess = store.createSession({ sourceModule, title: title || topic || '跨模块引导', topic, material, question, hiddenAnswer, courseName, context, draftImage: cleanDraft, courseNote });
+    const existing = sessionId ? store.getState().sessions.find(item => item.id === sessionId && item.courseNote) : null;
+    const sess = existing || store.createSession({ sourceModule, title: title || topic || '跨模块引导', topic, material, question, hiddenAnswer, courseName, context, draftImage: cleanDraft, courseNote });
+    if (existing) store.setActiveSession(existing.id);
     const customGoals = Array.isArray(goals)
       ? goals.map((goal, index) => ({ id: `xg${index + 1}`, label: String(goal || '').trim() })).filter(goal => goal.label).slice(0, 8)
       : [];
-    store.setGoals(sess.id, customGoals.length ? customGoals : [
+    if (!existing) store.setGoals(sess.id, customGoals.length ? customGoals : [
       { id: 'xg1', label: '定位错误根因' },
       { id: 'xg2', label: '理解正确思路' },
       { id: 'xg3', label: '独立复述解法' },
@@ -1072,7 +1083,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
       : question
         ? `我收到了来自「${sourceModule || '其他模块'}」的一道题目：\n\n${question}\n\n先别急着看答案——请先告诉我你的第一步思路是什么？`
         : `来自「${sourceModule || '其他模块'}」的学习任务：${topic || title}。你对这个内容目前有什么困惑？`;
-    store.addMessage(sess.id, { role: 'tutor', text: openingText, move: 'diagnose', badge: cleanDraft ? '题目与草稿' : '诊断定位' });
+    if (!existing) store.addMessage(sess.id, { role: 'tutor', text: openingText, move: 'diagnose', badge: cleanDraft ? '题目与草稿' : '诊断定位' });
     store.setMode('free');
     render();
     // 只有携带手写草稿时才自动发起视觉首轮诊断；纯题目模式等待学生先说出自己思路，不抢问下一题！

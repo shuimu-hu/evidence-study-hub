@@ -4,9 +4,10 @@
 import { byId, el } from './dom.js';
 import * as packDb from './pack-db.js';
 import { fetchJsonSmart, searchKbs } from './kb-query.js';
-import { ensureQuizMounted, getQuizApi, ensureVocabMounted, getVocabApi } from './views/modules.js';
+import { askTutor, ensureQuizMounted, getQuizApi, ensureVocabMounted, getVocabApi } from './views/modules.js';
 import { OFFICIAL_BANKS, readHiddenBanks, writeHiddenBanks } from '../modules/quiz/quiz-store.js';
 import { renderImportCenter } from './import-center.js';
+import { buildCourseBundle, buildCourseSections, buildLocalCourseNote, parseTranscript } from './course-ingest.js';
 
 const CET4_INDEX_URL = '/modules/quiz/assets/cet4-archive/index.json';
 const cet4SetUrl = id => '/modules/quiz/assets/cet4-archive/' + encodeURIComponent(id) + '.json';
@@ -28,6 +29,94 @@ const officialMeta = b => ({
 
 const fmtBytes = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : (n || 0) + ' B';
 const hostOf = url => { try { return new URL(url).hostname; } catch { return ''; } };
+const FORBIDDEN_IMPORT_FIELDS = new Set(['cookie', 'cookies', 'token', 'authorization', 'headers']);
+const BVID_RE = /^BV[0-9A-Za-z]{10}$/;
+
+function importRecord(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('无效的课程数据格式');
+  return value;
+}
+
+function importString(value, limit, fallback = '') {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'string') throw new Error('无效的课程数据格式');
+  return value.slice(0, limit);
+}
+
+function importText(value, maxBytes) {
+  if (value === undefined) return '';
+  if (typeof value !== 'string') throw new Error('无效的课程数据格式');
+  const encoded = new TextEncoder().encode(value);
+  if (encoded.length <= maxBytes) return value;
+  const truncated = encoded.slice(0, maxBytes);
+  for (let end = truncated.length; end > 0; end -= 1) {
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(truncated.subarray(0, end));
+    } catch {}
+  }
+  return '';
+}
+
+function importInteger(value, minimum = 0) {
+  if (!Number.isSafeInteger(value) || value < minimum) throw new Error('无效的课程数据格式');
+  return value;
+}
+
+export function sanitizeExtensionCourseImport(data) {
+  const source = importRecord(data);
+  if (typeof source.bvid !== 'string' || !BVID_RE.test(source.bvid)) throw new Error('无效的课程数据格式');
+  const bvid = source.bvid;
+  if (source.pages !== undefined && (!Array.isArray(source.pages) || source.pages.length > 200)) throw new Error('无效的课程数据格式');
+  const pages = (source.pages || []).map(raw => {
+    const page = importRecord(raw);
+    return {
+      page: importInteger(page.page, 1),
+      cid: importInteger(page.cid),
+      part: importString(page.part, 160),
+      duration: importInteger(page.duration),
+    };
+  });
+  if (source.selectedPages !== undefined && !Array.isArray(source.selectedPages)) throw new Error('无效的课程数据格式');
+  const selectedPages = [...new Set((source.selectedPages || []).map(value => importInteger(value, 1)))];
+  let materialEntries = [];
+  if (source.materials !== undefined) {
+    if (Array.isArray(source.materials)) materialEntries = source.materials.map(item => [undefined, item]);
+    else {
+      const materials = importRecord(source.materials);
+      materialEntries = Object.entries(materials).filter(([key]) => !FORBIDDEN_IMPORT_FIELDS.has(key.toLowerCase()));
+    }
+  }
+  const materials = {};
+  for (const [key, raw] of materialEntries) {
+    const material = importRecord(raw);
+    const page = importInteger(material.page === undefined ? Number(key) : material.page, 1);
+    const ext = material.ext;
+    if (!['srt', 'vtt', 'txt'].includes(ext)) throw new Error('无效的课程数据格式');
+    const text = importText(material.text, 120 * 1024);
+    const sections = parseTranscript(text, ext);
+    materials[page] = {
+      page,
+      name: importString(material.name, 120),
+      ext,
+      text,
+      sections,
+      timed: sections.some(section => section.hasTime !== false),
+    };
+  }
+  const fallbackPage = pages[0]?.page || Number(Object.keys(materials)[0]) || 1;
+  return {
+    bvid,
+    title: importString(source.title, 240, `B 站网课 ${bvid}`),
+    owner: importString(source.owner, 120),
+    desc: importString(source.desc, 400),
+    duration: source.duration === undefined ? 0 : importInteger(source.duration),
+    url: `https://www.bilibili.com/video/${bvid}`,
+    pages,
+    selectedPages: selectedPages.length ? selectedPages : pages.length ? pages.map(page => page.page) : [fallbackPage],
+    materials,
+    sessionId: importString(source.sessionId, 120),
+  };
+}
 
 function num(text) { return el('span', text, 'ph-num'); }
 function badge(text, tone) { return el('span', text, 'ph-badge ph-' + (tone || 'muted')); }
@@ -68,6 +157,10 @@ export function initPackHub(hub) {
     courseInput: '',
     courseMeta: null,
     courseSelectedPages: [],
+    courseMaterials: {},
+    courseTargetPage: null,
+    courseSessionId: null,
+    courseDirty: false,
     courseCourseId: '',
     courseStatus: '',
     courseBusy: false,
@@ -88,6 +181,61 @@ export function initPackHub(hub) {
   };
   const downloads = new Map();
   let archivePromise = null;
+
+  const extensionImportAck = payload => window.postMessage({ type: 'ESH_EXTENSION_COURSE_IMPORT_ACK', ...payload }, window.location.origin);
+  window.addEventListener('message', event => {
+    if (event.source !== window || event.data?.type !== 'ESH_EXTENSION_COURSE_IMPORT') return;
+    void (async () => {
+      const raw = event.data?.payload && typeof event.data.payload === 'object' ? event.data.payload : event.data;
+      let payload;
+      try {
+        payload = sanitizeExtensionCourseImport(raw);
+      } catch {
+        extensionImportAck({ ok: false, bvid: String(raw?.bvid || ''), error: '无效的课程数据格式' });
+        return;
+      }
+      try {
+        const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+        const existing = payload.sessionId
+          ? saved.sessions?.find(session => session.id === payload.sessionId && session.courseNote?.bvid === payload.bvid)
+          : null;
+        const sections = buildCourseSections({ meta: payload, selectedPages: payload.selectedPages, sections: [], materials: payload.materials });
+        const sourceMode = sections.length && sections.every(section => section.sourceKind === 'outline') ? 'outline' : 'transcript';
+        const title = payload.title || `B 站网课 ${payload.bvid}`;
+        const courseNote = buildLocalCourseNote({
+          meta: payload,
+          selectedPages: payload.selectedPages,
+          title,
+          owner: payload.owner,
+          sections: [],
+          materials: payload.materials,
+          previousNote: existing?.courseNote,
+          sessionId: existing?.id,
+          style: existing?.courseNote?.style || 'exam',
+          sourceMode,
+        });
+        const bundle = buildCourseBundle({ meta: payload, selectedPages: payload.selectedPages, title, sections: [], materials: payload.materials });
+        if (existing) {
+          courseNote.qa = existing.courseNote?.qa || [];
+          const { updateSession } = await import('../modules/tutor/tutor-store.js');
+          updateSession(existing.id, { courseNote, material: bundle.material, title });
+        }
+        await askTutor({
+          sourceModule: 'Chrome 伴侣扩展',
+          title,
+          topic: title,
+          courseNote,
+          sessionId: existing?.id,
+          material: bundle.material,
+          goals: ['梳理本节知识脉络', '厘清关键概念与易错点', '完成 3 道验收题自测'],
+          openMindmap: false,
+        });
+        extensionImportAck({ ok: true, bvid: payload.bvid });
+      } catch {
+        extensionImportAck({ ok: false, error: '无效的课程数据格式' });
+      }
+    })();
+  });
 
   const packById = id => S.packs.find(p => p.id === id) || null;
 
@@ -837,6 +985,22 @@ export function initPackHub(hub) {
   async function open(tab, opts = {}) {
     if (tab && panels[tab]) S.tab = tab;
     if (opts && opts.type) S.importType = opts.type;
+    if (opts?.sessionId) {
+      const session = JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions?.find(item => item.id === opts.sessionId);
+      const note = session?.courseNote;
+      if (note) {
+        S.courseSessionId = note.sessionId || session.id;
+        S.courseDirty = false;
+        S.courseMeta = { bvid: note.bvid, title: note.title, owner: note.owner, desc: '', duration: 0, url: note.url, pages: note.pages || [] };
+        S.courseInput = note.url || note.bvid || '';
+        S.courseTitle = note.title || '';
+        S.courseSelectedPages = (note.pages || []).map(page => page.page);
+        S.courseMaterials = Object.fromEntries((note.materials || []).map(material => [material.page, material]));
+        S.courseTargetPage = S.courseSelectedPages[0] || null;
+        S.courseText = '';
+        S.courseNote = '已带回当前分P与材料；补充后更新原会话，批注和问答会保留。';
+      }
+    }
     overlay.classList.add('open');
     renderActive();
     if (S.tab !== 'import') {

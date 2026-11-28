@@ -69,24 +69,117 @@ export function tokenizeCourseText(value) {
   return tokens;
 }
 
+function inferSourceKind(source, note) {
+  if (['outline', 'subtitle', 'courseware', 'legacy'].includes(source?.sourceKind)) return source.sourceKind;
+  if (note?.sourceMode === 'outline') return 'outline';
+  const text = String(source?.text || source?.rawExcerpt || '');
+  return /分P序号：|分P标题：/.test(text) && /分P时长：/.test(text) ? 'outline' : 'legacy';
+}
+
+function sourceHasTime(source, note) {
+  return inferSourceKind(source, note) !== 'outline' && source?.hasTime !== false;
+}
+
+function sameSource(left, right, note) {
+  if (left.sectionIds?.some(id => right.sectionIds?.includes(id))) return true;
+  if (left.rawExcerpt && right.rawExcerpt && left.rawExcerpt === right.rawExcerpt) return true;
+  return Number(left.page) === Number(right.page)
+    && inferSourceKind(left, note) === inferSourceKind(right, note)
+    && Number(left.startSec) === Number(right.startSec);
+}
+
+function mergeBySource(localItems, modelItems, note, merge, key, matches = sameSource) {
+  const remaining = [...modelItems];
+  const merged = localItems.map(local => {
+    const index = remaining.findIndex(model => matches(local, model, note));
+    if (index < 0) return local;
+    return merge(local, remaining.splice(index, 1)[0]);
+  });
+  return merged.concat(remaining.map((item, index) => ({ ...item, id: item.id || `model-${key}-${index + 1}` })));
+}
+
+export function mergeSynthesizedCourseNote(localNote, modelNote) {
+  const annotations = { ...(localNote.annotations || {}) };
+  const chapters = mergeBySource(localNote.chapters || [], modelNote.chapters || [], localNote, (local, model) => ({
+    ...model,
+    id: local.id,
+    page: local.page,
+    startSec: local.startSec,
+    ts: local.ts,
+    sourceKind: local.sourceKind,
+    sourceName: local.sourceName,
+    hasTime: local.hasTime,
+    needsPageConfirmation: local.needsPageConfirmation,
+    sectionIds: local.sectionIds,
+    sectionIndexes: local.sectionIndexes,
+    durationSec: local.durationSec,
+    durationLabel: local.durationLabel,
+    rawExcerpt: local.rawExcerpt,
+  }), 'chapter');
+  for (const oldChapter of localNote.chapters || []) {
+    if (annotations[oldChapter.id] === undefined) continue;
+    const target = chapters.find(chapter => chapter.id === oldChapter.id || sameSource(chapter, oldChapter, localNote));
+    if (target) annotations[target.id] = annotations[oldChapter.id];
+  }
+  const omittedPoints = chapters.filter(chapter => !(modelNote.chapters || []).some(model => sameSource(chapter, model, localNote)))
+    .flatMap(chapter => chapter.keyPoints || []);
+  const takeaways = [...new Set([...(modelNote.takeaways || []), ...omittedPoints])].slice(0, 12);
+  const branches = mergeBySource(localNote.mindmap?.branches || [], modelNote.mindmap?.branches || [], localNote, (local, model) => ({
+    ...model, page: local.page, startSec: local.startSec, ts: local.ts, sourceKind: local.sourceKind, hasTime: local.hasTime, needsPageConfirmation: local.needsPageConfirmation,
+  }), 'branch', (local, model, note) => local.label === model.label || sameSource(local, model, note));
+  const glossary = mergeBySource(localNote.glossary || [], modelNote.glossary || [], localNote, (local, model) => ({ ...model, term: local.term }), 'term', (local, model) => local.term === model.term && Number(local.page) === Number(model.page));
+  const reviewCards = mergeBySource(localNote.reviewCards || [], modelNote.reviewCards || [], localNote, (local, model) => ({ ...model, title: local.title }), 'card', (local, model) => local.title === model.title && local.front === model.front && Number(local.page) === Number(model.page));
+  const suggestedQuestions = mergeBySource(localNote.suggestedQuestions || [], modelNote.suggestedQuestions || [], localNote, (local, model) => ({ ...model, q: local.q }), 'question', (local, model) => local.q === model.q && Number(local.page) === Number(model.page));
+  return {
+    ...localNote,
+    ...modelNote,
+    title: localNote.title,
+    owner: localNote.owner,
+    bvid: localNote.bvid,
+    url: localNote.url,
+    pages: localNote.pages,
+    sections: localNote.sections,
+    materials: localNote.materials || [],
+    summary: modelNote.summary || localNote.summary,
+    takeaways: takeaways.length ? takeaways : (localNote.takeaways || []),
+    chapters,
+    annotations,
+    mindmap: { ...(localNote.mindmap || {}), ...(modelNote.mindmap || {}), topic: modelNote.mindmap?.topic || localNote.title, branches },
+    glossary,
+    reviewCards,
+    suggestedQuestions,
+    qa: localNote.qa || [],
+    source: 'model',
+    createdAt: localNote.createdAt,
+  };
+}
+
 function relatedChapter(note, section) {
   const chapters = Array.isArray(note.chapters) ? note.chapters : [];
-  return chapters.find((chapter, index) => section.startSec >= Number(chapter.startSec || 0)
-    && (index === chapters.length - 1 || section.startSec < Number(chapters[index + 1]?.startSec || Infinity)));
+  return chapters.find(chapter => chapter.sectionIds?.includes(section.id))
+    || chapters.find(chapter => Number(chapter.page) === Number(section.page) && inferSourceKind(chapter, note) === inferSourceKind(section, note)
+      && section.startSec >= Number(chapter.startSec || 0));
 }
 
 export function buildCourseSearchIndex(note) {
-  const sections = Array.isArray(note?.sections) && note.sections.length
+  const sections = (Array.isArray(note?.sections) && note.sections.length
     ? note.sections
     : (Array.isArray(note?.chapters) ? note.chapters.map(chapter => ({
+      id: chapter.sectionIds?.[0] || chapter.id,
       startSec: chapter.startSec || 0,
       ts: chapter.ts || '00:00',
       heading: chapter.title || '课程原文',
-      text: chapter.rawExcerpt || chapter.keyPoints?.join('\n') || '',
-    })) : []);
-  const chunks = sections.filter(section => section && String(section.text || '').trim()).map((section, index) => {
+      text: chapter.rawExcerpt || '',
+      page: chapter.page,
+      sourceKind: chapter.sourceKind,
+      sourceName: chapter.sourceName,
+      hasTime: chapter.hasTime,
+      needsPageConfirmation: chapter.needsPageConfirmation,
+      jumpUrl: chapter.jumpUrl,
+    })) : [])).map(section => ({ ...section, sourceKind: inferSourceKind(section, note) }));
+  const chunks = sections.filter(section => section && String(section.text || '').trim() && section.sourceKind !== 'outline').map((section, index) => {
     const chapter = relatedChapter(note, section);
-    const glossary = (Array.isArray(note?.glossary) ? note.glossary : []).filter(item => Number(item.startSec) === Number(section.startSec));
+    const glossary = (Array.isArray(note?.glossary) ? note.glossary : []).filter(item => Number(item.startSec) === Number(section.startSec) && (!item.page || !section.page || Number(item.page) === Number(section.page)));
     const enrichment = [
       chapter?.keyPoints?.join(' '),
       chapter?.formulas?.map(item => `${item.name} ${item.expr}`).join(' '),
@@ -101,9 +194,14 @@ export function buildCourseSearchIndex(note) {
       startSec: Math.max(0, Number(section.startSec) || 0),
       ts: section.ts || formatTs(section.startSec || 0),
       heading: String(section.heading || `第 ${index + 1} 段`).slice(0, 120),
-      text: String(section.text || '').trim().slice(0, 4000),
-      page: section.page || note?.pages?.[0]?.page || 1,
-      jumpUrl: section.jumpUrl || '',
+      text: String(section.text || '').trim(),
+      page: section.page || null,
+      chapterId: chapter?.id || '',
+      sourceKind: section.sourceKind,
+      sourceName: section.sourceName || (section.sourceKind === 'outline' ? 'B 站公开分P目录' : '旧版课程材料'),
+      hasTime: sourceHasTime(section, note) && !section.needsPageConfirmation,
+      needsPageConfirmation: !!section.needsPageConfirmation || (!section.page && (note.pages?.length || 0) > 1),
+      jumpUrl: section.needsPageConfirmation ? '' : (section.jumpUrl || (section.page && sourceHasTime(section, note) ? courseJumpUrl(note, section.startSec, section.page) : '')),
       tokens: tokenizeCourseText(searchText),
     };
   });
@@ -163,18 +261,34 @@ function courseJumpUrl(note, startSec, page) {
   return `https://www.bilibili.com/video/${note.bvid}?p=${targetPage}&t=${Math.max(0, Math.floor(Number(startSec) || 0))}`;
 }
 
-function pageNode(note, page, label) {
+function pageSourceLabel(note, source) {
+  const targetPage = Number(source?.page || note?.pages?.[0]?.page) || 1;
+  const kind = inferSourceKind(source, note);
+  if (kind === 'outline') return `P${targetPage} · 查看分P目录`;
+  return kind === 'courseware' || source?.hasTime === false
+    ? `P${targetPage} · 课件正文`
+    : `P${targetPage} · 查看分P目录`;
+}
+
+function pageNode(note, page, label, source) {
   const targetPage = Number(page || note?.pages?.[0]?.page) || 1;
-  return safeLink(courseJumpUrl(note, 0, targetPage), label || `P${targetPage}`, 'course-ws-page-link');
+  const text = label || pageSourceLabel(note, { ...source, page: targetPage });
+  const kind = inferSourceKind(source, note);
+  const url = kind === 'outline' || source?.hasTime === false
+    ? (BVID_RE.test(String(note?.bvid || '')) ? `https://www.bilibili.com/video/${note.bvid}?p=${targetPage}` : '')
+    : courseJumpUrl(note, 0, targetPage);
+  return safeLink(url, text, 'course-ws-page-link');
 }
 
 function outlineChapterTitle(value) {
   return String(value || '').replace(/^P\d+\s*[·•:：-]?\s*/, '').trim();
 }
 
-function timestampNode(note, startSec, ts, className = '', page) {
+function timestampNode(note, startSec, ts, className = '', page, options = {}) {
   const targetPage = Number(page || note?.pages?.[0]?.page) || 1;
-  const label = note.sourceMode === 'outline' ? `P${targetPage}` : (ts || formatTs(startSec));
+  if (options.needsPageConfirmation || (!page && (note.pages?.length || 0) > 1)) return el('span', '需确认分P', className);
+  if (inferSourceKind(options, note) === 'outline' || options.hasTime === false) return pageNode(note, targetPage, pageSourceLabel(note, { ...options, page: targetPage }), options);
+  const label = ts || formatTs(startSec);
   const link = safeLink(courseJumpUrl(note, startSec, targetPage), label, className);
   return link || el('span', label, className);
 }
@@ -222,29 +336,58 @@ function readCourseSse(stream, onDelta) {
   });
 }
 
-function noteMarkdown(note) {
-  const chapters = (note.chapters || []).map(chapter => [
-    `## [${chapter.ts}] ${chapter.title}`,
-    ...(chapter.keyPoints || []).map(point => `- ${point}`),
-    ...(chapter.formulas || []).map(formula => `- **${formula.name}**：${formula.expr}`),
-    ...(chapter.pitfalls || []).map(pitfall => `- 易错边界：${pitfall}`),
-    ...(note.annotations?.[chapter.id] ? ['', '### 我的批注 / 口诀', '', note.annotations[chapter.id]] : []),
-    '',
-    '<details>',
-    '<summary>课程原文</summary>',
-    '',
-    chapter.rawExcerpt || '',
-    '',
-    '</details>',
-  ].join('\n')).join('\n\n');
-  const glossary = (note.glossary || []).map(item => `- **${item.term}** [${item.ts}]：${item.definition}`).join('\n');
-  const qa = (note.qa || []).map(item => `### ${item.q}\n\n${item.answer}\n\n依据：${(item.refs || []).map(ref => `[${ref.ref}] ${ref.ts}`).join('、')}`).join('\n\n');
+function sourceJumpUrl(note, source) {
+  if (!BVID_RE.test(String(note?.bvid || '')) || !source?.page || source.needsPageConfirmation) return '';
+  const page = Math.max(1, Number(source.page) || 1);
+  const kind = inferSourceKind(source, note);
+  if (kind === 'outline' || source.hasTime === false) return `https://www.bilibili.com/video/${note.bvid}?p=${page}`;
+  return source.jumpUrl || `https://www.bilibili.com/video/${note.bvid}?p=${page}&t=${Math.max(0, Math.floor(Number(source.startSec) || 0))}`;
+}
+
+export function buildCourseNoteMarkdown(note) {
+  const sourceLabel = source => {
+    const kind = inferSourceKind(source, note);
+    return kind === 'outline' ? 'AI 预习提纲 · 基于分P标题' : source?.sourceName || (kind === 'courseware' ? '导入课件' : kind === 'legacy' ? '旧版课程材料' : '导入字幕');
+  };
+  const sourceLink = source => {
+    if (source?.needsPageConfirmation) return '分P待确认，不生成精确跳转';
+    const kind = inferSourceKind(source, note);
+    const label = kind === 'outline' || source?.hasTime === false
+      ? pageSourceLabel(note, source)
+      : `${source?.page ? `P${source.page} · ` : ''}${source?.ts || '00:00'}`;
+    const url = sourceJumpUrl(note, source);
+    return url ? `[${label}](${url})` : label;
+  };
+  const chapters = (note.chapters || []).map(chapter => {
+    const kind = inferSourceKind(chapter, note);
+    const sections = (note.sections || []).filter(section => chapter.sectionIds?.includes(section.id));
+    const raw = sections.length
+      ? sections.map(section => `${sourceLink(section)}\n${section.text}`).join('\n\n')
+      : `${sourceLink(chapter)}\n${chapter.rawExcerpt || ''}`;
+    return [
+      `## ${sourceLink(chapter)} ${chapter.title}`,
+      `材料来源：${sourceLabel(chapter)}`,
+      ...(chapter.keyPoints || []).map(point => `- ${point}`),
+      ...(chapter.formulas || []).map(formula => `- **${formula.name}**：${formula.expr}`),
+      ...(chapter.pitfalls || []).map(pitfall => `- 易错边界：${pitfall}`),
+      ...(note.annotations?.[chapter.id] ? ['', '### 我的批注 / 口诀', '', note.annotations[chapter.id]] : []),
+      '',
+      '<details>',
+      `<summary>${kind === 'outline' ? '分P目录' : kind === 'courseware' ? '课件原文' : '课程原文'}</summary>`,
+      '',
+      raw,
+      '',
+      '</details>',
+    ].join('\n');
+  }).join('\n\n');
+  const glossary = (note.glossary || []).map(item => `- **${item.term}** ${sourceLink(item)}：${item.definition}`).join('\n');
+  const qa = (note.qa || []).map(item => `### ${item.q}\n\n${item.answer}\n\n依据：\n${(item.refs || []).map(ref => `- [${ref.ref}] ${sourceLink(ref)} · ${sourceLabel(ref)}`).join('\n')}`).join('\n\n');
   return `# ${note.title}\n\n${note.summary}\n\n## 核心结论\n\n${(note.takeaways || []).map(item => `- ${item}`).join('\n')}\n\n${chapters}\n\n## 术语速查\n\n${glossary}\n\n## 循证问答\n\n${qa}\n`;
 }
 
 export function courseNoteMarkdown(note) {
   const name = String(note.title || '网课讲义').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').slice(0, 80) || '网课讲义';
-  downloadText(noteMarkdown(note), `${name}.md`);
+  downloadText(buildCourseNoteMarkdown(note), `${name}.md`);
 }
 
 function downloadText(text, name, type = 'text/markdown;charset=utf-8') {
@@ -285,7 +428,7 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
   };
 
   const commitNote = (next, status = '') => {
-    note = { ...next, annotations: next.annotations || note.annotations || {}, qa: Array.isArray(next.qa) ? next.qa : (note.qa || []), updatedAt: Date.now() };
+    note = { ...next, autoSynthesize: false, annotations: next.annotations || note.annotations || {}, qa: Array.isArray(next.qa) ? next.qa : (note.qa || []), updatedAt: Date.now() };
     state.note = note;
     state.status = status;
     state.style = note.style || state.style;
@@ -296,10 +439,26 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
     render();
   };
 
-  const locateTimestamp = startSec => {
+  const rebuildLocal = style => {
+    const local = buildLocalCourseNote({
+      meta: { bvid: note.bvid, owner: note.owner, pages: note.pages },
+      selectedPages: note.pages,
+      title: note.title,
+      owner: note.owner,
+      sections: note.sections,
+      materials: Object.fromEntries((note.materials || []).map(material => [material.page, material])),
+      previousNote: note,
+      sessionId: session.id,
+      style: style || state.style,
+      sourceMode: note.sourceMode || 'transcript',
+    });
+    return { ...local, qa: note.qa || [], createdAt: note.createdAt };
+  };
+
+  const locateTimestamp = (startSec, page, chapterId) => {
     const seconds = Number(startSec) || 0;
     const chapters = note.chapters || [];
-    const chapter = chapters.reduce((best, item) => Math.abs(Number(item.startSec) - seconds) < Math.abs(Number(best?.startSec ?? Infinity) - seconds) ? item : best, chapters[0]);
+    const chapter = chapterId ? chapters.find(item => item.id === chapterId) : chapters.reduce((best, item) => Number(item.page) === Number(page) && Math.abs(Number(item.startSec) - seconds) < Math.abs(Number(best?.startSec ?? Infinity) - seconds) ? item : best, chapters[0]);
     if (chapter) state.chapterId = chapter.id;
     state.tab = 'lecture';
     state.lectureQuery = '';
@@ -331,16 +490,7 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
       const option = button(style.label, `course-ws-style${state.style === style.value ? ' active' : ''}`, () => {
         if (state.style === style.value && note.source === 'local') return;
         state.style = style.value;
-        const local = buildLocalCourseNote({
-          meta: { bvid: note.bvid, owner: note.owner, pages: note.pages },
-          selectedPages: note.pages,
-          title: note.title,
-          owner: note.owner,
-          sections: note.sections,
-          style: style.value,
-          sourceMode: note.sourceMode || 'transcript',
-        });
-        commitNote({ ...local, qa: note.qa || [], annotations: note.annotations || {}, createdAt: note.createdAt }, `已切换为「${style.label}」本地精编；可继续请求 AI 深度重编。`);
+        commitNote(rebuildLocal(style.value), `已切换为「${style.label}」本地精编；可继续请求 AI 深度重编。`);
       });
       option.title = style.hint;
       option.setAttribute('aria-pressed', String(state.style === style.value));
@@ -349,7 +499,9 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
     const synth = button(state.busy ? 'AI 精编中…' : 'AI 深度精编', 'course-ws-primary', () => void synthesize());
     synth.disabled = !!state.busy;
     synth.dataset.action = 'course-synthesize';
-    controls.append(styleGroup, synth);
+    const supplement = button('补充字幕或课件', 'course-ws-secondary', () => hooks.onOpenCourseIngest?.(session));
+    supplement.dataset.action = 'course-supplement';
+    controls.append(styleGroup, supplement, synth);
     tools.append(controls, el('p', '模型配置仅用于本次请求，不写入讲义、会话或离线备份。', 'course-ws-security'));
     if (state.status) tools.append(el('p', state.status, 'course-ws-status'));
     if (note.sourceMode === 'outline') {
@@ -440,7 +592,9 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
         next?.setSelectionRange(next.value.length, next.value.length);
       });
     });
-    tools.append(searchLabel, el('span', query ? `匹配 ${chapters.length} 章` : `${note.chapters?.length || 0} 章`, 'course-ws-search-count'));
+    const supplement = button('补充字幕或课件', 'course-ws-secondary', () => hooks.onOpenCourseIngest?.(session));
+    supplement.dataset.action = 'course-supplement';
+    tools.append(searchLabel, supplement, el('span', query ? `匹配 ${chapters.length} 章` : `${note.chapters?.length || 0} 章`, 'course-ws-search-count'));
     wrap.append(tools);
 
     const body = el('div', undefined, 'course-ws-lecture-body');
@@ -452,12 +606,12 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
         render();
       });
       item.dataset.courseChapter = chapter.id;
-      const outlineMode = note.sourceMode === 'outline';
+      const outlineMode = inferSourceKind(chapter, note) === 'outline';
       const targetPage = Number(chapter.page || note.pages?.[0]?.page) || 1;
       const hasDuration = Number(chapter.durationSec) > 0;
-      const chapterTs = outlineMode
-        ? `P${targetPage}${hasDuration ? ` · ${chapter.durationLabel || formatTs(chapter.durationSec)}` : ''}`
-        : chapter.ts;
+      const chapterTs = chapter.needsPageConfirmation ? '分P待确认' : outlineMode || chapter.hasTime === false
+        ? `P${targetPage} · ${outlineMode ? (hasDuration ? chapter.durationLabel || formatTs(chapter.durationSec) : '仅目录') : '课件'}`
+        : `P${targetPage} · ${chapter.ts}`;
       const chapterTitle = outlineMode ? outlineChapterTitle(chapter.title) : chapter.title;
       item.append(el('span', chapterTs, 'course-ws-chapter-ts'), el('span', chapterTitle, 'course-ws-chapter-title'));
       rail.append(item);
@@ -473,17 +627,14 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
       const titleRow = el('div', undefined, 'course-ws-chapter-title-row');
       titleRow.append(el('h3', chapter.title));
       titleRow.append(button('追问这一节', 'course-ws-link-button course-ws-chapter-ask', () => askChapterQuestion(chapter)));
-      if (note.sourceMode === 'outline') {
-        const targetPage = Number(chapter.page || note.pages?.[0]?.page) || 1;
-        const hasDuration = Number(chapter.durationSec) > 0;
-        const label = hasDuration
-          ? `P${targetPage} · ${chapter.durationLabel || formatTs(chapter.durationSec)} ↗`
-          : `打开 B 站 P${targetPage} ↗`;
-        heading.append(titleRow, pageNode(note, targetPage, label));
-      } else {
-        heading.append(titleRow, timestampNode(note, chapter.startSec, chapter.ts, 'course-ws-timestamp', chapter.page));
-      }
+      heading.append(titleRow, timestampNode(note, chapter.startSec, chapter.ts, 'course-ws-timestamp', chapter.page, chapter));
       detail.append(heading);
+      const sourceMeta = el('div', undefined, 'course-ws-source-meta');
+      const chapterKind = inferSourceKind(chapter, note);
+      sourceMeta.append(el('span', chapterKind === 'outline' ? '仅目录' : chapterKind === 'courseware' ? '课件' : chapterKind === 'legacy' ? '旧版材料' : '字幕', 'course-ws-source'));
+      sourceMeta.append(el('span', chapterKind === 'outline' ? 'AI 预习提纲 · 基于分P标题' : `材料来源：${chapter.sourceName || (chapterKind === 'legacy' ? '旧版课程材料' : '用户导入材料')}`));
+      if (chapter.needsPageConfirmation) sourceMeta.append(el('span', '分P待确认，已暂停精确跳转', 'course-ws-source'));
+      detail.append(sourceMeta);
       const points = el('section', undefined, 'course-ws-points');
       points.append(el('h4', '核心要点'));
       const list = el('ul');
@@ -496,6 +647,26 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
       if (!list.children.length) list.append(el('li', query ? '本章没有匹配的要点。' : '本章未提炼独立要点，请展开原文核对。', 'course-ws-muted'));
       points.append(list);
       detail.append(points);
+      if (chapterKind === 'outline' && note.source !== 'model') {
+        const cta = el('div', undefined, 'course-ws-outline-cta');
+        const actions = el('div', undefined, 'course-ws-outline-actions');
+        const synthesizeButton = button(state.busy ? 'AI 精编中…' : '立即 AI 深度精编本课', 'course-ws-primary', () => {
+          if (hooks.getLlmConfig?.()) {
+            void synthesize();
+            return;
+          }
+          state.status = '配置模型后即可按分P大纲生成核心公式、定理与导图';
+          render();
+          document.getElementById('llmBtn')?.click();
+        });
+        synthesizeButton.dataset.action = 'course-outline-synthesize';
+        synthesizeButton.disabled = !!state.busy;
+        const supplementButton = button('补充字幕 / 课件', 'course-ws-secondary', () => hooks.onOpenCourseIngest?.(session));
+        supplementButton.dataset.action = 'course-outline-supplement';
+        actions.append(synthesizeButton, supplementButton);
+        cta.append(actions, el('p', '合规说明：浏览器扩展可一键带入本机可见官方字幕，也可直接拖入 .srt/.pdf/.pptx', 'course-ws-outline-compliance'));
+        detail.append(cta);
+      }
       const formulas = (chapter.formulas || []).filter(item => matches(`${item.name} ${item.expr}`));
       if (formulas.length) {
         const formulaSection = el('section', undefined, 'course-ws-formulas');
@@ -517,7 +688,21 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
         detail.append(pitfallSection);
       }
       const raw = el('details', undefined, 'course-ws-raw');
-      raw.append(el('summary', '展开对应课程原文'), el('p', chapter.rawExcerpt || '原文未收录。', 'course-ws-raw-text'));
+      const outlineOnly = inferSourceKind(chapter, note) === 'outline';
+      raw.open = !outlineOnly;
+      raw.append(el('summary', outlineOnly ? '查看分P目录' : chapterKind === 'courseware' ? '查看课件原文' : '展开对应课程原文'));
+      const excerpts = el('div', undefined, 'course-ws-raw-text');
+      const sourceSections = (note.sections || []).filter(section => chapter.sectionIds?.includes(section.id));
+      if (sourceSections.length) {
+        for (const section of sourceSections) {
+          const excerpt = el('div', undefined, 'course-ws-excerpt');
+          const meta = el('div', undefined, 'course-ws-excerpt-meta');
+          meta.append(el('span', `P${section.page || '?'}`, 'course-ws-source'), timestampNode(note, section.startSec, section.ts, 'course-ws-timestamp', section.page, section));
+          excerpt.append(meta, el('p', section.text, 'course-ws-excerpt-text'));
+          excerpts.append(excerpt);
+        }
+      } else excerpts.append(el('p', chapter.rawExcerpt || '原文未收录。'));
+      raw.append(excerpts);
       detail.append(raw);
       const annotation = el('section', undefined, 'course-ws-annotation');
       const annotationLabel = el('label', undefined, 'course-ws-annotation-label');
@@ -540,7 +725,7 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
       for (const item of note.glossary) {
         const row = el('div', undefined, 'course-ws-glossary-row');
         const term = el('div', undefined, 'course-ws-term');
-        term.append(el('dt', item.term), timestampNode(note, item.startSec, item.ts, 'course-ws-term-ts', item.page));
+        term.append(el('dt', item.term), timestampNode(note, item.startSec, item.ts, 'course-ws-term-ts', item.page, item));
         row.append(term, el('dd', item.definition));
         list.append(row);
       }
@@ -565,7 +750,7 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
     head.append(el('strong', node.label), timestampNode(note, anchor.startSec, anchor.ts, 'course-ws-timestamp', anchor.page));
     preview.append(head, richParagraph(node.detail || '该节点没有额外解释，可定位对应章节查看原文。', 'course-ws-node-detail'));
     const actions = el('div', undefined, 'course-ws-node-actions');
-    actions.append(button('定位到讲义', 'course-ws-secondary', () => locateTimestamp(anchor.startSec)));
+    actions.append(button('定位到讲义', 'course-ws-secondary', () => locateTimestamp(anchor.startSec, anchor.page)));
     actions.append(button('围绕此节点问 AI', 'course-ws-secondary course-ws-node-ask', () => {
       const question = `请结合课程原文详细解释「${node.label}」的核心原理与易错点。`;
       state.qaDraft = question;
@@ -620,7 +805,7 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
       const ref = pageRef ? refs.find(item => item.ref === `P${pageRef[1]}`) : null;
       const startSec = pageRef ? Number(ref?.startSec) : parseTimestamp(timeRef[1]);
       const seconds = Number.isFinite(startSec) ? startSec : parseTimestamp(ref?.ts);
-      const cite = button(part, 'course-ws-citation', () => locateTimestamp(seconds));
+      const cite = button(part, 'course-ws-citation', () => locateTimestamp(seconds, ref?.page, ref?.chapterId));
       cite.dataset.courseCitation = part;
       cite.dataset.startSec = String(seconds);
       cite.title = `定位到讲义 ${formatTs(seconds)}`;
@@ -638,10 +823,10 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
     for (const hit of hits) {
       const card = el('article', undefined, 'course-ws-evidence');
       const head = el('div', undefined, 'course-ws-evidence-head');
-      head.append(el('span', `[${hit.ref}]`, 'course-ws-ref'), timestampNode(note, hit.startSec, hit.ts, 'course-ws-timestamp', hit.page), el('strong', hit.heading), el('span', `相关度 ${hit.score.toFixed(2)}`, 'course-ws-score'));
+      head.append(el('span', `[${hit.ref}]`, 'course-ws-ref'), timestampNode(note, hit.startSec, hit.ts, 'course-ws-timestamp', hit.page, hit), el('strong', hit.heading), el('span', `相关度 ${hit.score.toFixed(2)}`, 'course-ws-score'));
       const text = el('p', hit.text, 'course-ws-evidence-text');
-      const locate = button('定位原文', 'course-ws-link-button', () => locateTimestamp(hit.startSec));
-      card.append(head, text, locate);
+      const locate = button('定位原文', 'course-ws-link-button', () => locateTimestamp(hit.startSec, hit.page, hit.chapterId));
+      card.append(head, el('p', `来源：P${hit.page || '?'} · ${hit.sourceName || '用户导入材料'}`, 'course-ws-evidence-source'), text, locate);
       list.append(card);
     }
     return list;
@@ -661,7 +846,7 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
       row.append(answer);
       if (item.refs?.length) {
         const refs = el('div', undefined, 'course-ws-qa-refs');
-        for (const ref of item.refs) refs.append(timestampNode(note, ref.startSec, `[${ref.ref}] ${ref.ts}`, 'course-ws-text-link', ref.page));
+        for (const ref of item.refs) refs.append(timestampNode(note, ref.startSec, `[${ref.ref}] P${ref.page || '?'} · ${ref.hasTime === false ? '课件正文' : ref.ts || ''}`, 'course-ws-text-link', ref.page, ref));
         row.append(refs);
       }
       history.append(row);
@@ -672,7 +857,10 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
   const renderEvidence = () => {
     const wrap = el('div', undefined, 'course-ws-evidence-layout');
     const main = el('section', undefined, 'course-ws-ask');
-    main.append(el('h3', '课程级循证问答'), el('p', '先在本课程时间戳原文中做 BM25 检索，再仅依据召回段落回答；每条依据都可回看原视频。', 'course-ws-muted'));
+    const evidenceEmpty = ensureIndex().size === 0;
+    main.append(el('h3', '课程级循证问答'), el('p', evidenceEmpty
+      ? '当前笔记只有分P目录，没有可引用的课程原文。请先补充字幕或课件，再开始循证问答。'
+      : '先在本课程时间戳原文中做 BM25 检索，再仅依据召回段落回答；每条依据都可回看原视频。', 'course-ws-muted'));
     const form = el('form', undefined, 'course-ws-ask-form');
     const input = el('textarea', undefined, 'course-ws-question');
     input.rows = 2;
@@ -724,7 +912,7 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
     const actions = el('div', undefined, 'course-ws-review-actions');
     actions.append(button('全部存入复习中心', 'course-ws-primary', () => saveAllCards()), button('导出讲义 Markdown', 'course-ws-secondary', () => {
       const name = String(note.title || '网课讲义').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').slice(0, 80) || '网课讲义';
-      downloadText(noteMarkdown(note), `${name}.md`);
+      downloadText(buildCourseNoteMarkdown(note), `${name}.md`);
       state.status = '已导出当前精编讲义、术语与循证问答。';
       render();
     }));
@@ -738,7 +926,7 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
         if (state.flipped.has(key)) state.flipped.delete(key); else state.flipped.add(key);
         render();
       });
-      item.append(el('span', card.ts || '00:00', 'course-ws-card-ts'), el('strong', flipped ? card.back : card.front, 'course-ws-card-text'), el('span', flipped ? '点击查看问题' : '点击翻面看答案', 'course-ws-card-hint'));
+      item.append(el('span', card.hasTime === false ? `P${card.page || '?'} · 材料正文` : `P${card.page || '?'} · ${card.ts || ''}`, 'course-ws-card-ts'), el('strong', flipped ? card.back : card.front, 'course-ws-card-text'), el('span', flipped ? '点击查看问题' : '点击翻面看答案', 'course-ws-card-hint'));
       grid.append(item);
     }
     wrap.append(grid);
@@ -790,32 +978,12 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.ok === false) throw new Error(data.error || '模型精编不可用');
-      const modelNote = {
-        ...note,
-        ...data,
-        title: note.title,
-        owner: note.owner,
-        bvid: note.bvid,
-        url: note.url,
-        pages: note.pages,
-        sections: note.sections,
-        qa: note.qa || [],
-        annotations: note.annotations || {},
-        source: 'model',
-        createdAt: note.createdAt,
-      };
-      commitNote(modelNote, 'AI 精编完成：章节与导图节点均已锚定到输入中的真实时间戳。');
+      const localNote = rebuildLocal(state.style);
+      const modelNote = mergeSynthesizedCourseNote(localNote, data);
+      const retained = localNote.chapters.length - (data.chapters || []).length;
+      commitNote(modelNote, `AI 精编完成：已按真实来源合并${retained > 0 ? `，并保留 ${retained} 个模型未生成章节` : ''}；批注与原文锚点保持不变。`);
     } catch {
-      const local = buildLocalCourseNote({
-        meta: { bvid: note.bvid, owner: note.owner, pages: note.pages },
-        selectedPages: note.pages,
-        title: note.title,
-        owner: note.owner,
-        sections: note.sections,
-        style: state.style,
-        sourceMode: note.sourceMode || 'transcript',
-      });
-      commitNote({ ...local, qa: note.qa || [], annotations: note.annotations || {}, createdAt: note.createdAt }, '模型暂时不可用，已无缝切换为本地精编；课程原文与时间戳锚点完整保留。');
+      commitNote(rebuildLocal(state.style), '模型暂时不可用，已无缝切换为本地精编；本地正文和有效引用照常可读，分P归属不明的材料已暂停精确跳转。');
     } finally {
       state.busy = false;
       render();
@@ -831,7 +999,9 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
     state.current = { question, evidence: hits, answer: '', source: '' };
     render();
     if (!hits.length) {
-      state.current.answer = buildLocalEvidenceAnswer(question, hits);
+      state.current.answer = ensureIndex().size === 0
+        ? '当前笔记只有分P目录，没有可引用的课程原文。请补充字幕或课件后再提问。'
+        : buildLocalEvidenceAnswer(question, hits);
       state.current.source = 'local';
       finishQuestion(question, state.current.answer, 'local', hits);
       state.busy = false;
@@ -851,7 +1021,7 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
     const controller = new AbortController();
     requestController = controller;
     const timer = setTimeout(() => controller.abort(), 60000);
-    const context = hits.map(hit => `[${hit.ref}] [${hit.ts}] ${hit.heading}\n${hit.text}`).join('\n\n');
+    const context = hits.map(hit => `[${hit.ref}] P${hit.page || '?'} [${hit.ts || '无时间戳'}] ${hit.heading}（${hit.sourceName || '用户导入材料'}）\n${hit.text}`).join('\n\n');
     let answer = '';
     try {
       const response = await fetch('/api/tutor/turn/stream', {
@@ -905,7 +1075,7 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
       q: question,
       answer,
       source,
-      refs: hits.map(hit => ({ ref: hit.ref, ts: hit.ts, startSec: hit.startSec, page: hit.page })),
+      refs: hits.map(hit => ({ ref: hit.ref, ts: hit.ts, startSec: hit.startSec, page: hit.page, heading: hit.heading, chapterId: hit.chapterId, sourceKind: hit.sourceKind, sourceName: hit.sourceName, hasTime: hit.hasTime, needsPageConfirmation: hit.needsPageConfirmation, jumpUrl: hit.jumpUrl })),
       at: Date.now(),
     };
     note = { ...note, qa: [...(note.qa || []), item].slice(-8), updatedAt: Date.now() };
@@ -928,6 +1098,13 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
   };
 
   render();
+  if (note.autoSynthesize === true) {
+    note = { ...note, autoSynthesize: false };
+    session.courseNote = note;
+    state.note = note;
+    store.updateSession(session.id, { courseNote: note });
+    if (note.source !== 'model' && hooks.getLlmConfig?.()) void synthesize();
+  }
   return {
     refresh: render,
     destroy() {

@@ -1,10 +1,11 @@
-import { normText, tokenize } from './util.js';
+import { normText, tokenize, truncate } from './util.js';
 import { expandTokens, extractYears } from './router.js';
+import { buildNumericComparison, isNumericDateFragment, numbersEquivalent, officialPublisherForUrl, quoteRequirementGaps, topicEvidenceMatch } from '../../functions/shared/http.js';
 
 export { tokenize };
 
 const UNIT_MULT = { '万亿': 1e12, '千亿': 1e11, '百亿': 1e10, '十亿': 1e9, '亿元': 1e8, '亿': 1e8, '万元': 1e4, '万': 1e4, '千': 1e3 };
-const NUM_RE = /(\d+(?:[.,]\d+)?)\s*(万亿|千亿|百亿|十亿|亿元|亿|万元|万|%|个百分点|美元|元|人|吨|位|名|篇|项)?/g;
+const NUM_RE = /(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)\s*(元\s*\/\s*克|美元\s*\/\s*盎司|万亿|千亿|百亿|十亿|亿元|亿|万元|万|%|个百分点|milliseconds?|ms|毫秒|分钟|seconds?|秒|美元|元|人|吨|位|名|篇|项|MV\s*\/\s*cm|GB|TB)?/gi;
 
 export function parseNumbers(text) {
   const out = [];
@@ -17,26 +18,15 @@ export function parseNumbers(text) {
     if (value >= 1900 && value <= 2100 && text.slice(Math.max(0, m.index - 1), m.index + raw.length + 1).includes('年')) continue;
     const isPercent = unit === '%' || unit === '个百分点';
     const mult = UNIT_MULT[unit] || 1;
-    out.push({ raw: normText(raw), value, unit, normalized: value * mult, isPercent, index: m.index });
+    const number = { raw: normText(raw), value, unit, normalized: value * mult, isPercent, index: m.index };
+    if (isNumericDateFragment(text, number)) continue;
+    out.push(number);
   }
   return out;
 }
 
 export function numbersMatch(a, b) {
-  if (a.isPercent !== b.isPercent) {
-    const bare = a.unit === null ? a : b.unit === null ? b : null;
-    if (!bare || !/\./.test(bare.raw)) return false;
-  }
-  if (a.isPercent && b.isPercent) return Math.abs(a.value - b.value) <= 0.11;
-  const av = a.unit ? a.normalized : a.value;
-  const bv = b.unit ? b.normalized : b.value;
-  if (!a.unit || !b.unit) {
-    if (Math.abs(a.value - b.value) <= Math.max(0.051, Math.abs(a.value) * 0.005)) return true;
-    if (a.unit !== b.unit && Math.abs(av - bv) <= Math.max(Math.abs(av), Math.abs(bv)) * 0.005) return true;
-    return false;
-  }
-  if (av >= 1e6 || bv >= 1e6) return Math.abs(av - bv) <= Math.max(av, bv) * 0.005;
-  return Math.abs(av - bv) <= Math.max(0.051, Math.max(av, bv) * 0.005);
+  return numbersEquivalent(a, b);
 }
 
 export function extractAtoms(question) {
@@ -54,7 +44,23 @@ function contextScore(windowText, tokens) {
   return tokens.length ? hit / tokens.length : 0;
 }
 
-export function matchAtoms(atoms, docs) {
+function officialDateEligible(doc) {
+  return doc.officialDateStatus !== 'outside_range' && doc.officialDateStatus !== 'unknown';
+}
+
+function bodyWindow(window) {
+  return ['paragraph', 'table_row', 'pdf_line', 'abstract'].includes(window?.kind);
+}
+
+function relevantWindow(window, question) {
+  return bodyWindow(window) && topicEvidenceMatch(window.text, question);
+}
+
+function officialPublisherKey(doc, route) {
+  return doc.officialPublisher || officialPublisherForUrl(doc.finalUrl, route?.officialPublishers)?.key || null;
+}
+
+export function matchAtoms(atoms, docs, route = {}) {
   const matches = [];
   const wantsTable = /原表|表号|表格|口径/.test(atoms.question || '');
   const qYears = extractYears(atoms.question || '');
@@ -71,6 +77,7 @@ export function matchAtoms(atoms, docs) {
         ? ((doc.text || '').replace(/^\s*（20\d{2}年\d{1,2}月\d{1,2}日）/, '').match(/(?:19|20)\d{2}/) || [])[0]
         : null;
       for (const w of doc.windows || []) {
+        if (!relevantWindow(w, atoms.question)) continue;
         let hit = false;
         let detail = null;
         if (key.kind === 'number') {
@@ -116,7 +123,7 @@ export function matchAtoms(atoms, docs) {
       }
     }
     found.sort((a, b) => b.score - a.score);
-    matches.push({ key, found: found.slice(0, 4), verified: found.length > 0 });
+    matches.push({ key, found: found.slice(0, 4), verified: found.some(f => !route.officialPublishers?.length || officialDateEligible(f.doc)) });
   }
 
   if (!keyAtoms.length) {
@@ -124,9 +131,9 @@ export function matchAtoms(atoms, docs) {
     for (const doc of docs) {
       if (doc.access === 'failed') continue;
       for (const w of doc.windows || []) {
-        if (w.kind === 'heading' || w.text.length < 30) continue;
+        if (!relevantWindow(w, atoms.question) || w.text.length < 30) continue;
         const scoredText = w.text + (w.caption ? ' ' + w.caption : '');
-        const ctx = contextScore(scoredText, atoms.tokens);
+        const ctx = officialPublisherKey(doc, route) ? Math.max(contextScore(scoredText, atoms.tokens), 0.15) : contextScore(scoredText, atoms.tokens);
         if (ctx < 0.15) continue;
         const accessWeight = doc.access === 'full_text' ? 1 : 0.5;
         const kindWeight = doc.sourceKind === 'primary' ? 1.5 : 0.8;
@@ -141,10 +148,28 @@ export function matchAtoms(atoms, docs) {
       }
     }
     topic.sort((a, b) => b.score - a.score);
+    const found = [];
+    if (route.officialPublishers?.length) {
+      for (const publisher of route.officialPublishers) {
+        const best = topic.find(item => officialPublisherKey(item.doc, route) === publisher.key
+          && item.doc.sourceKind === 'primary' && item.doc.access === 'full_text' && officialDateEligible(item.doc) && item.ctx >= 0.15)
+          || topic.find(item => officialPublisherKey(item.doc, route) === publisher.key);
+        if (best) found.push(best);
+      }
+      for (const item of topic) {
+        if (found.length >= 6) break;
+        if (!found.includes(item)) found.push(item);
+      }
+    } else found.push(...topic.slice(0, 5));
+    const covered = route.officialPublishers?.length
+      ? route.officialPublishers.every(publisher => found.some(item => officialPublisherKey(item.doc, route) === publisher.key
+        && item.doc.sourceKind === 'primary' && item.doc.access === 'full_text' && officialDateEligible(item.doc)
+        && relevantWindow(item.window, atoms.question) && item.ctx >= 0.15))
+      : topic.some(t => t.doc.sourceKind === 'primary' && t.doc.access === 'full_text' && t.ctx >= 0.15);
     matches.push({
       key: { kind: 'topic', atom: atoms.tokens, label: '问题主题' },
-      found: topic.slice(0, 5),
-      verified: topic.some(t => t.doc.sourceKind === 'primary' && t.doc.access === 'full_text' && t.ctx >= 0.15),
+      found,
+      verified: covered,
       openQuestion: true,
     });
   }
@@ -164,6 +189,16 @@ export function decideVerdict(matches, docs, route, atoms) {
       notes.push('数值/答案直接读自原始来源正文，问题本身未预设待核对数值。');
       return { verdict: '已证实', notes, gaps };
     }
+    if (route.officialPublishers?.length) {
+      const covered = route.officialPublishers.filter(publisher => open.found.some(item => officialPublisherKey(item.doc, route) === publisher.key
+        && item.doc.sourceKind === 'primary' && item.doc.access === 'full_text' && officialDateEligible(item.doc)
+        && relevantWindow(item.window, atoms.question)));
+      const missing = route.officialPublishers.filter(publisher => !covered.includes(publisher)).map(publisher => publisher.name);
+      if (covered.length) {
+        notes.push(`已读取 ${covered.map(publisher => publisher.name).join('、')} 官网正文；未取得 ${missing.join('、')} 在请求时间范围内的直接证据。`);
+        return { verdict: '部分证实', notes, gaps };
+      }
+    }
     if (best.doc.sourceKind === 'primary') {
       notes.push('仅在原始来源的摘要/目录层面找到相关内容，未读到全文。');
       return { verdict: '部分证实', notes, gaps };
@@ -174,7 +209,7 @@ export function decideVerdict(matches, docs, route, atoms) {
 
   const verified = matches.filter(m => m.verified);
   const primaryKey = matches.filter(m => m.found.some(f => f.doc.sourceKind === 'primary'));
-  const fullTextKey = matches.filter(m => m.found.some(f => f.doc.sourceKind === 'primary' && f.doc.access === 'full_text'));
+  const fullTextKey = matches.filter(m => m.found.some(f => f.doc.sourceKind === 'primary' && f.doc.access === 'full_text' && (!route.officialPublishers?.length || officialDateEligible(f.doc))));
 
   if (route.type === 'news' && atoms.phrases.length) {
     const phraseMatch = matches.find(m => m.key.kind === 'phrase');
@@ -254,21 +289,27 @@ export function metricAdjacentValue(windowText, tokens = []) {
 }
 
 export function detectMismatch(matches, docs, atoms) {
-  if (!atoms.numbers.length) return null;
+  if (!atoms.numbers.length || quoteRequirementGaps(atoms.question).length) return null;
   const claimed = atoms.numbers[0];
-  const metricTokens = atoms.tokens.slice(0, 10);
-  const subjectTokens = atoms.tokens.filter(t => /[一-鿿]/.test(t) ? t.length >= 4 : METRIC_PRIORITY.has(t));
   for (const doc of docs) {
-    if (doc.sourceKind !== 'primary' || doc.access !== 'full_text') continue;
+    if (doc.sourceKind !== 'primary' || doc.access !== 'full_text'
+      || doc.officialDateStatus === 'outside_range' || doc.officialDateStatus === 'unknown') continue;
     for (const w of doc.windows || []) {
-      if (contextScore(w.text, metricTokens) < 0.3) continue;
-      const lower = w.text.toLowerCase();
-      if (subjectTokens.length && !subjectTokens.some(t => lower.includes(t.toLowerCase()))) continue;
-      const nums = parseNumbers(w.text).filter(n => n.isPercent === claimed.isPercent);
-      const near = nums.filter(n => !numbersMatch(claimed, n) && Math.abs(Math.log10((n.normalized || 1) / (claimed.normalized || 1))) < 1.5);
-      if (near.length && !nums.some(n => numbersMatch(claimed, n))) {
-        return { doc, window: w, actual: near[0].raw };
-      }
+      if (!relevantWindow(w, atoms.question)) continue;
+      const nums = parseNumbers(w.text).filter(number => {
+        if (number.isPercent !== claimed.isPercent) return false;
+        if (number.value >= 1900 && number.value <= 2100 && !number.unit) return false;
+        const around = w.text.slice(Math.max(0, number.index - 1), number.index + number.raw.length + 1);
+        return !/^\d{1,2}\s*月$/.test(number.raw) && !/[-/]\d{1,2}[-/]/.test(around);
+      });
+      const near = nums.filter(number => !numbersMatch(claimed, number)
+        && Math.abs(Math.log10((number.normalized || 1) / (claimed.normalized || 1))) < 1.5);
+      if (!near.length || nums.some(number => numbersMatch(claimed, number))) continue;
+      const comparison = buildNumericComparison(atoms.question, claimed, near[0], {
+        doc, window: w, text: w.text, date: doc.date, title: doc.title, url: doc.finalUrl, locator: w.locator,
+        quote: truncate(w.text, 420),
+      });
+      if (comparison.status === 'mismatch') return { doc, window: w, actual: near[0].raw, comparison };
     }
   }
   return null;
