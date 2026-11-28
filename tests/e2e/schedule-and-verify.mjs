@@ -121,6 +121,8 @@ try {
       demoGone: !document.getElementById('mode-demo') && !document.getElementById('model-case') && !document.getElementById('demo-picker') && !document.getElementById('draft-demo-box'),
       sideBySide: Math.abs(l.top - r.top) < 4 && r.left > l.right - 2,
       leftRatio: l.width / total,
+      leftHidden: getComputedStyle(document.getElementById('verifyLeft')).display === 'none',
+      rightWidth: r.width,
       fullHeight: l.bottom > window.innerHeight - 40 && r.bottom > window.innerHeight - 40,
       independentScroll: getComputedStyle(document.getElementById('verifyLeft')).overflowY === 'auto' && getComputedStyle(document.getElementById('verifyRight')).overflowY === 'auto',
       guideSteps: document.querySelectorAll('.verify-guide .vg-step').length,
@@ -128,9 +130,10 @@ try {
     };
   });
   ok('verify-demo-removed', verifyLayout.demoGone);
-  ok('verify-two-column-43-57', verifyLayout.sideBySide && Math.abs(verifyLayout.leftRatio - 0.43) < 0.03, verifyLayout.leftRatio);
-  ok('verify-full-height', verifyLayout.fullHeight && verifyLayout.independentScroll, verifyLayout);
-  ok('verify-guide-3-steps', verifyLayout.guideSteps === 3 && verifyLayout.reviewFlex, verifyLayout);
+  ok('verify-empty-single-workspace', verifyLayout.leftHidden && verifyLayout.rightWidth <= 820 && verifyLayout.guideSteps === 0 && verifyLayout.reviewFlex, verifyLayout);
+  await page.evaluate(() => document.getElementById('material-adjust').click());
+  ok('verify-empty-source-picker-opens', await page.evaluate(() => getComputedStyle(document.getElementById('verifyLeft')).display !== 'none' && document.getElementById('verifyColumns').classList.contains('source-picker-open')));
+  await page.evaluate(() => document.getElementById('verify-left-toggle').click());
 
   // 导入 .md 原文
   await page.evaluate(() => {
@@ -147,6 +150,16 @@ try {
     status: document.getElementById('pdf-status').textContent,
   }));
   ok('verify-md-import-2-paragraphs', mdLoaded.paragraphs === 2 && mdLoaded.status.includes('载入 2 段'), mdLoaded);
+  ok('verify-imported-two-column-36-64', await page.evaluate(() => {
+    const l = document.getElementById('verifyLeft').getBoundingClientRect();
+    const r = document.getElementById('verifyRight').getBoundingClientRect();
+    return Math.abs(l.top - r.top) < 4 && r.left > l.right - 2 && Math.abs(l.width / (l.width + r.width) - 0.36) < 0.03;
+  }));
+  ok('verify-imported-columns-full-height', await page.evaluate(() => {
+    const l = document.getElementById('verifyLeft').getBoundingClientRect();
+    const r = document.getElementById('verifyRight').getBoundingClientRect();
+    return l.bottom > window.innerHeight - 40 && r.bottom > window.innerHeight - 40;
+  }));
 
   // 核查流程（Mock 推理上游）
   await page.evaluate(() => {

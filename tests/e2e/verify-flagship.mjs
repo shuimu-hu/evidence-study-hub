@@ -114,6 +114,15 @@ function analyzeReply(u) {
     return u.paragraphs[0]?.spans[0]?.id;
   };
   const issues = u.targets.map((t) => {
+    if (t.claim === '本方法使准确率提升 12%') {
+      return { id: t.id, label: 'insufficient', reason: '材料只报告实验组平均 82 分、对照组平均 78 分，缺少准确率指标（正确题数 / 总数），无法支持 12% 的准确率提升。', citations: [findSpan('82')] };
+    }
+    if (t.claim === '未提供引文的结论') {
+      return { id: t.id, label: 'insufficient', reason: '当前材料没有可核实的有效引文，无法判断该结论是否成立。', citations: [] };
+    }
+    if (t.claim === '本地区失业率下降 12%') {
+      return { id: t.id, label: 'insufficient', reason: '未给出失业率的具体数值、统计区间与口径。', citations: [findSpan('失业')] };
+    }
     if (t.claim.includes('所有')) {
       return { id: t.id, label: 'contradicted', reason: '原文仅报告 120 人单一样本的实验结果，与「所有场景均能提升」的全称推广断言直接矛盾。', citations: [findSpan('120')] };
     }
@@ -128,6 +137,7 @@ function analyzeReply(u) {
   const lastClaim = u.targets[u.targets.length - 1].claim;
   let suggestedClaim = '';
   if (lastClaim.includes('优于')) suggestedClaim = '在本实验样本内，该方法表现优于传统基线，仍需更多对照验证。';
+  else if (lastClaim === '本方法使准确率提升 12%') suggestedClaim = '在本实验条件下，实验组平均 82 分，对照组平均 78 分。';
   else if (lastClaim.includes('82')) suggestedClaim = '在本实验条件下，实验组平均分为 82 分，对照组为 78 分。';
   else if (!lastClaim.includes('所有')) suggestedClaim = '在本实验条件下，' + lastClaim;
   return { issues, question: '样本量是否足够支撑推广？', suggestedClaim };
@@ -137,6 +147,7 @@ const mockLlm = http.createServer((req, res) => {
   req.on('data', c => { body += c; });
   req.on('end', () => {
     let content = '[]';
+    let delay = 0;
     try {
       const parsed = JSON.parse(body);
       const msgs = parsed.messages || [];
@@ -149,12 +160,13 @@ const mockLlm = http.createServer((req, res) => {
         content = JSON.stringify(PEER_REVIEW);
       } else if (Array.isArray(u.targets)) {
         content = JSON.stringify(analyzeReply(u));
+        if (u.claim === '实验组共 120 人') delay = 800;
       } else if (typeof u.claim === 'string') {
         content = JSON.stringify({ claims: [u.claim] });
       }
     } catch { /* 保持 [] */ }
     res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ choices: [{ message: { content } }] }));
+    setTimeout(() => res.end(JSON.stringify({ choices: [{ message: { content } }] })), delay);
   });
 });
 await new Promise(r => mockLlm.listen(8807, '127.0.0.1', r));
@@ -324,13 +336,21 @@ try {
     headless: 'new', args: ['--no-sandbox', '--disable-gpu', '--force-device-scale-factor=1'],
   });
   const page = await browser.newPage();
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
   await page.setViewport({ width: 1440, height: 900 });
-  const errors = [], bad = [];
+  const errors = [], bad = [], abortedAnalyzeRequests = [];
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   page.on('response', r => { if (r.status() >= 400) bad.push(r.status() + ' ' + r.url()); });
+  page.on('requestfailed', request => { if (request.url().endsWith('/api/analyze')) abortedAnalyzeRequests.push(request.failure()?.errorText || 'aborted'); });
   page.on('dialog', d => d.accept());
-  const shot = name => page.screenshot({ path: fileURLToPath(new URL(name, ART)) });
+  const shot = async name => {
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    await page.screenshot({ path: fileURLToPath(new URL(name, ART)) });
+  };
   const nav = async (view, ms = 700) => { await page.evaluate(v => document.querySelector(`.nav-item[data-view="${v}"]`).click(), view); await sleep(ms); };
   const visible = sel => page.evaluate(s => {
     const n = document.querySelector(s);
@@ -353,8 +373,16 @@ try {
   }, inputSel, typeof content === 'string' ? content : [...content], name, type);
 
   await page.setRequestInterception(true);
+  let analyzeCalls = 0;
+  let failNextAnalyze = false;
   page.on('request', req => {
     const u = req.url();
+    if (u.endsWith('/api/analyze')) analyzeCalls++;
+    if (u.endsWith('/api/analyze') && failNextAnalyze) {
+      failNextAnalyze = false;
+      req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ error: '模拟上游暂时不可用' }) });
+      return;
+    }
     if (u.endsWith('/api/verify/check-references')) {
       req.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(REF_RESPONSE) });
     } else if (u.endsWith('/api/primary-sources')) {
@@ -368,12 +396,221 @@ try {
   await page.evaluate(() => {
     localStorage.clear();
     localStorage.setItem('hub.tutorial.v1', 'done');
+    localStorage.setItem('theme', 'light');
     localStorage.setItem('llmProfiles', JSON.stringify([{ id: 'pv', name: 'Mock 推理', baseUrl: 'http://127.0.0.1:8807/v1', apiKey: 'sk-mock', model: 'mock-reasoning' }]));
     localStorage.setItem('llmActiveId', 'pv');
     localStorage.setItem('llmRouting', JSON.stringify({ fast: '', reasoning: 'pv', vision: 'pv' }));
   });
   await page.reload({ waitUntil: 'networkidle0' });
   await sleep(500);
+
+  /* ---------- C0. 紧凑空态 / 无模型示例 / 草稿恢复 / 证据阅读 ---------- */
+  await nav('verify');
+  const emptyState = await page.evaluate(() => {
+    const rect = id => document.getElementById(id).getBoundingClientRect();
+    return {
+      inputFirst: rect('single-claim-box').top < rect('material-summary').top && rect('material-summary').top < rect('initial').top,
+      blocker: document.getElementById('verify-next-step').textContent,
+      example: !!document.getElementById('guide-example'),
+      leftRatio: rect('verifyLeft').width / (rect('verifyLeft').width + rect('verifyRight').width),
+      leftHidden: getComputedStyle(document.getElementById('verifyLeft')).display === 'none',
+      rightWidth: rect('verifyRight').width,
+      guideText: document.querySelector('.verify-guide').textContent.length,
+      guideSteps: document.querySelectorAll('.verify-guide .vg-step').length,
+    };
+  });
+  ok('workspace-empty-input-source-run-order', emptyState.inputFirst && emptyState.blocker === '输入待核查的句子' && emptyState.example, emptyState);
+  ok('workspace-empty-compact-columns', emptyState.leftHidden && emptyState.rightWidth <= 820 && emptyState.guideText < 100 && emptyState.guideSteps === 0, emptyState);
+  await shot('verify-workspace-desktop-empty-light.png');
+  await page.evaluate(() => document.getElementById('material-adjust').click());
+  ok('workspace-empty-add-opens-source-picker', await page.evaluate(() => document.getElementById('verifyColumns').classList.contains('source-picker-open') && getComputedStyle(document.getElementById('verifyLeft')).display !== 'none'));
+  ok('workspace-empty-first-open-syncs-toggle', await page.evaluate(() => document.getElementById('verify-left-toggle').textContent === '⟨ 折叠原文栏' && document.getElementById('verify-left-toggle').getAttribute('aria-expanded') === 'true'));
+  const errorsBeforeEmptySave = errors.length;
+  const cardsBeforeEmptySave = await page.evaluate(() => JSON.parse(localStorage.getItem('reviewCards') || '[]').length);
+  await page.evaluate(() => document.getElementById('save-card').click());
+  await sleep(50);
+  ok('workspace-save-card-without-round-is-safe', errors.length === errorsBeforeEmptySave && await page.evaluate(() => JSON.parse(localStorage.getItem('reviewCards') || '[]').length) === cardsBeforeEmptySave, errors.slice(errorsBeforeEmptySave));
+  await page.evaluate(() => document.getElementById('verify-left-toggle').click());
+  ok('workspace-empty-picker-closes-to-single-workspace', await page.evaluate(() => getComputedStyle(document.getElementById('verifyLeft')).display === 'none' && document.getElementById('verify-left-toggle').textContent.includes('添加原文')));
+
+  await page.setViewport({ width: 390, height: 844 });
+  await sleep(350);
+  await page.evaluate(() => {
+    document.getElementById('verifyColumns').scrollTop = 0;
+    document.getElementById('verifyLeft').scrollTop = 0;
+    document.getElementById('verifyRight').scrollTop = 0;
+    document.querySelector('.feedback-body').scrollTop = 0;
+    window.scrollTo(0, 0);
+  });
+  ok('workspace-mobile-add-before-full-text', await page.evaluate(() => {
+    const add = document.getElementById('material-adjust').getBoundingClientRect();
+    const leftHidden = getComputedStyle(document.getElementById('verifyLeft')).display === 'none';
+    return add.top >= 0 && add.bottom <= window.innerHeight && (leftHidden || document.getElementById('verifyRight').getBoundingClientRect().top < document.getElementById('verifyLeft').getBoundingClientRect().top);
+  }), await page.evaluate(() => [...document.querySelectorAll('#view-verify textarea')].filter(node => node.getClientRects().length).map(node => ({ id: node.id, top: node.getBoundingClientRect().top, hidden: node.closest('[hidden]') !== null }))));
+  await shot('verify-workspace-mobile-empty-390.png');
+  await page.setViewport({ width: 1440, height: 900 });
+  await sleep(350);
+
+  await page.evaluate(() => {
+    const claim = document.getElementById('claim');
+    claim.value = '我的未提交核查句';
+    claim.dispatchEvent(new Event('input'));
+    const material = document.getElementById('material');
+    material.value = '我的未提交原文\n\n第二段草稿';
+    material.dispatchEvent(new Event('input'));
+    document.getElementById('claim-batch').click();
+    const draft = document.getElementById('draft-input');
+    draft.value = '我的整篇草稿。';
+    draft.dispatchEvent(new Event('input'));
+    document.getElementById('claim-single').click();
+  });
+  const callsBeforeExample = analyzeCalls;
+  await page.evaluate(() => document.getElementById('guide-example').click());
+  const exampleReady = await waitFor(() => page.evaluate(() => !document.getElementById('sample-banner').hidden && !!document.querySelector('#analysis .evidence-quote')));
+  ok('workspace-example-no-model', exampleReady && analyzeCalls === callsBeforeExample && await page.evaluate(() => document.getElementById('feedback-mode').textContent.includes('非模型判断')));
+  ok('workspace-example-score-and-metric-gap', await page.evaluate(() => {
+    const text = document.getElementById('analysis').textContent;
+    return text.includes('实验组平均 82 分，对照组平均 78 分。') && text.includes('准确率指标') && text.includes('查看原文');
+  }));
+  await shot('verify-workspace-example.png');
+  await page.evaluate(() => document.querySelector('#analysis .evidence-locate').click());
+  await sleep(250);
+  ok('workspace-example-locates-without-api', await page.evaluate(() => document.querySelector('#source-list mark')?.textContent.includes('82 分')));
+  await page.evaluate(() => document.getElementById('sample-exit').click());
+  ok('workspace-example-restores-unsubmitted-drafts', await page.evaluate(() => {
+    const claim = document.getElementById('claim');
+    const material = document.getElementById('material');
+    return document.getElementById('sample-banner').hidden && claim.value === '我的未提交核查句'
+      && material.value === '我的未提交原文\n\n第二段草稿'
+      && document.getElementById('draft-input').value === '我的整篇草稿。';
+  }));
+
+  await page.evaluate(() => document.getElementById('load-material').click());
+  ok('workspace-paste-material-summary', await page.evaluate(() => document.querySelectorAll('#source-list .source').length === 2 && document.getElementById('material-summary-text').textContent.includes('已选 2 段')));
+  await page.evaluate(async () => {
+    const store = await import('/src/store.js');
+    store.addMaterial({ title: '本地示例材料', fileType: 'paste', paragraphs: [{ id: 'lib1', page: '第 1 段', text: '本地材料库中的实验依据。' }] });
+    document.getElementById('mat-lib-toggle').click();
+  });
+  await page.evaluate(() => document.querySelector('#mat-lib-list .mat-load').click());
+  ok('workspace-library-preserves-claim', await page.evaluate(() => document.getElementById('claim').value === '我的未提交核查句' && document.getElementById('material-summary-text').textContent.includes('本地示例材料')));
+  await page.evaluate(() => {
+    document.getElementById('claim-batch').click();
+    const input = document.getElementById('draft-input');
+    input.value = '整篇草稿在材料切换后保留。';
+    input.dispatchEvent(new Event('input'));
+    document.getElementById('mat-lib-toggle').click();
+    document.querySelector('#mat-lib-list .mat-load').click();
+  });
+  ok('workspace-library-preserves-batch-mode-draft', await page.evaluate(() => document.getElementById('claim-batch').getAttribute('aria-pressed') === 'true' && document.getElementById('draft-input').value === '整篇草稿在材料切换后保留。'));
+  await page.evaluate(() => document.getElementById('claim-single').click());
+
+  await page.evaluate(async () => {
+    const store = await import('/src/store.js');
+    store.removeProfile('pv');
+  });
+  ok('workspace-no-model-blocker-and-settings', await page.evaluate(() => document.getElementById('initial').disabled && !document.getElementById('configure-model').hidden && document.getElementById('verify-next-step').textContent.includes('配置可用模型')));
+  await shot('verify-workspace-no-model.png');
+  await page.evaluate(() => document.getElementById('configure-model').click());
+  ok('workspace-settings-opens-nearby', await page.evaluate(() => document.getElementById('llmOverlay').classList.contains('open')));
+  await page.evaluate(() => document.getElementById('llmCancel').click());
+  await page.evaluate(() => document.getElementById('claim-batch').click());
+  for (const width of [390, 360]) {
+    await page.setViewport({ width, height: width === 390 ? 844 : 800 });
+    await sleep(250);
+    ok(`workspace-batch-source-model-entries-${width}`, await page.evaluate(() => {
+      const add = document.getElementById('batch-material-adjust').getBoundingClientRect();
+      const model = document.getElementById('batch-configure-model').getBoundingClientRect();
+      return add.width > 0 && model.width > 0 && add.bottom <= window.innerHeight && model.bottom <= window.innerHeight
+        && document.documentElement.scrollWidth <= window.innerWidth + 1;
+    }));
+    if (width === 390) await shot('verify-workspace-mobile-batch-entries-390.png');
+  }
+  await page.evaluate(() => document.getElementById('batch-configure-model').click());
+  ok('workspace-batch-settings-opens-nearby', await page.evaluate(() => document.getElementById('llmOverlay').classList.contains('open')));
+  await page.evaluate(() => document.getElementById('llmCancel').click());
+  await page.setViewport({ width: 1440, height: 900 });
+  await page.evaluate(() => document.getElementById('claim-single').click());
+  await page.evaluate(async () => {
+    const store = await import('/src/store.js');
+    store.upsertProfile({ id: 'pv', name: 'Mock 推理', baseUrl: 'http://127.0.0.1:8807/v1', apiKey: 'sk-mock', model: 'mock-reasoning' });
+    store.setLlmRouting({ fast: '', reasoning: 'pv', vision: 'pv' });
+  });
+  ok('workspace-model-restored', await page.evaluate(() => !document.getElementById('initial').disabled && document.getElementById('configure-model').hidden));
+
+  await page.evaluate(() => {
+    const material = document.getElementById('material');
+    material.value = '实验组平均 82 分，对照组平均 78 分。';
+    material.dispatchEvent(new Event('input'));
+    document.getElementById('load-material').click();
+    const claim = document.getElementById('claim');
+    claim.value = '本方法使准确率提升 12%';
+    claim.dispatchEvent(new Event('input'));
+    document.getElementById('initial').click();
+  });
+  const scoreReady = await waitFor(() => page.evaluate(() => !!document.querySelector('#analysis .issue.tone-insufficient .evidence-quote')));
+  ok('workspace-mock-insufficient-score-metric-side-by-side', scoreReady && await page.evaluate(() => {
+    const issue = document.querySelector('#analysis .issue.tone-insufficient');
+    return issue.textContent.includes('准确率指标') && issue.querySelector('.evidence-quote').textContent === '实验组平均 82 分，对照组平均 78 分。';
+  }));
+  await page.evaluate(() => document.getElementById('themeBtn').click());
+  await page.evaluate(() => { document.querySelector('.feedback-body').scrollTop = 0; document.querySelector('#analysis .evidence-locate').click(); });
+  await sleep(650);
+  ok('workspace-desktop-dark-judgment-source-side-by-side', await page.evaluate(() => {
+    const left = document.getElementById('verifyLeft').getBoundingClientRect();
+    const issue = document.querySelector('#analysis .issue').getBoundingClientRect();
+    return localStorage.getItem('theme') === 'dark' && left.right <= issue.left + 2 && !!document.querySelector('#source-list mark');
+  }));
+  await shot('verify-workspace-desktop-dark-evidence.png');
+  await page.evaluate(() => document.getElementById('source-return').click());
+  await page.evaluate(() => { document.querySelector('.feedback-body').scrollTop = 90; document.querySelector('#analysis .evidence-locate').click(); });
+  const beforeReturn = await page.evaluate(() => ({ scroll: document.querySelector('.feedback-body').scrollTop, locate: !!document.querySelector('#analysis .evidence-locate') }));
+  await page.evaluate(() => document.getElementById('source-return').click());
+  ok('workspace-locate-return-restores-scroll-focus', await page.evaluate(before => {
+    return !document.querySelector('#source-list mark') && document.querySelector('.feedback-body').scrollTop === before.scroll && document.activeElement?.classList.contains('evidence-locate');
+  }, beforeReturn));
+
+  await page.evaluate(() => {
+    const claim = document.getElementById('claim');
+    claim.value = '未提供引文的结论';
+    claim.dispatchEvent(new Event('input'));
+    document.getElementById('initial').click();
+  });
+  const noCitationReady = await waitFor(() => page.evaluate(() => !!document.querySelector('#analysis .add-evidence')));
+  ok('workspace-no-valid-citation-gap', noCitationReady && await page.evaluate(() => document.querySelector('#analysis .evidence-block').textContent.includes('证据缺口')));
+  await page.evaluate(() => document.querySelector('#analysis .add-evidence').click());
+  ok('workspace-add-evidence-focuses-paste', await page.evaluate(() => !document.getElementById('paste-box').hidden && document.activeElement === document.getElementById('material')));
+  await page.evaluate(() => {
+    const material = document.getElementById('material');
+    material.value = '原文分城市列出就业人数，未给出失业率。';
+    material.dispatchEvent(new Event('input'));
+    document.getElementById('load-material').click();
+    const claim = document.getElementById('claim');
+    claim.value = '本地区失业率下降 12%';
+    claim.dispatchEvent(new Event('input'));
+    document.getElementById('initial').click();
+  });
+  const unemploymentReady = await waitFor(() => page.evaluate(() => !!document.querySelector('#analysis .issue.tone-insufficient .evidence-gap')));
+  ok('workspace-gap-uses-model-specific-metric', unemploymentReady && await page.evaluate(() => {
+    const gap = document.querySelector('#analysis .evidence-gap').textContent;
+    return gap.includes('失业率') && gap.includes('统计区间') && !gap.includes('准确率');
+  }));
+  await shot('verify-workspace-specific-gap.png');
+  failNextAnalyze = true;
+  await page.evaluate(() => {
+    const claim = document.getElementById('claim');
+    claim.value = '失败后仍要保留的核查句';
+    claim.dispatchEvent(new Event('input'));
+    document.getElementById('initial').click();
+  });
+  const failed = await waitFor(() => page.evaluate(() => !document.getElementById('action-status').hidden && document.getElementById('action-status').classList.contains('error')));
+  ok('workspace-failure-preserves-input-material-retry', failed && await page.evaluate(() => {
+    return document.getElementById('claim').value === '失败后仍要保留的核查句'
+      && document.querySelectorAll('#source-list .source').length === 1
+      && document.getElementById('initial').textContent === '重试核查';
+  }));
+  await page.evaluate(() => document.getElementById('initial').click());
+  ok('workspace-retry-after-failure', await waitFor(() => page.evaluate(() => !!document.querySelector('#analysis .suggestion'))));
 
   /* ---------- C. 单篇论文自检导入 + AI 智能提炼 ---------- */
   await nav('verify');
@@ -432,6 +669,21 @@ try {
     return nums.length === 4 && JSON.stringify(nums) === JSON.stringify(['3', '1', '1', '1']);
   }));
   ok('run-3-mixed-verdicts', runDone);
+  const navBefore = await page.evaluate(() => ({ scroll: document.querySelector('.feedback-body').scrollTop, filter: document.querySelector('.health-filter[aria-pressed="true"]').dataset.filter, focus: document.activeElement?.id || '' }));
+  await page.evaluate(() => document.getElementById('next-problem').click());
+  await sleep(400);
+  ok('next-problem-jumps-to-conflict', await page.evaluate(() => {
+    const open = document.querySelector('.draft-item-head[aria-expanded="true"]');
+    return open?.textContent.includes('所有场景') && !document.getElementById('draft-back').hidden;
+  }));
+  await page.evaluate(() => document.getElementById('next-problem').click());
+  await sleep(400);
+  ok('next-problem-cycles-to-insufficient', await page.evaluate(() => document.querySelector('.draft-item-head[aria-expanded="true"]')?.textContent.includes('显著优于')));
+  await page.evaluate(() => document.getElementById('draft-back').click());
+  ok('next-problem-return-restores-position-focus', await page.evaluate(before => {
+    const actual = { scroll: document.querySelector('.feedback-body').scrollTop, filter: document.querySelector('.health-filter[aria-pressed="true"]').dataset.filter, focus: document.activeElement?.id };
+    return actual.scroll === before.scroll && actual.filter === before.filter && actual.focus === before.focus;
+  }, navBefore), await page.evaluate(before => ({ before, scroll: document.querySelector('.feedback-body').scrollTop, filter: document.querySelector('.health-filter[aria-pressed="true"]').dataset.filter, focus: document.activeElement?.id }), navBefore));
   const healthState = await page.evaluate(() => ({
     board: !!document.querySelector('.health-board'),
     ring: !!document.querySelector('.health-board svg.health-ring .ring-progress'),
@@ -572,6 +824,150 @@ try {
       && [...block.querySelectorAll('button')].some(b => b.textContent.includes('一键复制改稿'));
   }));
   await shot('w612b-desktop-single-diff.png');
+
+  /* ---------- K. 手机输入优先 / 引文展开与返回 / 360px ---------- */
+  await page.evaluate(async () => {
+    const store = await import('/src/store.js');
+    if (store.getTheme() !== 'light') document.getElementById('themeBtn').click();
+    const claim = document.getElementById('claim');
+    claim.value = '本方法使准确率提升 12%';
+    claim.dispatchEvent(new Event('input'));
+    document.getElementById('initial').click();
+  });
+  const mobileScoreReady = await waitFor(() => page.evaluate(() => !!document.querySelector('#analysis .issue.tone-insufficient .evidence-quote')));
+  ok('mobile-mock-score-ready', mobileScoreReady);
+  await page.setViewport({ width: 390, height: 844 });
+  await sleep(500);
+  await page.evaluate(() => {
+    document.getElementById('verifyColumns').scrollTop = 0;
+    document.getElementById('verifyLeft').scrollTop = 0;
+    document.getElementById('verifyRight').scrollTop = 0;
+    if (!document.getElementById('paste-box').hidden) document.getElementById('paste-toggle').click();
+    window.scrollTo(0, 0);
+  });
+  ok('mobile-imported-input-before-source-list', await page.evaluate(() => {
+    const summary = document.getElementById('material-summary').getBoundingClientRect();
+    const sources = document.getElementById('source-list').getBoundingClientRect();
+    const claim = document.getElementById('claim').getBoundingClientRect();
+    return claim.top >= 0 && claim.bottom <= window.innerHeight && summary.bottom < sources.top && document.getElementById('view-verify').classList.contains('sources-collapsed');
+  }));
+  await shot('verify-workspace-mobile-input-390.png');
+  const mobileOrigin = await page.evaluate(() => ({ scroll: document.getElementById('verifyColumns').scrollTop, y: window.scrollY }));
+  await page.evaluate(() => document.querySelector('#analysis .evidence-locate').click());
+  await sleep(750);
+  ok('mobile-citation-opens-source', await page.evaluate(() => !!document.querySelector('#source-list mark') && !document.getElementById('source-return').hidden));
+  await shot('verify-workspace-mobile-citation-390.png');
+  await page.evaluate(() => document.getElementById('source-return').click());
+  ok('mobile-citation-return-restores-position-focus', await page.evaluate(before => {
+    const actual = { scroll: document.getElementById('verifyColumns').scrollTop, y: window.scrollY, focus: document.activeElement?.classList.contains('evidence-locate'), collapsed: document.getElementById('view-verify').classList.contains('sources-collapsed') };
+    return actual.scroll === before.scroll && actual.y === before.y && actual.focus && actual.collapsed;
+  }, mobileOrigin), await page.evaluate(before => ({ before, scroll: document.getElementById('verifyColumns').scrollTop, y: window.scrollY, focus: document.activeElement?.className, collapsed: document.getElementById('view-verify').classList.contains('sources-collapsed') }), mobileOrigin));
+  await page.setViewport({ width: 360, height: 800 });
+  await sleep(400);
+  ok('mobile-360-input-and-add-fit', await page.evaluate(() => {
+    const main = document.getElementById('main').getBoundingClientRect();
+    const claim = document.getElementById('claim').getBoundingClientRect();
+    const add = document.getElementById('material-adjust').getBoundingClientRect();
+    return document.documentElement.scrollWidth <= window.innerWidth + 1 && main.right <= window.innerWidth + 1 && claim.top >= 0 && add.bottom <= window.innerHeight;
+  }));
+  await shot('verify-workspace-mobile-input-360.png');
+
+  await page.setViewport({ width: 1440, height: 900 });
+  await page.evaluate(() => {
+    document.getElementById('claim-batch').click();
+    document.getElementById('draft-src-paste').click();
+    const input = document.getElementById('draft-input');
+    input.value = '本方法使准确率提升 12%\n本方法使准确率提升 12%';
+    input.dispatchEvent(new Event('input'));
+    document.getElementById('draft-run').click();
+  });
+  const duplicateReady = await waitFor(() => page.evaluate(() => {
+    const nums = [...document.querySelectorAll('.draft-stat-num')].map(n => n.textContent);
+    return nums.length === 4 && nums[0] === '2' && nums[2] === '2';
+  }));
+  ok('duplicate-problem-sample-ready', duplicateReady);
+  await page.evaluate(() => document.getElementById('next-problem').click());
+  const firstDuplicateId = await page.evaluate(() => document.querySelector('.draft-item-head[aria-expanded="true"]')?.dataset.itemId);
+  await page.evaluate(() => document.getElementById('next-problem').click());
+  await sleep(250);
+  ok('next-problem-targets-duplicate-by-id', await page.evaluate(first => {
+    const heads = [...document.querySelectorAll('.draft-item-head')];
+    return heads.length === 2 && heads.every(head => head.textContent.includes('本方法使准确率提升 12%'))
+      && document.querySelector('.draft-item-head[aria-expanded="true"]')?.dataset.itemId !== first;
+  }, firstDuplicateId));
+  await page.evaluate(() => document.getElementById('claim-single').click());
+  ok('mode-switch-clears-draft-navigation', await page.evaluate(() => document.getElementById('draft-back').hidden));
+
+  await page.evaluate(() => {
+    const material = document.getElementById('material');
+    material.value = '实验组共 120 人。';
+    material.dispatchEvent(new Event('input'));
+    document.getElementById('load-material').click();
+    document.getElementById('claim-batch').click();
+    document.getElementById('draft-src-paste').click();
+    const input = document.getElementById('draft-input');
+    input.value = '实验组共 120 人。';
+    input.dispatchEvent(new Event('input'));
+    document.getElementById('draft-run').click();
+  });
+  const callsBeforeReplace = analyzeCalls;
+  ok('replacement-race-request-started', await waitFor(() => analyzeCalls > callsBeforeReplace));
+  await page.evaluate(() => {
+    const material = document.getElementById('material');
+    material.value = '报告未提供任何实验组人数。';
+    material.dispatchEvent(new Event('input'));
+    document.getElementById('load-material').click();
+  });
+  const replacedSettled = await waitFor(() => page.evaluate(() => document.querySelectorAll('.draft-item').length === 0
+    && document.querySelectorAll('#source-list .heat-supported, #source-list .heat-insufficient, #source-list .heat-contradicted').length === 0
+    && document.getElementById('draft-progress').textContent.includes('原文已更换')));
+  ok('replacement-cancels-stale-batch-results', replacedSettled);
+  await sleep(900);
+  ok('replacement-late-response-cannot-label-new-source', await page.evaluate(() => document.querySelectorAll('.draft-item').length === 0
+    && !document.querySelector('#source-list .heat-supported')
+    && document.querySelector('#source-list .source blockquote')?.textContent === '报告未提供任何实验组人数。'));
+  await shot('verify-workspace-replaced-evidence.png');
+
+  await page.evaluate(() => {
+    const material = document.getElementById('material');
+    material.value = '实验组平均 82 分，对照组平均 78 分。\n\n实验组共 120 人。';
+    material.dispatchEvent(new Event('input'));
+    document.getElementById('load-material').click();
+    const input = document.getElementById('draft-input');
+    input.value = '实验组平均 82 分\n实验组共 120 人';
+    input.dispatchEvent(new Event('input'));
+    document.getElementById('draft-run').click();
+  });
+  ok('clear-paste-has-completed-and-running-results', await waitFor(() => page.evaluate(() => {
+    const items = [...document.querySelectorAll('.draft-item')];
+    return items.length === 2 && !items[0].querySelector('.draft-badge.running') && !!items[1].querySelector('.draft-badge.running') && !document.getElementById('draft-export').hidden;
+  })), await page.evaluate(() => ({
+    items: [...document.querySelectorAll('.draft-item')].map(item => item.querySelector('.draft-badge')?.textContent),
+    progress: document.getElementById('draft-progress').textContent,
+    runDisabled: document.getElementById('draft-run').disabled,
+    exportHidden: document.getElementById('draft-export').hidden,
+  })));
+  const abortedBeforeClear = abortedAnalyzeRequests.length;
+  await page.evaluate(() => {
+    const material = document.getElementById('material');
+    material.value = '';
+    material.dispatchEvent(new Event('input'));
+    document.getElementById('load-material').click();
+  });
+  const clearSettled = await waitFor(() => page.evaluate(() => document.querySelectorAll('.draft-item').length === 0
+    && document.getElementById('draft-export').hidden
+    && document.querySelectorAll('#source-list .source').length === 0));
+  ok('clear-paste-clears-whole-draft-and-export', clearSettled, await page.evaluate(() => ({
+    items: document.querySelectorAll('.draft-item').length,
+    exportHidden: document.getElementById('draft-export').hidden,
+    sources: document.querySelectorAll('#source-list .source').length,
+    progress: document.getElementById('draft-progress').textContent,
+  })));
+  ok('clear-paste-aborts-in-flight-batch-request', await waitFor(() => abortedAnalyzeRequests.length > abortedBeforeClear), { before: abortedBeforeClear, after: abortedAnalyzeRequests.length });
+  await sleep(900);
+  ok('clear-paste-late-batch-response-stays-cleared', await page.evaluate(() => document.querySelectorAll('.draft-item').length === 0
+    && document.getElementById('draft-export').hidden
+    && !document.querySelector('.health-board')));
 
   ok('zero-console-errors', errors.length === 0, [...new Set(errors)].slice(0, 8));
   ok('zero-http-4xx-5xx', bad.length === 0, bad.slice(0, 8));

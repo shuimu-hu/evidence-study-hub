@@ -301,7 +301,13 @@ try {
   }));
   ok('b-run-2-supported', bDone);
   // 引文胶囊可定位左栏（自检证据联动）
-  await page.evaluate(() => document.querySelector('.draft-item-head').click());
+  const bExpand = await page.evaluate(() => {
+    const head = document.querySelector('.draft-item-head[aria-expanded="false"]');
+    if (!head) return { heads: document.querySelectorAll('.draft-item-head').length, text: document.getElementById('analysis').textContent.slice(0, 160) };
+    head.click();
+    return { heads: document.querySelectorAll('.draft-item-head').length };
+  });
+  ok('b-result-list-expandable', bExpand.heads === 2, bExpand);
   await sleep(300);
   const bCitation = await page.evaluate(() => {
     const btn = document.querySelector('.draft-item-body .citation');
@@ -360,6 +366,52 @@ try {
     return nums.length === 4 && nums[0] === '2' && nums[1] === '2';
   }));
   ok('e-pdf-run-2-supported', eDone);
+  await page.evaluate(() => {
+    const head = document.querySelector('.draft-item-head[aria-expanded="false"]');
+    if (head) head.click();
+  });
+  await sleep(250);
+  const pdfResultPage = await page.evaluate(() => {
+    const btn = document.querySelector('.draft-item-body .evidence-item .view-page-btn');
+    if (!btn) return false;
+    btn.click();
+    return true;
+  });
+  const pdfResultReady = await waitFor(() => page.evaluate(() => !document.getElementById('pdfPagePreview').hidden && document.querySelector('#pdfPagePreview canvas')?.width > 100));
+  ok('e-pdf-result-original-page', pdfResultPage && pdfResultReady && await page.evaluate(() => document.getElementById('pdfPagePreview').textContent.includes('物理页')));
+  await shot('verify-workspace-pdf-original-page.png');
+  ok('e-pdf-modal-inert-and-tab-trap', await page.evaluate(() => document.getElementById('main').inert && document.getElementById('sidebar').inert));
+  await page.evaluate(() => document.querySelector('#pdfPagePreview .pdf-pp-foot button:last-child').focus());
+  await page.keyboard.press('Tab');
+  ok('e-pdf-modal-tab-cycles-to-close', await page.evaluate(() => document.activeElement?.textContent.includes('关闭')));
+  await page.evaluate(() => document.querySelector('#pdfPagePreview .pdf-pp-btn').click());
+  ok('e-pdf-preview-restores-result-focus', await page.evaluate(() => document.getElementById('pdfPagePreview').hidden && !document.getElementById('main').inert && document.activeElement?.classList.contains('view-page-btn')));
+  await page.evaluate(() => {
+    window.__pdfTrigger = document.querySelector('#source-list .view-page-btn');
+    window.__pdfTrigger.click();
+  });
+  await waitFor(() => visible('#pdfPagePreview'));
+  await page.evaluate(async () => {
+    const store = await import('/src/store.js');
+    store.upsertProfile({ ...store.activeProfile() });
+  });
+  await sleep(200);
+  ok('e-pdf-rerender-detaches-trigger', await page.evaluate(() => !!window.__pdfTrigger && !window.__pdfTrigger.isConnected));
+  await page.evaluate(() => document.querySelector('#pdfPagePreview .pdf-pp-btn').click());
+  ok('e-pdf-preview-focus-fallback-after-rerender', await page.evaluate(() => document.getElementById('pdfPagePreview').hidden && document.activeElement === document.getElementById('feedback-title')));
+
+  await page.evaluate(() => document.getElementById('claim-single').click());
+  await waitFor(() => visible('#guide-example'));
+  await page.evaluate(() => document.getElementById('guide-example').click());
+  await setFile('#pdf-file', '示例内的上传尝试', 'sample-upload.txt', 'text/plain');
+  await sleep(250);
+  ok('e-example-upload-is-read-only', await page.evaluate(() => !document.getElementById('sample-banner').hidden && document.getElementById('pdf-file').disabled && document.getElementById('pdf-status').textContent.includes('示例预设材料')));
+  await page.evaluate(() => document.getElementById('sample-exit').click());
+  await page.evaluate(() => document.querySelector('#source-list .view-page-btn').click());
+  const pdfAfterExample = await waitFor(() => page.evaluate(() => !document.getElementById('pdfPagePreview').hidden && document.querySelector('#pdfPagePreview canvas')?.width > 100));
+  ok('e-example-preserves-original-pdf-document', pdfAfterExample);
+  await page.evaluate(() => document.querySelector('#pdfPagePreview .pdf-pp-btn').click());
+  await page.evaluate(() => document.getElementById('claim-batch').click());
 
   /* ---------- F. 手动粘贴上限放宽到 15 ---------- */
   await page.evaluate(() => document.getElementById('draft-src-paste').click());

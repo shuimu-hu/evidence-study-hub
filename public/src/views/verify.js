@@ -49,10 +49,16 @@ export function initVerify(hub) {
     aiClaims: { running: false, note: '' },
     refCheck: { running: false, items: null, summary: null, note: '' },
     peer: { running: false, data: null, error: '', open: [] },
-    filter: 'all',
+    filter: 'all', activeId: null,
   };
   let draftSeq = 0;
   let draftImport = null;
+  let sampleMode = false;
+  let exampleSnapshot = null;
+  const sourceMedia = matchMedia('(max-width: 1024px)');
+  let sourcesExpanded = !sourceMedia.matches;
+  let locateReturn = null;
+  let draftNavigation = null;
   // 外部一手证据补证：按争点缓存检索结果与已加入左栏的条目
   const externalCache = new Map();
 
@@ -66,6 +72,7 @@ export function initVerify(hub) {
 
   // ---- PDF 原页 Canvas 视觉对照面板 ----
   let previewPanel = null;
+  let previewReturn = null;
   const preview = { page: 1, scale: 1.4, quote: '', token: 0 };
   function ensurePreviewPanel() {
     if (previewPanel) return previewPanel;
@@ -73,6 +80,7 @@ export function initVerify(hub) {
     panel.id = 'pdfPagePreview';
     panel.hidden = true;
     panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
     panel.setAttribute('aria-label', 'PDF 原页对照预览');
     const head = el('div', undefined, 'pdf-pp-head');
     const title = el('strong', '', 'pdf-pp-title');
@@ -100,8 +108,17 @@ export function initVerify(hub) {
     const pageLabel = el('span', '', 'pdf-pp-page');
     foot.append(prev, pageLabel, next, zoomOut, zoomIn);
     panel.append(head, hint, body, foot);
+    panel.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab') return;
+      const focusable = [...panel.querySelectorAll('button:not(:disabled), [href], [tabindex]:not([tabindex="-1"])')]
+        .filter(node => node.getClientRects().length);
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    });
     document.body.append(panel);
-    previewPanel = { panel, title, hint, canvas, prev, next, pageLabel };
+    previewPanel = { panel, title, hint, canvas, prev, next, pageLabel, close };
     return previewPanel;
   }
 
@@ -127,9 +144,16 @@ export function initVerify(hub) {
     void paintPreview();
   }
 
-  function openPdfPreview(pageNumber, quote) {
+  function openPdfPreview(pageNumber, quote, trigger = document.activeElement) {
     if (!pdfDoc) return;
+    if (previewPanel && !previewPanel.panel.hidden) closePdfPreview();
     const ui = ensurePreviewPanel();
+    const background = [...document.body.children].filter(node => node !== ui.panel && node.tagName !== 'SCRIPT');
+    previewReturn = {
+      trigger, background, leftScroll: byId('verifyLeft').scrollTop, rightScroll: byId('verifyRight').scrollTop,
+      columnsScroll: byId('verifyColumns').scrollTop, windowScroll: window.scrollY,
+    };
+    for (const node of background) node.inert = true;
     preview.page = Math.max(1, Math.min(pdfDoc.numPages, pageNumber));
     preview.quote = quote || '';
     ui.title.textContent = `PDF 原页对照 · ${live.pdfName || '当前文档'}`;
@@ -137,13 +161,31 @@ export function initVerify(hub) {
       ? `命中引文：“${preview.quote.slice(0, 120)}${preview.quote.length > 120 ? '…' : ''}” — 请在原页中直观核对。`
       : '对照原页版式与上下文，核对左侧文字提取是否完整。';
     ui.panel.hidden = false;
+    ui.close.focus({ preventScroll: true });
     void paintPreview();
   }
 
   function closePdfPreview() {
     if (previewPanel) previewPanel.panel.hidden = true;
     preview.token++;
+    const saved = previewReturn;
+    previewReturn = null;
+    if (!saved) return;
+    for (const node of saved.background || []) node.inert = false;
+    byId('verifyLeft').scrollTop = saved.leftScroll;
+    byId('verifyRight').scrollTop = saved.rightScroll;
+    byId('verifyColumns').scrollTop = saved.columnsScroll;
+    window.scrollTo(0, saved.windowScroll);
+    if (saved.trigger?.isConnected && saved.trigger.getClientRects().length) saved.trigger.focus({ preventScroll: true });
+    else byId('feedback-title').focus({ preventScroll: true });
   }
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && previewPanel && !previewPanel.panel.hidden) {
+      event.preventDefault();
+      closePdfPreview();
+    }
+  });
 
   function pdfPageOf(paragraphId) {
     const m = String(paragraphId || '').match(/^pdf-(\d+)-/);
@@ -156,7 +198,7 @@ export function initVerify(hub) {
     const btn = el('button', '查看原页', 'view-page-btn');
     btn.type = 'button';
     btn.title = `渲染 PDF 物理第 ${page} 页，与核查结论直观对照`;
-    btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); openPdfPreview(page, quote); });
+    btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); openPdfPreview(page, quote, e.currentTarget); });
     return btn;
   }
 
@@ -179,17 +221,36 @@ export function initVerify(hub) {
   const viewRoot = byId('view-verify');
   const leftToggle = byId('verify-left-toggle');
   function setLeftCollapsed(collapsed) {
+    if (collapsed && locateReturn) returnFromLocate();
+    if (collapsed) byId('verifyColumns').classList.remove('source-picker-open');
     viewRoot.classList.toggle('left-collapsed', collapsed);
     leftToggle.setAttribute('aria-expanded', String(!collapsed));
     leftToggle.textContent = collapsed ? '⟩ 展开原文栏' : '⟨ 折叠原文栏';
+    if (collapsed && !live.paragraphs.length) {
+      leftToggle.textContent = '＋ 添加原文';
+      leftToggle.setAttribute('aria-expanded', 'false');
+      leftToggle.title = '上传、粘贴或从材料库添加原文';
+    }
   }
-  leftToggle.addEventListener('click', () => setLeftCollapsed(!viewRoot.classList.contains('left-collapsed')));
+  leftToggle.addEventListener('click', () => {
+    const empty = !live.paragraphs.length && claimMode !== 'batch';
+    const pickerOpen = byId('verifyColumns').classList.contains('source-picker-open');
+    if (empty && !pickerOpen) revealSources();
+    else setLeftCollapsed(!viewRoot.classList.contains('left-collapsed'));
+  });
+  sourceMedia.addEventListener('change', (event) => {
+    if (locateReturn) returnFromLocate(false);
+    sourcesExpanded = !event.matches;
+    updateSourceExpansion();
+  });
   function expandLeft() {
-    if (viewRoot.classList.contains('left-collapsed')) setLeftCollapsed(false);
+    if (!live.paragraphs.length) byId('verifyColumns').classList.add('source-picker-open');
+    setLeftCollapsed(false);
   }
 
   // ---- 智能召回：BM25 打分 → Top-5 置顶 + 自动勾选 ----
   function smartRecall() {
+    if (sampleMode) return;
     const claim = live.claim.trim();
     if (!claim || live.paragraphs.length < 2 || pending || pdfLoad) return;
     const scored = bm25Scores(claim, live.paragraphs).sort((a, b) => b.score - a.score);
@@ -223,7 +284,15 @@ export function initVerify(hub) {
     } catch {
       config = undefined;
     }
-    renderMode();
+    render();
+  }
+
+  function modelStatus() {
+    const profile = store.activeProfile();
+    if (store.llmReady()) return { ready: true, label: `模型分析 · ${profile.name || profile.model}` };
+    if (config?.configured === true) return { ready: true, label: config.model ? `模型分析 · ${config.model}（服务端兜底）` : '模型分析（服务端兜底）' };
+    if (config?.configured === false) return { ready: false, label: '模型分析 · 尚未配置模型' };
+    return { ready: null, label: '模型连接状态未知 · 可尝试连接服务端' };
   }
 
   function syncInputs() {
@@ -238,27 +307,67 @@ export function initVerify(hub) {
     byId('claim-batch').setAttribute('aria-pressed', String(isBatch));
     byId('single-claim-box').hidden = isBatch;
     byId('draft-box').hidden = !isBatch;
-    byId('save-material').hidden = !(live.paragraphs.length && !live.materialDirty);
+    const emptySingle = !isBatch && !live.paragraphs.length;
+    const pickerOpen = byId('verifyColumns').classList.contains('source-picker-open');
+    leftToggle.textContent = emptySingle && !pickerOpen ? '＋ 添加原文' : viewRoot.classList.contains('left-collapsed') ? '⟩ 展开原文栏' : '⟨ 折叠原文栏';
+    leftToggle.setAttribute('aria-expanded', String(!emptySingle || pickerOpen));
+    leftToggle.title = emptySingle && !pickerOpen ? '上传、粘贴或从材料库添加原文' : '折叠 / 展开原文证据库';
+    byId('save-material').hidden = sampleMode || !(live.paragraphs.length && !live.materialDirty);
+    byId('sample-banner').hidden = !sampleMode;
+    byId('claim').readOnly = sampleMode;
+    byId('material').readOnly = sampleMode;
+    byId('load-material').disabled = sampleMode;
+    byId('pdf-file').disabled = sampleMode;
+    byId('draft-file').disabled = sampleMode;
+    byId('paste-toggle').disabled = sampleMode;
+    byId('mat-lib-toggle').disabled = sampleMode;
+    byId('kb-recall').disabled = sampleMode;
+    byId('select-all').disabled = sampleMode;
+    byId('clear-selection').disabled = sampleMode;
+    viewRoot.classList.toggle('sources-collapsed', !sourcesExpanded);
+    byId('source-expand').setAttribute('aria-expanded', String(sourcesExpanded));
+    byId('source-expand').textContent = sourcesExpanded ? '收起原文' : '展开原文';
+    const exampleBtn = byId('verify-example');
+    exampleBtn.hidden = isBatch || sampleMode || !live.round;
+    exampleBtn.textContent = sampleMode ? '退出示例' : '试用示例';
+    exampleBtn.disabled = Boolean(pending || pdfLoad || draftImport || draft.running);
     byId('mode-description').textContent = isBatch
-      ? '整篇批量体检：粘贴或导入整篇论文，智能清洗噪点与论断风险识别，逐句召回原文核查，汇总看板一键导出。'
-      : '左栏拖入或粘贴原文，右栏填入汇报句，逐句判定并溯源原段。';
-    let modelLabel;
-    const profile = store.activeProfile();
-    if (store.llmReady()) modelLabel = `模型分析 · ${profile.name || profile.model}`;
-    else if (config?.configured === true) modelLabel = config.model ? `模型分析 · ${config.model}（服务端兜底）` : '模型分析（服务端兜底）';
-    else if (config?.configured === false) modelLabel = '模型分析 · 尚未配置，请在右上角设置';
-    else modelLabel = '模型连接状态未知';
+      ? '整篇核查：导入论文自动提取候选论断，逐句召回原文并汇总待补证与冲突。'
+      : '输入待核查句，添加并选择原文依据，获得可定位的判定与改稿建议。';
+    const model = modelStatus();
+    let modelLabel = model.label;
     const resolvedModel = live.round?.response.model;
     if (resolvedModel) modelLabel = `模型分析 · ${resolvedModel}`;
-    byId('feedback-mode').textContent = isBatch ? modelLabel + ' · 整篇体检' : modelLabel;
-    byId('draft-run').disabled = draft.running;
+    if (sampleMode) modelLabel = '交互示例 · 预设材料与结果（非模型判断）';
+    byId('feedback-mode').textContent = isBatch ? modelLabel + ' · 整篇核查' : modelLabel;
+    byId('draft-back').hidden = !draftNavigation;
+    const batchBlocker = getBatchBlocker();
+    byId('draft-run').disabled = draft.running || Boolean(batchBlocker);
     byId('draft-stop').hidden = !draft.running;
     const finished = draft.items.filter(i => i.status === 'done' || i.status === 'error').length;
     const stopped = draft.items.filter(i => i.status === 'stopped').length;
     byId('draft-progress').textContent = draft.running || finished || stopped
       ? `已完成 ${finished} / ${draft.items.length}${stopped ? ` · 已停止 ${stopped}` : ''}${draft.capNote ? ' · ' + draft.capNote : ''}`
-      : draft.capNote || '';
+      : batchBlocker || (model.ready === null ? '模型连接状态未知，可尝试；失败时可配置模型' : '') || draft.capNote || '';
     renderDraftSource();
+  }
+
+  function updateBatchAvailability() {
+    const blocker = getBatchBlocker();
+    byId('draft-run').disabled = draft.running || Boolean(blocker);
+    if (!draft.running && !draft.items.length) byId('draft-progress').textContent = blocker || draft.capNote || '';
+  }
+
+  function getBatchBlocker() {
+    if (sampleMode) return '示例中请先退出，再开始整篇核查。';
+    if (draft.running) return '';
+    if (draftImport) return '正在解析论文，请稍候…';
+    const hasClaims = draft.source === 'paste' ? Boolean(draft.text.trim() || byId('draft-input').value.trim()) : draft.candidates.some(c => c.selected);
+    if (!hasClaims) return draft.source === 'paste' ? '输入待核查的句子' : '导入稿件并选中至少一句';
+    if (!live.paragraphs.length) return draft.source === 'self' ? '请先导入自己的论文，自动提取原文依据' : '先添加原文';
+    const model = modelStatus();
+    if (model.ready === false) return '先配置可用模型（前端模型或服务端兜底）';
+    return '';
   }
 
   // ---- 整篇体检来源：手动粘贴 / 导入稿件对照核查 / 单篇论文一键自检 ----
@@ -418,6 +527,7 @@ export function initVerify(hub) {
         }
         c.selected = input.checked;
         updateCandCount();
+        updateBatchAvailability();
       };
       const body = el('span', undefined, 'draft-cand-body');
       const meta = el('span', undefined, 'draft-cand-meta');
@@ -448,6 +558,8 @@ export function initVerify(hub) {
     draft.refCheck = { running: false, items: null, summary: null, note: '' };
     draft.peer = { running: false, data: null, error: '', open: [] };
     draft.filter = 'all';
+    draft.activeId = null;
+    draftNavigation = null;
     externalCache.clear();
     render();
   }
@@ -482,6 +594,7 @@ export function initVerify(hub) {
       render();
       return;
     }
+    invalidateEvidenceResults();
     if (draft.source === 'self') {
       const split = audit.splitPaperForSelfAudit(cleaned.paragraphs);
       if (split.error) {
@@ -583,8 +696,11 @@ export function initVerify(hub) {
   // ---- NotebookLM 热力染色：统计每段被引用次数（按当前核查结果） ----
   function paragraphHeat() {
     const map = new Map();
-    const add = (issue) => {
+    const add = (issue, paragraphs) => {
       for (const citation of issue.citations) {
+        const submitted = paragraphs.find(p => p.id === citation.paragraphId);
+        const current = live.paragraphs.find(p => p.id === citation.paragraphId);
+        if (!submitted || submitted.text !== current?.text || !current.text.includes(citation.quote)) continue;
         const entry = map.get(citation.paragraphId) || { supported: 0, insufficient: 0, contradicted: 0 };
         entry[issue.label]++;
         map.set(citation.paragraphId, entry);
@@ -593,10 +709,11 @@ export function initVerify(hub) {
     if (claimMode === 'batch') {
       for (const item of draft.items) {
         if (item.status !== 'done' || !item.rounds.length) continue;
-        item.rounds[item.rounds.length - 1].response.issues.forEach(add);
+        const round = item.rounds[item.rounds.length - 1];
+        round.response.issues.forEach(issue => add(issue, round.paragraphs));
       }
     } else if (live.round) {
-      live.round.response.issues.forEach(add);
+      live.round.response.issues.forEach(issue => add(issue, live.round.paragraphs));
     }
     return map;
   }
@@ -604,6 +721,9 @@ export function initVerify(hub) {
   function renderSources() {
     const hasRound = Boolean(live.round);
     const isBatch = claimMode === 'batch';
+    const emptySingle = !live.paragraphs.length && !isBatch;
+    byId('verifyColumns').classList.toggle('is-empty', emptySingle);
+    if (!emptySingle) byId('verifyColumns').classList.remove('source-picker-open');
     byId('source-help').textContent = isBatch
       ? '整篇体检自动为每句召回 Top-4 最相关段落，无需手动勾选。'
       : hasRound
@@ -619,6 +739,9 @@ export function initVerify(hub) {
     byId('recall-status').textContent = isBatch ? '' : live.recall?.message || '';
     const list = byId('source-list');
     list.replaceChildren();
+    if (!live.paragraphs.length && !isBatch) {
+      list.append(el('p', '添加原文后，这里会显示段落、页码和勾选状态。手机端默认收起全文，定位引文时自动展开。', 'source-empty'));
+    }
     const heatMap = paragraphHeat();
     for (const paragraph of live.paragraphs) {
       const added = live.round?.ids.has(paragraph.id);
@@ -630,7 +753,7 @@ export function initVerify(hub) {
       input.type = 'checkbox';
       input.value = paragraph.id;
       input.checked = Boolean(added) || live.selected.has(paragraph.id);
-      input.disabled = Boolean(added || pending || pdfLoad || isBatch || live.materialDirty);
+      input.disabled = Boolean(added || pending || pdfLoad || isBatch || live.materialDirty || sampleMode);
       input.onchange = () => {
         if (input.checked) live.selected.add(paragraph.id);
         else live.selected.delete(paragraph.id);
@@ -662,36 +785,121 @@ export function initVerify(hub) {
   function renderButtons() {
     const isBatch = claimMode === 'batch';
     const initial = byId('initial');
+    const model = modelStatus();
+    let blocker = '';
+    if (pending) blocker = pending.kind === 'review' ? '正在复核新证据…' : '正在核查，请稍候…';
+    else if (pdfLoad || draftImport) blocker = '正在解析原文，请稍候…';
+    else if (live.materialDirty) blocker = '原文已编辑，请重新载入段落';
+    else if (!live.claim.trim()) blocker = '输入待核查的句子';
+    else if (!live.paragraphs.length) blocker = '先添加原文';
+    else if (!live.selected.size) blocker = live.round ? '核查完成；可修改句子重新核查，或勾选新增原文补证' : '选中至少一段原文';
+    else if (model.ready === false) blocker = '先配置可用模型（前端模型或服务端兜底）';
+    else if (model.ready === null) blocker = '模型连接状态未知，可尝试；失败时可配置模型';
+    else blocker = '原文与待核查句已就绪';
+
+    const name = live.pdfName || (live.fileType === 'paste' ? '粘贴的原文' : '当前原文');
+    byId('material-summary-text').textContent = !live.paragraphs.length
+      ? '原文状态：尚未添加'
+      : `原文：${name} · ${live.paragraphs.length} 段 · 已选 ${live.selected.size} 段${live.round ? ` · 上轮纳入 ${live.round.ids.size} 段` : ''}`;
+    byId('material-adjust').textContent = live.paragraphs.length ? '查看 / 调整原文' : '添加原文';
+    byId('batch-material-summary-text').textContent = byId('material-summary-text').textContent;
+    byId('batch-material-adjust').textContent = byId('material-adjust').textContent;
+    byId('batch-material-adjust').disabled = sampleMode;
+    byId('batch-configure-model').hidden = sampleMode || model.ready !== false;
+    initial.hidden = sampleMode;
     initial.textContent = failure?.kind === 'initial' ? '重试核查' : live.round ? '重新核查' : '开始核查';
     initial.disabled = Boolean(isBatch || pending || pdfLoad || !live.claim.trim() || !live.paragraphs.length
-      || live.materialDirty || (!live.round && !live.selected.size));
+      || live.materialDirty || (!live.round && !live.selected.size) || model.ready === false);
+    byId('verify-next-step').textContent = sampleMode ? '示例结果已就绪，无需模型。' : blocker;
+    byId('verify-next-step').classList.toggle('is-error', Boolean(failure));
+    byId('configure-model').hidden = sampleMode || model.ready !== false;
     const submit = byId('submit');
     submit.hidden = isBatch || !live.round || live.round.ids.size === live.paragraphs.length;
     submit.textContent = failure?.kind === 'review' ? '重试补证' : '提交证据';
-    submit.disabled = Boolean(pending || pdfLoad || !live.selected.size);
+    submit.disabled = Boolean(pending || pdfLoad || !live.selected.size || live.materialDirty);
   }
 
-  // ---- 引文胶囊 → 左栏平滑滚动定位 + 脉冲高亮 ----
-  function locate(citation) {
-    expandLeft();
-    const paragraph = live.paragraphs.find((item) => item.id === citation.paragraphId);
+  // ---- 引文 → 原文精确定位；返回时恢复结果区滚动与焦点 ----
+  function updateSourceExpansion() {
+    viewRoot.classList.toggle('sources-collapsed', !sourcesExpanded);
+    byId('source-expand').setAttribute('aria-expanded', String(sourcesExpanded));
+    byId('source-expand').textContent = sourcesExpanded ? '收起原文' : '展开原文';
+  }
+
+  function clearHighlights() {
+    for (const paragraph of live.paragraphs) {
+      const quote = byId(`source-${paragraph.id}`)?.querySelector('blockquote');
+      if (quote) quote.textContent = paragraph.text;
+      byId(`source-${paragraph.id}`)?.classList.remove('pulse');
+    }
+  }
+
+  function returnFromLocate(restoreFocus = true) {
+    if (!locateReturn) return;
+    const saved = locateReturn;
+    locateReturn = null;
+    byId('source-return').hidden = true;
+    clearHighlights();
+    sourcesExpanded = saved.sourcesExpanded;
+    updateSourceExpansion();
+    byId('verifyLeft').scrollTop = saved.leftScroll;
+    byId('verifyRight').scrollTop = saved.rightScroll;
+    byId('verifyColumns').scrollTop = saved.columnsScroll;
+    window.scrollTo(0, saved.windowScroll);
+    if (restoreFocus && saved.trigger?.isConnected) saved.trigger.focus({ preventScroll: true });
+  }
+
+  function locate(citation, trigger = document.activeElement, paragraphs = live.paragraphs) {
+    returnFromLocate(false);
+    const paragraph = paragraphs.find((item) => item.id === citation.paragraphId);
+    const current = live.paragraphs.find((item) => item.id === citation.paragraphId);
     const section = paragraph && byId(`source-${paragraph.id}`);
     const offset = paragraph?.text.indexOf(citation.quote);
-    if (!section || offset < 0) return;
-    for (const item of live.paragraphs) {
-      byId(`source-${item.id}`).querySelector('blockquote').textContent = item.text;
+    if (!section || current?.text !== paragraph.text || offset < 0) {
+      if (trigger?.closest) {
+        const note = trigger.closest('.evidence-item')?.querySelector('.evidence-location-note');
+        if (note) note.textContent = '无法定位：本轮原文已更换，请使用新原文重新核查。';
+      }
+      return;
     }
+    expandLeft();
+    locateReturn = {
+      trigger, sourcesExpanded,
+      leftScroll: byId('verifyLeft').scrollTop,
+      rightScroll: byId('verifyRight').scrollTop,
+      columnsScroll: byId('verifyColumns').scrollTop,
+      windowScroll: window.scrollY,
+    };
+    sourcesExpanded = true;
+    updateSourceExpansion();
+    clearHighlights();
     section.querySelector('blockquote').replaceChildren(
       paragraph.text.slice(0, offset),
       el('mark', citation.quote),
       paragraph.text.slice(offset + citation.quote.length),
     );
+    const left = byId('verifyLeft');
+    if (matchMedia('(max-width: 1024px)').matches) section.scrollIntoView({ block: 'center', behavior: 'auto' });
+    else left.scrollTop += section.getBoundingClientRect().top - left.getBoundingClientRect().top - left.clientHeight * 0.25;
     section.focus({ preventScroll: true });
-    section.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    byId('source-return').hidden = false;
     section.classList.remove('pulse');
     void section.offsetWidth;
     section.classList.add('pulse');
     setTimeout(() => section.classList.remove('pulse'), 1800);
+  }
+
+  function revealSources(paste = false) {
+    expandLeft();
+    sourcesExpanded = true;
+    updateSourceExpansion();
+    if (matchMedia('(max-width: 1024px)').matches) byId('verifyLeft').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    else byId('verifyLeft').scrollTop = 0;
+    if (paste) {
+      const box = byId('paste-box');
+      if (box.hidden) byId('paste-toggle').click();
+      byId('material').focus({ preventScroll: true });
+    } else byId('verifyDrop').focus({ preventScroll: true });
   }
 
   function judgment(issue, prefix = '') {
@@ -815,25 +1023,154 @@ export function initVerify(hub) {
     return wrap;
   }
 
-  // ---- 未核查时的 3 步引导空态 ----
+  // ---- 无模型示例：独立快照，退出后完整恢复自己的未提交输入 ----
+  function enterExample() {
+    if (sampleMode) { exitExample(); return; }
+    if (pending || pdfLoad || draftImport || draft.running) return;
+    stopRequest();
+    stopPdfImport();
+    exampleSnapshot = {
+      live: { ...live, selected: new Set(live.selected), paragraphs: live.paragraphs.map(p => ({ ...p })) },
+      pdfDoc, claimMode, draftText: draft.text, draftSource: draft.source, sourcesExpanded,
+      leftCollapsed: viewRoot.classList.contains('left-collapsed'),
+      pasteOpen: !byId('paste-box').hidden, libraryOpen: !byId('mat-lib-list').hidden,
+      leftScroll: byId('verifyLeft').scrollTop, rightScroll: byId('verifyRight').scrollTop,
+      columnsScroll: byId('verifyColumns').scrollTop, windowScroll: window.scrollY,
+    };
+    const paragraphs = [
+      { id: 'example-result', label: '示例材料 · 实验结果', text: '实验组平均 82 分，对照组平均 78 分。' },
+      { id: 'example-scope', label: '示例材料 · 研究范围', text: '本研究仅纳入同一所学校的一次课程实验。' },
+    ];
+    const ids = new Set(paragraphs.map(p => p.id));
+    sampleMode = true;
+    claimMode = 'single';
+    setLeftCollapsed(false);
+    Object.assign(live, {
+      claim: '本方法使准确率提升 12%', material: paragraphs.map(p => p.text).join('\n\n'),
+      paragraphs, selected: new Set(ids), fileType: 'paste', pdfName: '示例：分数与准确率',
+      materialDirty: false, pasteMessage: '', pdfMessage: '示例预设材料 · 非真实论文', recall: null,
+      round: {
+        ids, addedIds: [], before: null, claim: '本方法使准确率提升 12%', paragraphs,
+        response: {
+          model: '', question: '请补充准确率的统计口径，或把结论改写为平均分差异。',
+          suggestedClaim: '在本实验条件下，实验组平均 82 分，对照组平均 78 分。',
+          issues: [
+            { id: 'example-accuracy', claim: '本方法使准确率提升 12%', label: 'insufficient', reason: '材料只报告平均分，缺少准确率指标（正确题数 / 总数）及百分比统计口径，无法支持 12% 的准确率提升。', citations: [{ paragraphId: 'example-result', quote: '实验组平均 82 分，对照组平均 78 分。' }] },
+            { id: 'example-score', claim: '实验组平均分高于对照组 4 分', label: 'supported', reason: '实验结果直接报告两组平均分，差值可复核。', citations: [{ paragraphId: 'example-result', quote: '实验组平均 82 分，对照组平均 78 分。' }] },
+          ],
+        },
+      },
+    });
+    failure = undefined;
+    locateReturn = null;
+    byId('source-return').hidden = true;
+    byId('paste-box').hidden = true;
+    byId('paste-toggle').setAttribute('aria-expanded', 'false');
+    byId('mat-lib-list').hidden = true;
+    byId('mat-lib-toggle').setAttribute('aria-expanded', 'false');
+    sourcesExpanded = true;
+    syncInputs();
+    render();
+    byId('verifyRight').scrollTop = 0;
+    byId('sample-banner').scrollIntoView({ block: 'nearest' });
+  }
+
+  function exitExample() {
+    if (!sampleMode || !exampleSnapshot) return;
+    const saved = exampleSnapshot;
+    exampleSnapshot = null;
+    sampleMode = false;
+    Object.assign(live, saved.live);
+    pdfDoc = saved.pdfDoc;
+    claimMode = saved.claimMode;
+    draft.text = saved.draftText;
+    draft.source = saved.draftSource;
+    sourcesExpanded = saved.sourcesExpanded;
+    setLeftCollapsed(saved.leftCollapsed);
+    failure = undefined;
+    locateReturn = null;
+    byId('source-return').hidden = true;
+    byId('paste-box').hidden = !saved.pasteOpen;
+    byId('paste-toggle').setAttribute('aria-expanded', String(saved.pasteOpen));
+    byId('mat-lib-list').hidden = !saved.libraryOpen;
+    byId('mat-lib-toggle').setAttribute('aria-expanded', String(saved.libraryOpen));
+    clearHighlights();
+    syncInputs();
+    render();
+    byId('verifyLeft').scrollTop = saved.leftScroll;
+    byId('verifyRight').scrollTop = saved.rightScroll;
+    byId('verifyColumns').scrollTop = saved.columnsScroll;
+    window.scrollTo(0, saved.windowScroll);
+  }
+
+  // ---- 未核查时的紧凑工作区指引 ----
   function guideEmptyState() {
     const guide = el('div', undefined, 'verify-guide');
-    guide.append(el('h3', '三步完成一次有据可查的核查', 'verify-guide-title'));
-    const steps = [
-      ['①', '左栏拖入或粘贴原文', '支持 PDF / Word / PPT / Markdown / TXT，也可直接粘贴原文按空行分段。'],
-      ['②', '上方填入汇报句或整段稿件', '单句精核逐条溯源；整篇批量体检自动拆句、逐句判定。'],
-      ['③', '点击「开始核查」', '获得逐句语义判定、可点击原文引文胶囊与建议改稿，并可导出 Markdown 报告。'],
-    ];
-    for (const [num, title, desc] of steps) {
-      const step = el('div', undefined, 'vg-step');
-      const body = el('div', undefined, 'vg-step-body');
-      body.append(el('strong', title), el('p', desc));
-      step.append(el('span', num, 'vg-num'), body);
-      guide.append(step);
-    }
+    guide.append(el('h3', '从一句有依据的判断开始', 'verify-guide-title'));
+    const example = el('button', '试用示例 · 无需模型', 'v-btn secondary');
+    example.type = 'button';
+    example.id = 'guide-example';
+    example.addEventListener('click', enterExample);
+    guide.append(example, el('p', '示例使用预设材料和结果，退出后恢复你的输入。', 'note'));
     return guide;
   }
 
+  function evidenceGap(issue) {
+    return issue.label === 'insufficient' ? `本轮证据缺口：${issue.reason}` : '';
+  }
+
+  function evidenceBlock(issue, paragraphs = live.paragraphs) {
+    const wrap = el('section', undefined, 'evidence-block');
+    wrap.append(el('h4', '原文依据', 'evidence-title'));
+    if (issue.label === 'insufficient') wrap.append(el('p', evidenceGap(issue), 'evidence-gap'));
+    if (!issue.citations.length) {
+      wrap.append(el('p', '证据缺口：当前结果没有有效引文，无法核对原文。', 'evidence-gap'));
+      const add = el('button', '补充原文', 'v-mini-btn add-evidence');
+      add.type = 'button';
+      add.addEventListener('click', () => revealSources(true));
+      wrap.append(add);
+      return wrap;
+    }
+    for (const citation of issue.citations) {
+      const paragraph = paragraphs.find(({ id }) => id === citation.paragraphId);
+      if (!paragraph || !paragraph.text.includes(citation.quote)) {
+        wrap.append(el('p', '无法定位：当前材料中已找不到对应段落或原句。', 'evidence-location-note'));
+        const add = el('button', '补充原文', 'v-mini-btn add-evidence');
+        add.type = 'button';
+        add.addEventListener('click', () => revealSources(true));
+        wrap.append(add);
+        continue;
+      }
+      const item = el('div', undefined, 'evidence-item');
+      item.append(el('blockquote', citation.quote, 'evidence-quote'));
+      const foot = el('div', undefined, 'evidence-foot');
+      const page = pdfPageOf(paragraph.id);
+      const meta = el('span', `${paragraph.label}${page ? ` · PDF 物理第 ${page} 页` : ''}`, 'evidence-source');
+      foot.append(meta);
+      const locateBtn = el('button', '查看原文', 'citation evidence-locate');
+      locateBtn.type = 'button';
+      locateBtn.dataset.paragraphId = paragraph.id;
+      locateBtn.dataset.quote = citation.quote;
+      locateBtn.title = '定位并高亮这段原文';
+      locateBtn.addEventListener('click', () => locate(citation, locateBtn, paragraphs));
+      foot.append(locateBtn);
+      const current = live.paragraphs.find(({ id }) => id === paragraph.id);
+      const pageBtn = current?.text === paragraph.text ? viewPageButton(paragraph.id, citation.quote) : null;
+      if (pageBtn) foot.append(pageBtn);
+      item.append(foot, el('p', '', 'evidence-location-note'));
+      wrap.append(item);
+    }
+    return wrap;
+  }
+
+  function issueBlock(issue, batch = false, paragraphs = live.paragraphs) {
+    const item = el(batch ? 'div' : 'article', undefined, `${batch ? 'draft-issue' : 'issue'} tone-${issue.label} issue-content`);
+    item.append(el('span', '被核查的原句', 'issue-eyebrow'), el(batch ? 'h4' : 'h3', issue.claim, 'issue-claim'));
+    const verdict = el('div', undefined, 'verdict-row');
+    verdict.append(el('strong', labels[issue.label], `verdict-label tone-${issue.label}`));
+    item.append(verdict, el('p', issue.reason, 'verdict-reason'), evidenceBlock(issue, paragraphs));
+    return item;
+  }
   function renderFeedback() {
     const round = live.round;
     const isBatch = claimMode === 'batch';
@@ -841,17 +1178,17 @@ export function initVerify(hub) {
     byId('export-report').hidden = isBatch || !round;
     byId('draft-export').hidden = !isBatch || !draft.items.some(i => i.rounds.length);
     if (isBatch) {
-      byId('feedback-title').textContent = '整篇体检汇总看板';
+      byId('feedback-title').textContent = '整篇核查汇总';
       byId('round-sources').hidden = true;
       byId('action-status').hidden = true;
       renderDraftDashboard();
       return;
     }
-    byId('feedback-title').textContent = !round ? '核查审阅台' : round.before ? '补证复核' : '核查判定';
+    byId('feedback-title').textContent = !round ? '核查结果' : round.before ? '补证复核' : '核查判定';
     const sources = byId('round-sources');
     sources.hidden = !round;
     if (round) {
-      const list = live.paragraphs.filter(({ id }) => round.ids.has(id)).map(({ label }) => label);
+      const list = round.paragraphs.filter(({ id }) => round.ids.has(id)).map(({ label }) => label);
       sources.textContent = `已纳入 · ${list.join('、')}`;
     }
     const status = byId('action-status');
@@ -868,7 +1205,7 @@ export function initVerify(hub) {
     }
 
     if (round.before) {
-      const submitted = live.paragraphs.filter(({ id }) => round.addedIds.includes(id)).map(({ label }) => label);
+      const submitted = round.paragraphs.filter(({ id }) => round.addedIds.includes(id)).map(({ label }) => label);
       analysis.append(el('p', `本轮新增 · ${submitted.join('、')}`, 'note'));
     }
     const { issues, question, suggestedClaim, discardedCitations } = round.response;
@@ -879,28 +1216,18 @@ export function initVerify(hub) {
       analysis.append(el('p', `有 ${discardedCitations} 条引文未通过段落核对，已隐藏。`, 'note'));
     }
     for (const issue of issues) {
-      const item = el('article', undefined, `issue tone-${issue.label}`);
-      item.append(el('h3', issue.claim));
+      const item = issueBlock(issue, false, round.paragraphs);
       const previous = round.before?.find(({ id }) => id === issue.id);
-      if (previous) item.append(judgment(previous, '先前判断'));
-      item.append(judgment(issue, previous ? '当前判断' : ''));
-      const pills = el('div', undefined, 'citation-row');
-      for (const citation of issue.citations) {
-        const paragraph = live.paragraphs.find(({ id }) => id === citation.paragraphId);
-        const button = el('button', `${paragraph.label} · “${citation.quote}”`, 'citation');
-        button.type = 'button';
-        button.title = '点击在左栏定位原文段落并高亮引文';
-        button.onclick = () => locate(citation);
-        pills.append(button);
-        const pageBtn = viewPageButton(citation.paragraphId, citation.quote);
-        if (pageBtn) pills.append(pageBtn);
+      if (previous) {
+        const before = judgment(previous, '先前判断');
+        item.insertBefore(before, item.querySelector('.verdict-row'));
+        item.querySelector('.verdict-row .verdict-label').textContent = `当前判断 · ${labels[issue.label]}`;
       }
-      if (pills.childNodes.length) item.append(pills);
       if (issue.label === 'insufficient' || issue.label === 'contradicted') {
-        const tutorBtn = el('button', '◈ 为什么不成立？去辅助学习拆解', 'issue-tutor-btn');
+        const tutorBtn = el('button', '为什么不成立？去辅助学习拆解', 'issue-tutor-btn');
         tutorBtn.type = 'button';
         tutorBtn.onclick = () => {
-          const submitted = live.paragraphs.filter(({ id }) => round.ids.has(id));
+          const submitted = round.paragraphs.filter(({ id }) => round.ids.has(id));
           askTutor({
             sourceModule: 'verify',
             title: `争点拆解：${issue.claim.slice(0, 20)}`,
@@ -1000,7 +1327,7 @@ export function initVerify(hub) {
       if (!response.ok || raw?.error) throw new Error(raw?.error || '模型请求失败。');
       if (pending !== action) return;
       const response2 = ensureMatches(raw, paragraphs, previous);
-      live.round = { response: response2, ids, addedIds, before: previous.length ? previous : null, claim };
+      live.round = { response: response2, ids, addedIds, before: previous.length ? previous : null, claim, paragraphs: paragraphs.map(p => ({ ...p })) };
       live.selected = new Set();
       try {
         const key = 'hub.verifyRuns.v1';
@@ -1024,8 +1351,9 @@ export function initVerify(hub) {
   }
 
   function saveCard() {
-    const { round, paragraphs } = live;
+    const { round } = live;
     if (!round) return;
+    const paragraphs = round.paragraphs;
     const { question, issues } = round.response;
     const card = {
       front: question || round.claim,
@@ -1056,7 +1384,7 @@ export function initVerify(hub) {
     const round = live.round;
     if (!round) return;
     const { issues, question, suggestedClaim } = round.response;
-    const included = live.paragraphs.filter(({ id }) => round.ids.has(id));
+    const included = round.paragraphs.filter(({ id }) => round.ids.has(id));
     const lines = [
       '# 依据核查报告', '',
       `- **汇报句**：${round.claim}`,
@@ -1070,7 +1398,7 @@ export function initVerify(hub) {
       if (issue.citations.length) {
         lines.push('**引文定位**：', '');
         for (const c of issue.citations) {
-          const p = live.paragraphs.find(({ id }) => id === c.paragraphId);
+          const p = round.paragraphs.find(({ id }) => id === c.paragraphId);
           lines.push(`> ${p?.label || c.paragraphId} · “${c.quote}”`, '');
         }
       }
@@ -1097,9 +1425,10 @@ export function initVerify(hub) {
 
   // ---- 接收一手检索送来的待核查句与证据原文 ----
   incomingApply = ({ claim, paragraphs, note }) => {
+    if (sampleMode) exitExample();
     stopRequest();
     stopPdfImport();
-    stopDraft();
+    invalidateEvidenceResults();
     stopDraftImport();
     releasePdfDoc();
     claimMode = 'single';
@@ -1169,6 +1498,7 @@ export function initVerify(hub) {
       }
       releasePdfDoc();
       pdfDoc = doc;
+      invalidateEvidenceResults();
       resetRound();
       live.paragraphs = paragraphs;
       live.selected = defaultPdfSelection(paragraphs);
@@ -1195,14 +1525,12 @@ export function initVerify(hub) {
   // ---- 本地材料库：载入 / 存入 / 删除 / 改绑课程 ----
   function loadMaterial(id) {
     const m = store.getMaterial(id);
-    if (!m) return;
+    if (!m || sampleMode) return;
     stopRequest();
     stopPdfImport();
-    stopDraft();
     stopDraftImport();
+    invalidateEvidenceResults();
     releasePdfDoc();
-    claimMode = 'single';
-    live.claim = '';
     live.material = '';
     live.materialDirty = false;
     live.paragraphs = m.paragraphs.map(p => ({ id: p.id, label: p.page || '未标注段落', text: p.text }));
@@ -1215,6 +1543,8 @@ export function initVerify(hub) {
     live.pasteMessage = '';
     failure = undefined;
     cardMessage = '';
+    byId('mat-lib-list').hidden = true;
+    byId('mat-lib-toggle').setAttribute('aria-expanded', 'false');
     syncInputs();
     render();
     hub.showView('verify');
@@ -1380,6 +1710,7 @@ export function initVerify(hub) {
       render();
       return;
     }
+    invalidateEvidenceResults();
     resetRound();
     live.paragraphs = paragraphs;
     live.selected = defaultPdfSelection(paragraphs);
@@ -1406,6 +1737,7 @@ export function initVerify(hub) {
         render();
         return;
       }
+      invalidateEvidenceResults();
       resetRound();
       live.paragraphs = paragraphs;
       live.selected = defaultPdfSelection(paragraphs);
@@ -1442,6 +1774,17 @@ export function initVerify(hub) {
     draft.controller = null;
   }
 
+  function invalidateEvidenceResults(shouldExpand = true) {
+    const hadResults = draft.running || draft.items.length > 0;
+    stopDraft();
+    if (shouldExpand) expandLeft();
+    draft.items = [];
+    draft.activeId = null;
+    draftNavigation = null;
+    externalCache.clear();
+    if (hadResults) draft.capNote = '原文已更换，上轮整篇核查已取消，请重新开始。';
+  }
+
   async function runDraftItem(item) {
     item.status = 'running';
     const t0 = performance.now();
@@ -1462,7 +1805,7 @@ export function initVerify(hub) {
         const raw = await response.json();
         if (!response.ok || raw?.error) throw new Error(raw?.error || '模型请求失败。');
         const response2 = ensureMatches(raw, spec.paragraphs, previous);
-        item.rounds.push({ response: response2, ids, addedIds: spec.addedIds, before: previous.length ? previous : null });
+        item.rounds.push({ response: response2, ids, addedIds: spec.addedIds, before: previous.length ? previous : null, paragraphs: spec.paragraphs.map(p => ({ ...p })) });
         previous = response2.issues;
         render();
       }
@@ -1479,6 +1822,8 @@ export function initVerify(hub) {
 
   async function runDraft() {
     if (draft.running) return;
+    const blocker = getBatchBlocker();
+    if (blocker) { byId('draft-progress').textContent = blocker; return; }
     let capNote = '';
     let claims;
     if (draft.source === 'paste') {
@@ -1512,6 +1857,8 @@ export function initVerify(hub) {
     draft.capNote = capNote;
     draft.peer = { running: false, data: null, error: '', open: [] };
     draft.filter = 'all';
+    draft.activeId = null;
+    draftNavigation = null;
     externalCache.clear();
     render();
     for (const item of draft.items) {
@@ -1569,7 +1916,7 @@ export function initVerify(hub) {
     board.append(healthGauge(health));
     const side = el('div', undefined, 'health-side');
     const stats = el('div', undefined, 'draft-stats');
-    [['总句数', items.length, ''], ['有据支持', counts.supported, 'supported'], ['证据不足', counts.insufficient, 'insufficient'], ['与原文矛盾', counts.contradicted, 'contradicted']].forEach(([label, n, tone]) => {
+    [['总句数', items.length, ''], ['原文支持', counts.supported, 'supported'], ['证据不足', counts.insufficient, 'insufficient'], ['与原文冲突', counts.contradicted, 'contradicted']].forEach(([label, n, tone]) => {
       const card = el('div', undefined, 'draft-stat' + (tone ? ' tone-' + tone : ''));
       card.append(el('strong', String(n), 'draft-stat-num'), el('span', label, 'draft-stat-label'));
       stats.append(card);
@@ -1578,7 +1925,7 @@ export function initVerify(hub) {
     if (health.counts.total) {
       const seg = el('div', undefined, 'health-seg');
       seg.setAttribute('role', 'img');
-      seg.setAttribute('aria-label', `有据支持 ${counts.supported} · 证据不足 ${counts.insufficient} · 与原文矛盾 ${counts.contradicted}`);
+      seg.setAttribute('aria-label', `原文支持 ${counts.supported} · 证据不足 ${counts.insufficient} · 与原文冲突 ${counts.contradicted}`);
       for (const tone of ['supported', 'insufficient', 'contradicted']) {
         if (!counts[tone]) continue;
         const part = el('span', undefined, 'seg-' + tone);
@@ -1590,7 +1937,7 @@ export function initVerify(hub) {
     const filters = el('div', undefined, 'health-filters');
     filters.setAttribute('role', 'group');
     filters.setAttribute('aria-label', '按判定筛选');
-    [['all', `全部 ${items.length}`], ['contradicted', `与原文矛盾 ${counts.contradicted}`], ['insufficient', `证据不足 ${counts.insufficient}`], ['supported', `有据支持 ${counts.supported}`]].forEach(([key, text]) => {
+    [['all', `全部 ${items.length}`], ['contradicted', `与原文冲突 ${counts.contradicted}`], ['insufficient', `证据不足 ${counts.insufficient}`], ['supported', `原文支持 ${counts.supported}`]].forEach(([key, text]) => {
       const btn = el('button', text, 'health-filter' + (key !== 'all' ? ' tone-' + key : ''));
       btn.type = 'button';
       btn.dataset.filter = key;
@@ -1599,8 +1946,58 @@ export function initVerify(hub) {
       filters.append(btn);
     });
     side.append(filters);
+    const problemCount = items.filter(i => i.status === 'done' && draftVerdict(i.rounds) !== 'supported').length;
+    const next = el('button', `下一条问题${problemCount ? ` · ${problemCount}` : ''}`, 'v-mini-btn next-problem');
+    next.type = 'button';
+    next.id = 'next-problem';
+    next.disabled = !problemCount;
+    next.title = '跳到下一条证据不足或与原文冲突的结果';
+    next.addEventListener('click', jumpToNextProblem);
+    side.append(next);
     board.append(side);
     return board;
+  }
+
+  function jumpToNextProblem() {
+    const problems = draft.items.map((item, index) => ({ item, index }))
+      .filter(({ item }) => item.status === 'done' && draftVerdict(item.rounds) !== 'supported');
+    if (!problems.length) return;
+    if (!draftNavigation) {
+      draftNavigation = {
+        filter: draft.filter, activeId: draft.activeId || null,
+        expanded: new Map(draft.items.map(item => [item.id, item.expanded])),
+        bodyScroll: document.querySelector('.feedback-body').scrollTop,
+        columnsScroll: byId('verifyColumns').scrollTop,
+        windowScroll: window.scrollY, trigger: document.activeElement,
+      };
+    }
+    const current = problems.findIndex(({ item }) => item.id === draft.activeId);
+    const target = problems[(current + 1) % problems.length].item;
+    draft.activeId = target.id;
+    draft.filter = 'all';
+    draft.items.forEach(item => { item.expanded = item.id === target.id; });
+    render();
+    requestAnimationFrame(() => {
+      const head = [...document.querySelectorAll('.draft-item-head')].find(node => node.dataset.itemId === target.id);
+      if (!head) return;
+      head.focus({ preventScroll: true });
+      head.scrollIntoView({ block: 'start', behavior: 'auto' });
+    });
+  }
+
+  function returnToDraftPosition() {
+    if (!draftNavigation) return;
+    const saved = draftNavigation;
+    draftNavigation = null;
+    draft.filter = saved.filter;
+    draft.activeId = saved.activeId;
+    draft.items.forEach(item => { item.expanded = saved.expanded.get(item.id) || false; });
+    render();
+    document.querySelector('.feedback-body').scrollTop = saved.bodyScroll;
+    byId('verifyColumns').scrollTop = saved.columnsScroll;
+    window.scrollTo(0, saved.windowScroll);
+    if (saved.trigger?.isConnected) saved.trigger.focus({ preventScroll: true });
+    else byId('next-problem')?.focus({ preventScroll: true });
   }
 
   // ---- AI 审稿人深度总评 + 答辩追问预演 ----
@@ -1725,6 +2122,7 @@ export function initVerify(hub) {
       const row = el('div', undefined, 'draft-item');
       const head = el('button', undefined, 'draft-item-head');
       head.type = 'button';
+      head.dataset.itemId = item.id;
       head.setAttribute('aria-expanded', String(item.expanded));
       head.append(el('span', String(i + 1), 'draft-item-num'), el('span', item.claim, 'draft-item-claim'));
       const verdict = item.status === 'done' ? draftVerdict(item.rounds) : null;
@@ -1741,18 +2139,11 @@ export function initVerify(hub) {
         item.rounds.forEach((round, ri) => {
           if (item.rounds.length > 1) body.append(el('p', ri === 0 ? '第 1 轮 · 初判' : '第 2 轮 · 补证复核', 'draft-round-label'));
           for (const issue of round.response.issues) {
-            const block = el('div', undefined, `draft-issue tone-${issue.label}`);
-            block.append(el('h4', issue.claim));
+            const block = issueBlock(issue, true, round.paragraphs);
             const previous = round.before?.find(({ id }) => id === issue.id);
-            if (previous) block.append(judgment(previous, '先前判断'));
-            block.append(judgment(issue, previous ? '当前判断' : ''));
-            for (const citation of issue.citations) {
-              const paragraph = live.paragraphs.find(({ id }) => id === citation.paragraphId);
-              if (!paragraph) continue;
-              const btn = el('button', `${paragraph.label} · “${citation.quote}”`, 'citation');
-              btn.type = 'button';
-              btn.addEventListener('click', () => locate(citation));
-              block.append(btn);
+            if (previous) {
+              block.insertBefore(judgment(previous, '先前判断'), block.querySelector('.verdict-row'));
+              block.querySelector('.verdict-label').textContent = `当前判断 · ${labels[issue.label]}`;
             }
             if (issue.label === 'insufficient') block.append(externalBlock(`d:${item.id}:${issue.id}`, issue.claim));
             body.append(block);
@@ -1776,7 +2167,7 @@ export function initVerify(hub) {
           tutorBtn.addEventListener('click', () => {
             const last = item.rounds[item.rounds.length - 1];
             const problems = last.response.issues.filter(x => x.label !== 'supported');
-            const submitted = live.paragraphs.filter(p => last.ids.has(p.id));
+            const submitted = last.paragraphs.filter(p => last.ids.has(p.id));
             askTutor({
               sourceModule: 'verify',
               title: `整篇体检争点：${item.claim.slice(0, 20)}`,
@@ -1830,7 +2221,7 @@ export function initVerify(hub) {
         for (const issue of round.response.issues) {
           lines.push(`- **${issue.claim}** — ${labels[issue.label]}：${issue.reason}`);
           for (const c of issue.citations) {
-            const p = live.paragraphs.find(({ id }) => id === c.paragraphId);
+            const p = round.paragraphs.find(({ id }) => id === c.paragraphId);
             lines.push(`  > ${p?.label || c.paragraphId} · “${c.quote}”`);
           }
         }
@@ -1889,6 +2280,7 @@ export function initVerify(hub) {
 
   // ---- 文件上传（点击 / 拖拽共用） ----
   function handleFile(file) {
+    if (sampleMode) return;
     if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') void importPdf(file);
     else if (/\.(docx|pptx)$/i.test(file.name)) void importDocFile(file);
     else if (/\.(md|txt)$/i.test(file.name) || file.type.startsWith('text/')) void importTextFile(file);
@@ -1898,6 +2290,20 @@ export function initVerify(hub) {
   // ---- 事件绑定 ----
   byId('initial').onclick = () => void analyze('initial', true);
   byId('submit').onclick = () => void analyze('review', true);
+  byId('verify-example').addEventListener('click', enterExample);
+  byId('sample-exit').addEventListener('click', exitExample);
+  byId('material-adjust').addEventListener('click', () => revealSources(false));
+  byId('batch-material-adjust').addEventListener('click', () => revealSources(false));
+  byId('configure-model').addEventListener('click', () => byId('llmBtn').click());
+  byId('batch-configure-model').addEventListener('click', () => byId('llmBtn').click());
+  byId('source-return').addEventListener('click', () => returnFromLocate());
+  byId('source-expand').addEventListener('click', () => {
+    if (locateReturn) { returnFromLocate(); return; }
+    sourcesExpanded = !sourcesExpanded;
+    updateSourceExpansion();
+    if (sourcesExpanded && matchMedia('(max-width: 1024px)').matches) byId('source-list').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+  byId('draft-back').addEventListener('click', returnToDraftPosition);
   byId('smart-recall').onclick = smartRecall;
   byId('export-report').onclick = exportReport;
   byId('save-card').onclick = saveCard;
@@ -1908,6 +2314,7 @@ export function initVerify(hub) {
     render();
   };
   byId('material').oninput = () => {
+    if (sampleMode) return;
     stopPdfImport();
     resetRound();
     live.material = byId('material').value;
@@ -1915,10 +2322,12 @@ export function initVerify(hub) {
     render();
   };
   byId('load-material').onclick = () => {
+    if (sampleMode) return;
     stopPdfImport();
     releasePdfDoc();
     resetRound();
     const texts = live.material.replace(/\r\n?/g, '\n').split(/\n[^\S\n]*\n(?:[^\S\n]*\n)*/).map((text) => text.trim()).filter(Boolean);
+    invalidateEvidenceResults(texts.length > 0);
     live.paragraphs = texts.map((text, index) => ({
       id: `p${index + 1}`, label: `第 ${index + 1} 段`, text,
     }));
@@ -1953,7 +2362,7 @@ export function initVerify(hub) {
   });
 
   byId('select-all').onclick = () => {
-    if (pending || pdfLoad || claimMode === 'batch' || live.materialDirty) return;
+    if (sampleMode || pending || pdfLoad || claimMode === 'batch' || live.materialDirty) return;
     for (const p of live.paragraphs) {
       if (!live.round?.ids.has(p.id)) live.selected.add(p.id);
     }
@@ -1961,7 +2370,7 @@ export function initVerify(hub) {
     render();
   };
   byId('clear-selection').onclick = () => {
-    if (pending || pdfLoad || claimMode === 'batch') return;
+    if (sampleMode || pending || pdfLoad || claimMode === 'batch') return;
     live.selected.clear();
     failure = undefined;
     render();
@@ -1969,10 +2378,14 @@ export function initVerify(hub) {
 
   function setClaimMode(next) {
     if (claimMode === next) return;
+    if (sampleMode) exitExample();
+    if (claimMode === next) return;
     stopRequest();
     stopDraft();
     stopDraftImport();
     claimMode = next;
+    draftNavigation = null;
+    draft.activeId = null;
     if (next === 'batch') draft.items = [];
     cardMessage = '';
     render();
@@ -1982,7 +2395,7 @@ export function initVerify(hub) {
   byId('draft-run').onclick = () => void runDraft();
   byId('draft-stop').onclick = () => { stopDraft(); render(); };
   byId('draft-export').onclick = exportDraftReport;
-  byId('draft-input').oninput = () => { draft.text = byId('draft-input').value; };
+  byId('draft-input').oninput = () => { draft.text = byId('draft-input').value; renderMode(); };
   byId('draft-src-paste').onclick = () => setDraftSource('paste');
   byId('draft-src-paper').onclick = () => setDraftSource('paper');
   byId('draft-src-self').onclick = () => setDraftSource('self');
@@ -2022,7 +2435,7 @@ export function initVerify(hub) {
   // ---- 知识库召回：向已启用在线 / 离线知识库按需请求 Top-6 片段，追加左栏并自动勾选 ----
   let kbRecallBusy = false;
   byId('kb-recall').onclick = async () => {
-    if (kbRecallBusy || pending || pdfLoad) return;
+    if (sampleMode || kbRecallBusy || pending || pdfLoad) return;
     const claim = live.claim.trim();
     const statusEl = byId('recall-status');
     if (!claim) { statusEl.textContent = '请先在右侧填入待核查汇报句，再按句召回知识库相关段落。'; return; }
@@ -2074,7 +2487,7 @@ export function initVerify(hub) {
   };
   byId('save-material').onclick = openSaveMaterial;
 
-  store.subscribe('profiles', renderMode);
+  store.subscribe('profiles', render);
   store.subscribe('reviewCards', syncCardCount);
   store.subscribe('materials', renderLibrary);
   store.subscribe('courses', renderLibrary);

@@ -46,17 +46,8 @@ mobileQuery.addEventListener('change', e => document.body.classList.toggle('side
 
 // ---- 视图路由 ----
 const VIEW_TITLES = { home: '今日总览', search: '一手检索', verify: '依据核查', learn: '辅助学习', practice: '循证刷题', vocab: '英语词卡', review: '复习中心', schedule: '本周课表' };
-const VIEW_ORDER = Object.keys(VIEW_TITLES);
-const VIEW_SWAP_MS = 440;
-const VIEW_ANIM_CLASSES = ['view-enter', 'view-in-up', 'view-in-down', 'view-out-up', 'view-out-down'];
-const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const views = {};
 let activeView = null;
-let viewSwapTimer = null;
-
-function clearViewAnim(node) {
-  for (const cls of VIEW_ANIM_CLASSES) node.classList.remove(cls);
-}
 
 // 侧边栏白底滑块：跟随当前激活导航项移动
 const navPill = byId('navPill');
@@ -85,43 +76,12 @@ window.addEventListener('resize', syncNavPill);
 export function showView(name) {
   if (!VIEW_TITLES[name]) return;
   if (activeView === name) return;
-  const prevName = activeView;
-  const prev = views[prevName];
+  const prev = views[activeView];
   if (prev?.onLeave) prev.onLeave();
   activeView = name;
-
-  const prevEl = prevName ? byId('view-' + prevName) : null;
-  const nextEl = byId('view-' + name);
-  if (viewSwapTimer) { clearTimeout(viewSwapTimer); viewSwapTimer = null; }
-
-  // 只保留离场页与进场页可见，其余立即隐藏，避免过渡期间堆叠
-  for (const key of VIEW_ORDER) {
-    const node = byId('view-' + key);
-    if (!node) continue;
-    if (node !== nextEl && node !== prevEl) node.hidden = true;
-    if (node !== prevEl) clearViewAnim(node);
+  for (const key of Object.keys(VIEW_TITLES)) {
+    byId('view-' + key).hidden = key !== name;
   }
-
-  // 侧边栏 / 底部导航：按导航顺序决定滑动方向，新旧两页一起纵向滑动
-  if (prevEl && nextEl && !reduceMotion.matches) {
-    const downward = VIEW_ORDER.indexOf(name) > VIEW_ORDER.indexOf(prevName);
-    prevEl.hidden = false;
-    clearViewAnim(prevEl);
-    void prevEl.offsetWidth; // 强制回流，连续快速切换也能重新起动画
-    prevEl.classList.add(downward ? 'view-out-up' : 'view-out-down');
-    nextEl.classList.add(downward ? 'view-in-up' : 'view-in-down');
-    viewSwapTimer = setTimeout(() => {
-      viewSwapTimer = null;
-      prevEl.hidden = true;
-      clearViewAnim(prevEl);
-      clearViewAnim(nextEl);
-    }, VIEW_SWAP_MS);
-  } else {
-    if (prevEl) { prevEl.hidden = true; clearViewAnim(prevEl); }
-    if (nextEl) nextEl.classList.add('view-enter');
-  }
-
-  if (nextEl) nextEl.hidden = false;
   document.querySelectorAll('.nav-item[data-view]').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.view === name);
   });
