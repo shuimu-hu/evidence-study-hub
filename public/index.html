@@ -467,12 +467,12 @@
         <p class="llm-hint" id="llmProfileEmpty" hidden>尚未保存模型配置 · 可点下方厂商一键填入，或手动填写后保存</p>
         <div class="llm-presets" id="llmPresets" role="group" aria-label="常用厂商一键预设"></div>
         <div class="f-2col">
-          <div class="f-row"><label for="llmName">配置名称</label><input id="llmName" placeholder="如：DeepSeek 官方" maxlength="40"></div>
-          <div class="f-row"><label for="llmModel">模型名称</label><input id="llmModel" placeholder="deepseek-chat / gpt-4o-mini" maxlength="100"></div>
+          <div class="f-row"><label for="llmName">配置名称</label><input id="llmName" name="llm-profile-name" placeholder="如：DeepSeek 官方" maxlength="40" autocomplete="off" data-lpignore="true" data-1p-ignore></div>
+          <div class="f-row"><label for="llmModel">模型名称</label><input id="llmModel" name="llm-model" placeholder="deepseek-chat / gpt-4o-mini" maxlength="100" autocomplete="off" data-lpignore="true" data-1p-ignore></div>
         </div>
-        <div class="f-row"><label for="llmBase">接口地址（Base URL）</label><input id="llmBase" placeholder="https://api.openai.com/v1" maxlength="200"></div>
+        <div class="f-row"><label for="llmBase">接口地址（Base URL）</label><input id="llmBase" name="llm-base-url" placeholder="https://api.openai.com/v1" maxlength="200" autocomplete="off" data-lpignore="true" data-1p-ignore></div>
         <div class="f-2col">
-          <div class="f-row"><label for="llmKey">API Key</label><input id="llmKey" type="password" placeholder="sk-…" maxlength="200" autocomplete="off"></div>
+          <div class="f-row"><label for="llmKey">API Key</label><input id="llmKey" name="llm-api-key" type="password" placeholder="sk-…" maxlength="200" autocomplete="off" data-lpignore="true" data-1p-ignore></div>
           <div class="f-row"><label for="llmThink">思考等级</label><select id="llmThink"><option value="auto">自动（接口默认）</option><option value="off">关闭</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option></select></div>
         </div>
         <details class="route-block" id="routeBlock">
@@ -524,10 +524,10 @@
         <details class="webdav-block" id="webdavBlock" open>
           <summary>WebDAV 云同步（可选 · 坚果云 / Nextcloud）</summary>
           <p class="bk-hint">把与上方完全相同的一份<strong>不含任何密钥</strong>的学习档案同步到你自己的 WebDAV 网盘，换设备后一键拉取恢复。模型与所有搜索服务密钥不导出。密码仅经服务端代理发送到你填写的 WebDAV 地址，绝不写入备份文件；默认只在本机记住地址与用户名。</p>
-          <div class="f-row"><label for="wdUrl">WebDAV 文件完整 URL</label><input id="wdUrl" placeholder="https://dav.jianguoyun.com/dav/evidence-study-hub/backup.json" maxlength="300" autocomplete="off"></div>
+          <div class="f-row"><label for="wdUrl">WebDAV 文件完整 URL</label><input id="wdUrl" name="webdav-url" placeholder="https://dav.jianguoyun.com/dav/evidence-study-hub/backup.json" maxlength="300" autocomplete="off" data-lpignore="true" data-1p-ignore></div>
           <div class="f-2col">
-            <div class="f-row"><label for="wdUser">用户名</label><input id="wdUser" maxlength="120" autocomplete="off"></div>
-            <div class="f-row"><label for="wdPass">应用密码</label><input id="wdPass" type="password" maxlength="120" autocomplete="off"></div>
+            <div class="f-row"><label for="wdUser">用户名</label><input id="wdUser" name="webdav-user" maxlength="120" autocomplete="off" data-lpignore="true" data-1p-ignore></div>
+            <div class="f-row"><label for="wdPass">应用密码</label><input id="wdPass" name="webdav-password" type="password" maxlength="120" autocomplete="off" data-lpignore="true" data-1p-ignore></div>
           </div>
           <label class="wd-remember"><input type="checkbox" id="wdRemember"><span>仅在当前浏览器记住连接信息（勾选后含应用密码，仅存本机 localStorage，绝不进入备份或同步包）</span></label>
           <div class="bk-actions">
