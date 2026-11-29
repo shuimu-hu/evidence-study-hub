@@ -405,16 +405,149 @@ export function initSearch(hub) {
     return bubble;
   }
 
+  // 用户消息：气泡下方跟随复制 / 编辑操作（参考 DeepSeek 布局），编辑后截断后续对话并重发
+  const COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg>';
+  const CHECK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+  const REFRESH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/></svg>';
+
+  function copyButton(text, label) {
+    const btn = el('button', undefined, 'msg-act-btn');
+    btn.type = 'button';
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    btn.insertAdjacentHTML('afterbegin', COPY_ICON);
+    btn.addEventListener('click', async () => {
+      if (!await copyText(text)) return;
+      btn.classList.add('copied');
+      btn.innerHTML = CHECK_ICON;
+      setTimeout(() => { btn.classList.remove('copied'); btn.innerHTML = COPY_ICON; }, 1200);
+    });
+    return btn;
+  }
+
+  function renderUserMessage(text, index) {
+    const msg = el('div', undefined, 'msg user');
+    const bubble = el('div', text, 'bubble');
+    const actions = el('div', undefined, 'msg-actions');
+    const editBtn = el('button', undefined, 'msg-act-btn');
+    editBtn.type = 'button';
+    editBtn.title = '编辑这条提问并重新发送';
+    editBtn.setAttribute('aria-label', '编辑这条提问并重新发送');
+    editBtn.insertAdjacentHTML('afterbegin', hub.ICONS.edit);
+    actions.append(copyButton(text, '复制这条提问'), editBtn);
+    msg.append(bubble, actions);
+    editBtn.addEventListener('click', () => beginEdit(msg, bubble, index));
+    return msg;
+  }
+
+  // AI 回答下方：复制 / 重新生成
+  function addAssistantActions(bubble, chat, index) {
+    const m = chat.messages[index];
+    if (!m || m.role !== 'assistant') return;
+    const text = (m.kind === 'evidence' ? (m.report?.text || m.text) : m.text) || '';
+    if (!text && !m.report) return;
+    const actions = el('div', undefined, 'msg-actions assistant-actions');
+    const retryBtn = el('button', undefined, 'msg-act-btn');
+    retryBtn.type = 'button';
+    retryBtn.title = '重新生成这条回答';
+    retryBtn.setAttribute('aria-label', '重新生成这条回答');
+    retryBtn.insertAdjacentHTML('afterbegin', REFRESH_ICON);
+    retryBtn.addEventListener('click', () => regenerateAnswer(index));
+    actions.append(copyButton(text, '复制这条回答'), retryBtn);
+    bubble.appendChild(actions);
+  }
+
+  function regenerateAnswer(index) {
+    const chat = current();
+    const target = chat?.messages[index];
+    if (!chat || target?.role !== 'assistant') return;
+    let userIndex = -1;
+    for (let i = index - 1; i >= 0; i--) {
+      if (chat.messages[i].role === 'user' && chat.messages[i].text) { userIndex = i; break; }
+    }
+    if (userIndex < 0) return;
+    const question = chat.messages[userIndex].text;
+    if (busy && activeStream) activeStream.invalidated = true;
+    if (busy) stopActiveStream('interrupt');
+    const live = current();
+    live.messages.length = index;
+    save();
+    renderMessages(live);
+    renderRecent();
+    updateHeader();
+    const reply = addBubble('assistant', '');
+    if (mode === 'ai' && store.llmReady()) runLLM(live, reply);
+    else runDirect(live, reply, question);
+  }
+
+  function beginEdit(msg, bubble, index) {
+    const chat = current();
+    if (!chat || chat.messages[index]?.role !== 'user' || msg.classList.contains('editing')) return;
+    msg.classList.add('editing');
+    bubble.hidden = true;
+    msg.querySelector('.msg-actions').hidden = true;
+    const box = el('div', undefined, 'msg-edit');
+    const ta = document.createElement('textarea');
+    ta.className = 'msg-edit-input';
+    ta.value = chat.messages[index].text || '';
+    ta.setAttribute('aria-label', '编辑提问内容');
+    const grow = () => { ta.style.height = '44px'; ta.style.height = Math.min(Math.max(ta.scrollHeight, 44), 180) + 'px'; };
+    ta.addEventListener('input', grow);
+    const bar = el('div', undefined, 'msg-edit-bar');
+    const cancelBtn = el('button', '取消', 'm-btn');
+    cancelBtn.type = 'button';
+    const sendBtn = el('button', '重新发送', 'm-btn primary');
+    sendBtn.type = 'button';
+    bar.append(el('span', 'Enter 重新发送 · Shift+Enter 换行', 'msg-edit-hint'), cancelBtn, sendBtn);
+    box.append(ta, bar);
+    msg.appendChild(box);
+    const close = () => {
+      box.remove();
+      bubble.hidden = false;
+      msg.querySelector('.msg-actions').hidden = false;
+      msg.classList.remove('editing');
+    };
+    const submit = () => {
+      const next = ta.value.trim();
+      if (!next) { ta.focus(); return; }
+      if (mode === 'batch') return;
+      if (busy && activeStream) activeStream.invalidated = true;
+      if (busy) stopActiveStream('interrupt');
+      const live = current();
+      if (!live || live.messages[index]?.role !== 'user') return;
+      live.messages[index].text = next;
+      live.messages.length = index + 1;
+      if (index === 0) live.title = next.slice(0, 20);
+      save();
+      renderMessages(live);
+      renderRecent();
+      updateHeader();
+      const reply = addBubble('assistant', '');
+      if (mode === 'ai' && store.llmReady()) runLLM(live, reply);
+      else runDirect(live, reply, next);
+    };
+    cancelBtn.addEventListener('click', close);
+    sendBtn.addEventListener('click', submit);
+    ta.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(); }
+    });
+    grow();
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+
   function renderMessages(chat) {
     messagesEl.replaceChildren();
     let lastUserText = '';
-    chat.messages.forEach(m => {
+    chat.messages.forEach((m, index) => {
       if (m.role === 'user' && m.text) lastUserText = m.text;
       if (m.kind === 'evidence' && m.report) {
         const msg = el('div', undefined, 'msg assistant');
         const bubble = el('div', undefined, 'bubble evidence-wrap');
         if (m.steps?.length) bubble.appendChild(renderWorkLogStatic(m.steps));
         renderEvidence(bubble, m.report, lastUserText);
+        addAssistantActions(bubble, chat, index);
         msg.appendChild(bubble);
         messagesEl.appendChild(msg);
       } else if (m.kind === 'llm') {
@@ -424,6 +557,7 @@ export function initSearch(hub) {
         renderLlmAnswer(bubble, m.text || '', m.toolResults, lastUserText);
         const badgeText = tokenBadgeText(m.usage);
         if (badgeText) bubble.appendChild(el('div', badgeText, 'token-badge'));
+        addAssistantActions(bubble, chat, index);
       } else if (m.kind === 'search_setup') {
         const bubble = addBubble(m.role, '');
         bubble.appendChild(renderSearchSetup());
@@ -432,6 +566,8 @@ export function initSearch(hub) {
         bubble.classList.add('evidence-wrap');
         if (m.steps?.length) bubble.appendChild(renderWorkLogStatic(m.steps));
         bubble.appendChild(el('div', m.text || '', 'stream-stopped-note'));
+      } else if (m.role === 'user') {
+        messagesEl.appendChild(renderUserMessage(m.text, index));
       } else {
         addBubble(m.role, m.text);
       }
@@ -507,7 +643,7 @@ export function initSearch(hub) {
       ? 'AI 对话模式：模型自动决定是否调用一手检索工具 · Enter 发送'
       : isBatch
         ? '批量核查 · 拆句后逐条直连一手来源，并发 ≤ 2'
-        : '直连一手来源 · Enter 发送，Shift+Enter 换行';
+        : '不调用 AI · 规则化检索一手来源 · Enter 发送，Shift+Enter 换行';
     updateTokenStat();
     updateHeader();
   }
@@ -515,7 +651,7 @@ export function initSearch(hub) {
   byId('modeBatch').addEventListener('click', () => { mode = 'batch'; syncMode(); byId('batchInput').focus(); });
   byId('modeAi').addEventListener('click', () => {
     if (!store.llmReady()) {
-      byId('composerHint').textContent = 'AI 对话模式需要先配置模型，已为你打开设置；直连模式无需任何配置。';
+      byId('composerHint').textContent = 'AI 对话模式需要先配置模型，已为你打开设置；直连检索不调用 AI，无需任何配置。';
       hub.openLlmModal();
       return;
     }
@@ -1162,12 +1298,13 @@ export function initSearch(hub) {
       wl.finish();
       renderEvidence(bubble, report, question);
       pushAssistant(chat, { role: 'assistant', kind: 'evidence', report, steps });
+      addAssistantActions(bubble, chat, chat.messages.length - 1);
     } catch (e) {
       wl.finish();
       if (ctrl.signal.aborted) {
         const note = run.stopReason === 'interrupt' ? '（已打断：为你优先处理新的插话）' : '（已手动停止，工作记录保留在上方）';
         bubble.appendChild(el('div', note, 'stream-stopped-note'));
-        pushAssistant(chat, { role: 'assistant', kind: 'stopped', text: note, steps });
+        if (!run.invalidated) pushAssistant(chat, { role: 'assistant', kind: 'stopped', text: note, steps });
       } else {
         appendFailure(bubble, e);
         pushAssistant(chat, { role: 'assistant', kind: e.code === 'search_not_configured' ? 'search_setup' : 'text', text: failText(e) });
@@ -1207,6 +1344,7 @@ export function initSearch(hub) {
       const badgeText = tokenBadgeText(out.usage);
       if (badgeText) bubble.appendChild(el('div', badgeText, 'token-badge'));
       pushAssistant(chat, { role: 'assistant', kind: 'llm', text: out.answer || '', toolResults: out.toolResults || [], steps, usage: out.usage || null });
+      addAssistantActions(bubble, chat, chat.messages.length - 1);
     } catch (e) {
       wl.finish();
       if (ctrl.signal.aborted) {
@@ -1217,7 +1355,7 @@ export function initSearch(hub) {
           bubble.appendChild(ans);
         }
         bubble.appendChild(el('div', note, 'stream-stopped-note'));
-        pushAssistant(chat, { role: 'assistant', kind: 'stopped', text: (out?.answer ? out.answer + '\n' : '') + note, steps, usage: out?.usage || null });
+        if (!run.invalidated) pushAssistant(chat, { role: 'assistant', kind: 'stopped', text: (out?.answer ? out.answer + '\n' : '') + note, steps, usage: out?.usage || null });
       } else {
         appendFailure(bubble, e);
         pushAssistant(chat, { role: 'assistant', kind: e.code === 'search_not_configured' ? 'search_setup' : 'text', text: failText(e) });
@@ -1530,7 +1668,8 @@ export function initSearch(hub) {
       showChatMode();
     }
     chat.messages.push({ role: 'user', text });
-    addBubble('user', text);
+    messagesEl.appendChild(renderUserMessage(text, chat.messages.length - 1));
+    chatArea.scrollTop = chatArea.scrollHeight;
     input.value = '';
     autoGrow();
     animateComposerToChat(composerStart);
