@@ -17,6 +17,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const R = { pass: [], fail: [] };
 const ok = (name, cond, extra) => (cond ? R.pass : R.fail).push(name + (extra !== undefined ? ` ${JSON.stringify(extra)}` : ''));
 const P = (id, text, label = '') => ({ id, label, text });
+const MATH_FORMULA = "$f'(x)=\\lim_{h\\to 0}\\frac{f(x+h)-f(x)}{h}$";
+const MATH_CLAIM = `导数定义 ${MATH_FORMULA} 成立。`;
 
 /* ---------- U. 纯函数单测（Node 直接 import，零 DOM） ---------- */
 {
@@ -114,6 +116,9 @@ function analyzeReply(u) {
     return u.paragraphs[0]?.spans[0]?.id;
   };
   const issues = u.targets.map((t) => {
+    if (t.claim === MATH_CLAIM) {
+      return { id: t.id, label: 'insufficient', reason: `原文未给出导数定义，需核对行内公式 ${MATH_FORMULA}。`, citations: [findSpan('120')] };
+    }
     if (t.claim === '本方法使准确率提升 12%') {
       return { id: t.id, label: 'insufficient', reason: '材料只报告实验组平均 82 分、对照组平均 78 分，缺少准确率指标（正确题数 / 总数），无法支持 12% 的准确率提升。', citations: [findSpan('82')] };
     }
@@ -136,7 +141,8 @@ function analyzeReply(u) {
   });
   const lastClaim = u.targets[u.targets.length - 1].claim;
   let suggestedClaim = '';
-  if (lastClaim.includes('优于')) suggestedClaim = '在本实验样本内，该方法表现优于传统基线，仍需更多对照验证。';
+  if (lastClaim === MATH_CLAIM) suggestedClaim = `导数可定义为 ${MATH_FORMULA}。`;
+  else if (lastClaim.includes('优于')) suggestedClaim = '在本实验样本内，该方法表现优于传统基线，仍需更多对照验证。';
   else if (lastClaim === '本方法使准确率提升 12%') suggestedClaim = '在本实验条件下，实验组平均 82 分，对照组平均 78 分。';
   else if (lastClaim.includes('82')) suggestedClaim = '在本实验条件下，实验组平均分为 82 分，对照组为 78 分。';
   else if (!lastClaim.includes('所有')) suggestedClaim = '在本实验条件下，' + lastClaim;
@@ -321,13 +327,14 @@ try {
 
   /* ---------- A. 静态红线 ---------- */
   const swText = await (await origFetch(BASE + 'sw.js')).text();
-  ok('sw-version-w612b', /VERSION = '(?:quiz-views|w612b|pack-hub|ui-polish|packs-decoupled)-v\d+'/.test(swText));
+  ok('sw-version-quiz-views-v37', swText.includes("const VERSION = 'quiz-views-v37'"));
   const indexText = await (await origFetch(BASE + 'index.html')).text();
-  ok('index-new-ui-ids', ['draft-ai-claims', 'draft-ai-status', 'ref-check-panel', 'ref-check-toggle', 'ref-check-run', 'ref-check-summary', 'ref-check-list'].every(id => indexText.includes(id)));
+  ok('index-new-ui-ids', ['draft-ai-claims', 'draft-ai-status', 'draft-reuse-left', 'ref-check-panel', 'ref-check-toggle', 'ref-check-run', 'ref-check-summary', 'ref-check-list'].every(id => indexText.includes(id)));
   ok('index-no-free-key-label', !indexText.includes('免 Key') && !indexText.includes('无需 API KEY'));
   const verifyJs = await (await origFetch(BASE + 'src/views/verify.js')).text();
   const paJs = await (await origFetch(BASE + 'src/views/paper-audit.js')).text();
   ok('verify-js-no-innerhtml', !verifyJs.includes('innerHTML') && !paJs.includes('innerHTML'));
+  ok('verify-js-no-unsafe-html-or-eval', ![verifyJs, paJs].some(text => /innerHTML|outerHTML|insertAdjacentHTML|\beval\s*\(/.test(text)));
   ok('public-no-localhost', !/localhost|127\.0\.0\.1/.test(verifyJs) && !/localhost|127\.0\.0\.1/.test(indexText) && !/localhost|127\.0\.0\.1/.test(paJs));
   ok('verify-js-safelink-svg', verifyJs.includes('safeLink') && verifyJs.includes('createElementNS'));
 
@@ -614,8 +621,21 @@ try {
 
   /* ---------- C. 单篇论文自检导入 + AI 智能提炼 ---------- */
   await nav('verify');
-  await page.evaluate(() => document.getElementById('claim-batch').click());
-  await sleep(250);
+  await page.evaluate(() => {
+    document.getElementById('claim-batch').click();
+    document.getElementById('select-all').click();
+    document.getElementById('draft-src-paper').click();
+  });
+  await setFile('#draft-file', '本文提出一种随机分组方法。\n实验组平均分为 82 分，对照组为 78 分。\n', 'imported-manuscript.txt', 'text/plain');
+  const txtImportReady = await waitFor(() => page.evaluate(() =>
+    document.querySelectorAll('#draft-cand-list .draft-cand').length > 0
+    && !document.getElementById('draft-run').disabled
+    && !document.getElementById('draft-progress').textContent.includes('正在解析论文')));
+  ok('paper-txt-import-unlocks-run-immediately', txtImportReady, await page.evaluate(() => ({
+    candidates: document.querySelectorAll('#draft-cand-list .draft-cand').length,
+    progress: document.getElementById('draft-progress').textContent,
+    runDisabled: document.getElementById('draft-run').disabled,
+  })));
   await page.evaluate(() => document.getElementById('draft-src-self').click());
   await sleep(250);
   const selfMd = '# 摘要\n\n本文提出一种新的分组方法，实验表明准确率提升了 12%。该方法显著优于传统基线。\n\n# 方法\n\n本研究采用随机分组设计，样本量为 120 人。\n\n# 实验结果\n\n实验组平均分为 82 分，对照组为 78 分。组间差异显著（p<0.05）。\n\n# 结论\n\n综上所述，本方法在所有场景下均能提升学习效果。\n\n# References\n\n[1] Vaswani A, et al. Attention is all you need. NeurIPS, 2017. DOI: 10.48550/arXiv.1706.03762\n\n[2] 张三. 深度学习方法研究[J]. 计算机学报, 2020.\n\n[3] Ghost A. A completely fabricated study of nothing. Fake Journal, 2021.\n';
@@ -823,7 +843,40 @@ try {
     return [...block.querySelectorAll('button')].some(b => b.textContent.includes('采用建议并编辑'))
       && [...block.querySelectorAll('button')].some(b => b.textContent.includes('一键复制改稿'));
   }));
+  await page.evaluate(({ claim, material }) => {
+    const source = document.getElementById('material');
+    source.value = material;
+    source.dispatchEvent(new Event('input'));
+    document.getElementById('load-material').click();
+    const input = document.getElementById('claim');
+    input.value = claim;
+    input.dispatchEvent(new Event('input'));
+    document.getElementById('initial').click();
+  }, { claim: MATH_CLAIM, material: '研究样本量为 120 人。' });
+  const singleMathReady = await waitFor(() => page.evaluate(() =>
+    !!document.querySelector('#analysis .issue .verdict-reason .katex')
+    && !!document.querySelector('#analysis .suggestion .diff-view .katex')));
+  ok('single-verify-inline-math-rendered', singleMathReady);
   await shot('w612b-desktop-single-diff.png');
+
+  await page.evaluate(claim => {
+    document.getElementById('claim-batch').click();
+    document.getElementById('select-all').click();
+    document.getElementById('draft-src-paste').click();
+    const input = document.getElementById('draft-input');
+    input.value = claim;
+    input.dispatchEvent(new Event('input'));
+    document.getElementById('draft-run').click();
+  }, MATH_CLAIM);
+  const batchMathDone = await waitFor(() => page.evaluate(() =>
+    document.querySelectorAll('.draft-item').length === 1
+    && !document.querySelector('.draft-badge.running')));
+  await page.evaluate(() => document.querySelector('.draft-item-head').click());
+  const batchMathReady = await waitFor(() => page.evaluate(() =>
+    !!document.querySelector('.draft-issue .verdict-reason .katex')
+    && !!document.querySelector('.draft-suggestion .diff-view .katex')));
+  ok('batch-verify-inline-math-rendered', batchMathDone && batchMathReady);
+  await page.evaluate(() => document.getElementById('claim-single').click());
 
   /* ---------- K. 手机输入优先 / 引文展开与返回 / 360px ---------- */
   await page.evaluate(async () => {
@@ -968,6 +1021,203 @@ try {
   ok('clear-paste-late-batch-response-stays-cleared', await page.evaluate(() => document.querySelectorAll('.draft-item').length === 0
     && document.getElementById('draft-export').hidden
     && !document.querySelector('.health-board')));
+
+  /* ---------- L. 整篇范围勾选 / 全选清空 / 紧凑选页 / 左栏原文复用 ---------- */
+  const scopeMaterial = [
+    '封面：论文标题、作者与单位信息。',
+    '目录：论文章节索引与页码。',
+    '方法：本研究采用随机分组设计，样本量为 120 人。',
+    '结果：实验组平均分为 82 分，对照组为 78 分。',
+    '讨论：组间差异仅限于当前实验样本。',
+    '附录：补充推导公式与参数表。',
+  ].join('\n\n');
+  await page.evaluate(material => {
+    document.getElementById('claim-single').click();
+    const claim = document.getElementById('claim');
+    claim.value = '随机分组样本量为 120 人，实验组平均 82 分，组间差异仅限当前样本。';
+    claim.dispatchEvent(new Event('input'));
+    const source = document.getElementById('material');
+    source.value = material;
+    source.dispatchEvent(new Event('input'));
+    document.getElementById('load-material').click();
+    document.getElementById('initial').click();
+  }, scopeMaterial);
+  ok('single-round-ready-before-batch-switch', await waitFor(() => page.evaluate(() => !!document.querySelector('#analysis .suggestion'))));
+  await page.evaluate(() => document.getElementById('claim-batch').click());
+  ok('single-to-batch-unlocks-previously-added-pages', await page.evaluate(() => [...document.querySelectorAll('#source-list .source input')].every(input => !input.disabled)
+    && document.querySelectorAll('#source-list .source input:checked').length === 6));
+  await page.evaluate(() => document.querySelector('#source-list .source input').click());
+  ok('batch-can-uncheck-single-round-P1', await page.evaluate(() => document.querySelectorAll('#source-list .source input:checked').length === 5
+    && document.getElementById('batch-material-summary-text').textContent.includes('已选 5 段')));
+  await page.evaluate(() => document.getElementById('clear-selection').click());
+  ok('batch-clear-after-single-round-has-zero-selected', await page.evaluate(() => document.querySelectorAll('#source-list .source input:checked').length === 0
+    && document.getElementById('batch-material-summary-text').textContent.includes('已选 0 段')));
+  await page.evaluate(() => document.getElementById('select-all').click());
+  ok('batch-select-all-after-single-round-restores-all-pages', await page.evaluate(() => document.querySelectorAll('#source-list .source input:checked').length === 6
+    && document.getElementById('batch-material-summary-text').textContent.includes('已选 6 段')));
+  await page.evaluate(material => {
+    document.getElementById('claim-batch').click();
+    document.getElementById('draft-src-paste').click();
+    const input = document.getElementById('draft-input');
+    input.value = '随机分组样本量为 120 人，实验组平均 82 分，组间差异仅限当前样本。';
+    input.dispatchEvent(new Event('input'));
+    const source = document.getElementById('material');
+    source.value = material;
+    source.dispatchEvent(new Event('input'));
+    document.getElementById('load-material').click();
+  }, scopeMaterial);
+  const scopeReady = await waitFor(() => page.evaluate(() => document.querySelectorAll('#source-list .source').length === 6
+    && document.querySelectorAll('#source-list .source input:checked').length === 6));
+  ok('batch-source-checkboxes-enabled', scopeReady && await page.evaluate(() => [...document.querySelectorAll('#source-list .source input')].every(input => !input.disabled)));
+  await page.evaluate(() => {
+    const toggle = document.getElementById('source-expand');
+    if (toggle.getAttribute('aria-expanded') === 'true') toggle.click();
+  });
+  ok('batch-source-collapse-hides-paragraph-body', await page.evaluate(() => document.getElementById('view-verify').classList.contains('sources-collapsed')
+    && [...document.querySelectorAll('#source-list .source blockquote')].every(node => getComputedStyle(node).display === 'none')));
+  await page.evaluate(() => document.getElementById('source-expand').click());
+  ok('batch-source-expand-restores-paragraph-body', await page.evaluate(() => !document.getElementById('view-verify').classList.contains('sources-collapsed')
+    && [...document.querySelectorAll('#source-list .source blockquote')].every(node => getComputedStyle(node).display !== 'none')));
+  await page.evaluate(() => document.querySelector('#source-list .source input').click());
+  ok('batch-uncheck-updates-selected-summary', await page.evaluate(() => document.getElementById('batch-material-summary-text').textContent.includes('已选 5 段')
+    && document.querySelectorAll('#source-list .source input:checked').length === 5));
+  await page.evaluate(() => document.getElementById('clear-selection').click());
+  ok('batch-clear-selection-real-effect', await page.evaluate(() => document.querySelectorAll('#source-list .source').length === 6
+    && document.querySelectorAll('#source-list .source input:checked').length === 0
+    && document.getElementById('batch-material-summary-text').textContent.includes('已选 0 段')
+    && document.getElementById('draft-progress').textContent.includes('请先在左栏勾选要审核的原文页/段落')
+    && document.getElementById('draft-run').disabled));
+  await page.evaluate(() => document.getElementById('select-all').click());
+  ok('batch-select-all-real-effect', await page.evaluate(() => document.querySelectorAll('#source-list .source input:checked').length === 6
+    && document.getElementById('batch-material-summary-text').textContent.includes('已选 6 段')
+    && !document.getElementById('draft-run').disabled));
+  await page.evaluate(() => {
+    document.getElementById('clear-selection').click();
+    [...document.querySelectorAll('#source-list .source input')].slice(2, 5).forEach(input => input.click());
+  });
+  const scopeRequests = [];
+  const captureScope = request => {
+    if (request.url().endsWith('/api/analyze')) scopeRequests.push(JSON.parse(request.postData() || '{}'));
+  };
+  page.on('request', captureScope);
+  await page.evaluate(() => document.getElementById('draft-run').click());
+  const scopeDone = await waitFor(() => page.evaluate(() => {
+    const nums = [...document.querySelectorAll('.draft-stat-num')].map(node => node.textContent);
+    return nums[0] === '1' && !document.querySelector('.draft-badge.running');
+  }));
+  page.off('request', captureScope);
+  const scopePayload = scopeRequests[0];
+  ok('batch-request-excludes-unchecked-pages', scopeDone && scopeRequests.length === 1 && scopePayload?.paragraphs?.length === 3
+    && scopePayload.paragraphs.every(paragraph => ['p3', 'p4', 'p5'].includes(paragraph.id))
+    && new Set(scopePayload.paragraphs.map(paragraph => paragraph.id)).size === 3, scopePayload?.paragraphs?.map(paragraph => paragraph.id));
+  ok('batch-range-selection-keeps-loaded-pages', await page.evaluate(() => document.querySelectorAll('#source-list .source').length === 6
+    && document.getElementById('batch-material-summary-text').textContent.includes('已选 3 段')
+    && [...document.querySelectorAll('#source-list .source input')].every(input => !input.disabled)));
+  await shot('verify-workspace-batch-selected-range.png');
+
+  const largeParagraphs = Array.from({ length: 40 }, (_, index) => index === 37
+    ? `第 ${index + 1} 段：唯一证据表明样本量为 120 人。${'a'.repeat(2000)}`
+    : `第 ${index + 1} 段：${'a'.repeat(2024)}`);
+  const largeMaterial = largeParagraphs.join('\n\n');
+  await setFile('#pdf-file', largeMaterial, 'large-40-paragraphs.txt', 'text/plain');
+  const largeReady = await waitFor(() => page.evaluate(() => document.querySelectorAll('#source-list .source').length === 40));
+  await page.evaluate(() => document.getElementById('select-all').click());
+  ok('batch-large-material-40-paragraphs-all-selected', largeReady && largeParagraphs.reduce((sum, text) => sum + text.length, 0) > 70000
+    && await page.evaluate(() => document.querySelectorAll('#source-list .source input:checked').length === 40));
+  const largeRequests = [];
+  const largeStatuses = [];
+  const captureLarge = request => {
+    if (request.url().endsWith('/api/analyze')) largeRequests.push(JSON.parse(request.postData() || '{}'));
+  };
+  const captureLargeStatus = response => {
+    if (response.url().endsWith('/api/analyze')) largeStatuses.push(response.status());
+  };
+  page.on('request', captureLarge);
+  page.on('response', captureLargeStatus);
+  await page.evaluate(() => document.getElementById('draft-run').click());
+  const largeDone = await waitFor(() => page.evaluate(() => {
+    const nums = [...document.querySelectorAll('.draft-stat-num')].map(node => node.textContent);
+    return nums[0] === '1' && !document.querySelector('.draft-badge.running');
+  }));
+  page.off('request', captureLarge);
+  page.off('response', captureLargeStatus);
+  const largePayload = largeRequests[0];
+  const largeChars = largePayload?.paragraphs?.reduce((sum, paragraph) => sum + paragraph.text.length, 0) || 0;
+  ok('batch-large-request-top4-within-64000-no-400', largeDone && largeRequests.length === 1 && largeStatuses[0] === 200
+    && largeChars <= 64000 && largePayload.paragraphs.length <= 4
+    && largePayload.paragraphs.every(paragraph => largeParagraphs.some(text => text === paragraph.text))
+    && largePayload.paragraphs.some(paragraph => paragraph.text.includes('唯一证据')),
+  { status: largeStatuses[0], paragraphs: largePayload?.paragraphs?.length, chars: largeChars });
+
+  const preservedBatchId = await page.evaluate(() => document.querySelector('.draft-item-head')?.dataset.itemId);
+  await page.evaluate(() => {
+    document.getElementById('claim-single').click();
+    document.getElementById('clear-selection').click();
+    document.querySelector('#source-list .source input').click();
+    const claim = document.getElementById('claim');
+    claim.value = '单句范围切换验收';
+    claim.dispatchEvent(new Event('input'));
+    document.getElementById('initial').click();
+  });
+  const singleScopeReady = await waitFor(() => page.evaluate(() => !!document.querySelector('#analysis .suggestion')));
+  ok('single-one-page-round-ready-for-mode-roundtrip', singleScopeReady);
+  const readBatchState = id => page.evaluate(itemId => ({
+    count: document.querySelectorAll('.draft-item').length,
+    sameResult: document.querySelector('.draft-item-head')?.dataset.itemId === itemId,
+    selected: document.querySelectorAll('#source-list .source input:checked').length,
+    summary: document.getElementById('batch-material-summary-text').textContent,
+  }), id);
+  await page.evaluate(() => document.getElementById('claim-batch').click());
+  const firstBatchReturn = await readBatchState(preservedBatchId);
+  const singleResultKept = await page.evaluate(() => {
+    document.getElementById('claim-single').click();
+    return !!document.querySelector('#analysis .issue');
+  });
+  await page.evaluate(() => document.getElementById('claim-batch').click());
+  const secondBatchReturn = await readBatchState(preservedBatchId);
+  ok('single-batch-roundtrip-preserves-results-and-40-selection', singleResultKept
+    && firstBatchReturn.count === 1 && firstBatchReturn.sameResult && firstBatchReturn.selected === 40
+    && secondBatchReturn.count === 1 && secondBatchReturn.sameResult && secondBatchReturn.selected === 40
+    && secondBatchReturn.summary.includes('已选 40 段'), { firstBatchReturn, secondBatchReturn });
+
+  const reuseMd = '# 摘要\n\n本文提出一种随机分组方法，实验表明准确率提升了 12%。该方法显著优于传统基线。\n\n# 方法\n\n本研究采用随机分组设计，样本量为 120 人。\n\n# 实验结果\n\n实验组平均分为 82 分，对照组为 78 分，组间差异显著。\n\n# 结论\n\n综上所述，本方法在当前样本中能够提升学习效果。\n\n# References\n\n[1] Vaswani A, et al. Attention is all you need. NeurIPS, 2017. DOI: 10.48550/arXiv.1706.03762\n';
+  await page.evaluate(() => {
+    const input = document.getElementById('draft-input');
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+  });
+  await setFile('#pdf-file', reuseMd, 'left-paper.md', 'text/markdown');
+  const reuseReady = await waitFor(() => page.evaluate(() => document.querySelectorAll('#source-list .source').length === 5
+    && !document.getElementById('draft-reuse-left').hidden));
+  ok('batch-left-reuse-shortcut-and-refs', reuseReady && await page.evaluate(() => document.getElementById('ref-check-toggle').textContent.includes('(1)')
+    && !document.getElementById('ref-check-panel').hidden
+    && document.getElementById('draft-reuse-left').textContent === '用左栏已选原文一键自检'));
+  const reducedSelection = await page.evaluate(() => {
+    while (document.querySelectorAll('#source-list .source input:checked').length >= 3) {
+      document.querySelector('#source-list .source input:checked').click();
+    }
+    return document.querySelectorAll('#source-list .source input:checked').length;
+  });
+  ok('single-page-change-hides-self-audit-below-three-immediately', reducedSelection < 3
+    && await page.evaluate(() => document.getElementById('draft-reuse-left').hidden));
+  await page.evaluate(() => document.getElementById('select-all').click());
+  await page.evaluate(() => document.getElementById('draft-reuse-left').click());
+  const reused = await waitFor(() => page.evaluate(() => document.getElementById('draft-src-self').getAttribute('aria-pressed') === 'true'
+    && document.querySelectorAll('#draft-cand-list .draft-cand').length >= 2
+    && !document.getElementById('draft-run').disabled));
+  ok('batch-left-reuse-without-second-upload', reused && await page.evaluate(() => document.getElementById('draft-file').files.length === 0
+    && document.querySelectorAll('#source-list .source').length >= 1
+    && document.getElementById('draft-import-status').textContent.includes('left-paper.md')
+    && document.getElementById('draft-reuse-left').hidden), await page.evaluate(() => ({
+      files: document.getElementById('draft-file').files.length,
+      sources: document.querySelectorAll('#source-list .source').length,
+      status: document.getElementById('draft-import-status').textContent,
+      reuseHidden: document.getElementById('draft-reuse-left').hidden,
+      source: document.getElementById('draft-src-self').getAttribute('aria-pressed'),
+      candidates: document.querySelectorAll('#draft-cand-list .draft-cand').length,
+      runDisabled: document.getElementById('draft-run').disabled,
+    })));
+  await shot('verify-workspace-left-reuse-self.png');
 
   ok('zero-console-errors', errors.length === 0, [...new Set(errors)].slice(0, 8));
   ok('zero-http-4xx-5xx', bad.length === 0, bad.slice(0, 8));

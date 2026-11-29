@@ -400,6 +400,30 @@ try {
   await page.evaluate(() => document.querySelector('#pdfPagePreview .pdf-pp-btn').click());
   ok('e-pdf-preview-focus-fallback-after-rerender', await page.evaluate(() => document.getElementById('pdfPagePreview').hidden && document.activeElement === document.getElementById('feedback-title')));
 
+  await page.evaluate(() => {
+    document.getElementById('draft-src-paste').click();
+    const input = document.getElementById('draft-input');
+    input.value = '';
+    input.dispatchEvent(new Event('input'));
+  });
+  await setFile('#pdf-file', pdfBytes, 'left-selected.pdf', 'application/pdf');
+  const leftPdfReady = await waitFor(() => page.evaluate(() => document.querySelectorAll('#source-list .source').length >= 3
+    && !document.getElementById('draft-reuse-left').hidden));
+  ok('e-left-pdf-reuse-shortcut', leftPdfReady);
+  await page.evaluate(() => document.getElementById('draft-reuse-left').click());
+  const leftPdfReused = await waitFor(() => page.evaluate(() => document.querySelectorAll('#draft-cand-list .draft-cand').length >= 3
+    && document.querySelectorAll('#source-list .view-page-btn').length >= 2
+    && !document.getElementById('draft-run').disabled));
+  ok('e-left-pdf-reuse-without-second-upload', leftPdfReused && await page.evaluate(() => document.getElementById('draft-file').files.length === 0));
+  await page.evaluate(() => document.querySelector('#source-list .view-page-btn').click());
+  const reusedPreviewReady = await waitFor(() => visible('#pdfPagePreview'));
+  ok('e-left-pdf-reuse-preserves-preview-doc', reusedPreviewReady && await page.evaluate(() => {
+    const canvas = document.querySelector('#pdfPagePreview canvas');
+    return canvas.width > 300 && !document.getElementById('pdfPagePreview').textContent.includes('本页渲染失败');
+  }));
+  await shot('w611-left-pdf-reuse-preview.png');
+  await page.evaluate(() => document.querySelector('#pdfPagePreview .pdf-pp-btn').click());
+
   await page.evaluate(() => document.getElementById('claim-single').click());
   await waitFor(() => visible('#guide-example'));
   await page.evaluate(() => document.getElementById('guide-example').click());
