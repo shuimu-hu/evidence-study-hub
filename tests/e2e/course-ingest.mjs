@@ -351,6 +351,8 @@ let failNextSynthesis = false;
 let omitSynthesisPages = [];
 let failSynthesisBatch = null;
 let expectedSynthesisFailure = false;
+let expectedTutorFailure = false;
+let failNextTutor = null;
 let synthesisResponseGate;
 const synthesisBatchGates = new Map();
 try {
@@ -362,11 +364,11 @@ try {
   page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900 });
   page.on('console', message => {
-    if (message.type() === 'error' && !(expectedSynthesisFailure && message.text().includes('503'))) consoleErrors.push(message.text());
+    if (message.type() === 'error' && !(expectedSynthesisFailure && message.text().includes('503')) && !(expectedTutorFailure && message.text().includes('502'))) consoleErrors.push(message.text());
   });
   page.on('pageerror', error => consoleErrors.push(`pageerror: ${error.stack || error.message}`));
   page.on('response', response => {
-    if (response.status() >= 400 && !(expectedSynthesisFailure && response.status() === 503 && response.url().endsWith('/api/course/synthesize'))) badResponses.push(`${response.status()} ${response.url()}`);
+    if (response.status() >= 400 && !(expectedSynthesisFailure && response.status() === 503 && response.url().endsWith('/api/course/synthesize')) && !(expectedTutorFailure && response.status() === 502 && response.url().endsWith('/api/tutor/turn/stream'))) badResponses.push(`${response.status()} ${response.url()}`);
   });
   page.on('dialog', dialog => dialog.accept());
   await page.setRequestInterception(true);
@@ -442,6 +444,18 @@ try {
     if (pathname === '/api/tutor/turn/stream') {
       const body = request.postData() || '';
       tutorRequests.push({ url: request.url(), body });
+      if (failNextTutor) {
+        const failure = failNextTutor;
+        const streamError = typeof failure === 'object';
+        failNextTutor = null;
+        return request.respond({
+          status: streamError ? 200 : 502,
+          contentType: streamError ? 'text/event-stream; charset=utf-8' : 'application/json',
+          body: streamError
+            ? `event: error\ndata: ${JSON.stringify({ error: failure.error })}\n\n`
+            : JSON.stringify({ error: failure }),
+        });
+      }
       const isEvidenceQuestion = body.includes('只依据参考段落回答');
       const answer = isEvidenceQuestion
         ? body.includes('AI精编P10')
@@ -769,6 +783,40 @@ try {
   await page.waitForFunction(() => document.querySelector('[data-course-tab="lecture"]')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('[data-course-chapter-detail].is-located'));
   ok('course-history-timestamp-locates-chapter', await page.evaluate(() => !!document.querySelector('[data-course-chapter-detail].is-located .course-ws-timestamp')));
 
+  await page.click('[data-course-tab="evidence"]');
+  await page.$eval('.course-ws-question', input => { input.value = '频域尖峰报错后如何解释'; });
+  expectedTutorFailure = true;
+  failNextTutor = '模拟额度耗尽（test-key），请稍后重试';
+  const tutorFailureResponse = page.waitForResponse(response => response.url().endsWith('/api/tutor/turn/stream'));
+  await page.click('[data-action="course-ask"]');
+  await tutorFailureResponse;
+  await page.waitForFunction(() => document.querySelector('[data-course-answer]')?.textContent.includes('AI 问答暂未完成'));
+  expectedTutorFailure = false;
+  const tutorFailure = await page.evaluate(() => {
+    const answer = document.querySelector('[data-course-answer]')?.textContent || '';
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    const session = saved.sessions?.find(item => item.id === saved.activeSessionId);
+    return {
+      answer,
+      hasModel: answer.includes('qa-model'),
+      hasReason: answer.includes('模拟额度耗尽') && answer.includes('请稍后重试'),
+      hasEvidencePrompt: answer.includes('已先列出检索到的讲义依据，可直接重试'),
+      hasEvidence: answer.includes('[P1]') && !!document.querySelector('.course-ws-evidence'),
+      misleadingModelHint: answer.includes('可配置模型获得连贯推导'),
+      leakedKey: answer.includes('test-key'),
+      savedAnswer: session?.courseNote?.qa?.at(-1)?.answer || '',
+    };
+  });
+  ok('course-model-failure-shows-real-reason-and-evidence', tutorFailure.hasModel && tutorFailure.hasReason && tutorFailure.hasEvidencePrompt && tutorFailure.hasEvidence && !tutorFailure.misleadingModelHint && !tutorFailure.leakedKey && tutorFailure.savedAnswer === tutorFailure.answer, tutorFailure);
+
+  const retryResponse = page.waitForResponse(response => response.url().endsWith('/api/tutor/turn/stream'));
+  await page.click('[data-action="course-ask"]');
+  await retryResponse;
+  await page.waitForFunction(() => document.querySelector('[data-course-answer]')?.textContent.includes('[P1]') && !document.querySelector('[data-course-answer]')?.textContent.includes('AI 问答暂未完成'));
+  ok('course-model-failure-can-retry-successfully', true);
+
+  await page.click('[data-course-tab="lecture"]');
+  await page.waitForSelector('.course-ws-annotation-input');
   await page.type('.course-ws-annotation-input', '尖峰口诀：先看频率，再查幅度。');
   ok('course-annotation-auto-persisted', await page.evaluate(() => {
     const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
@@ -1348,6 +1396,18 @@ try {
   await page.click('[data-course-tab="evidence"]');
   ok('ten-page-outline-ai-evidence-mode-copy', await page.evaluate(() => document.querySelector('.course-ws-ask > .course-ws-muted')?.textContent.includes('当前为分P大纲精编模式：问答将基于 AI 精编讲义章节作答（非原视频逐字稿）')));
   await page.type('.course-ws-question', 'P10 公式');
+  expectedTutorFailure = true;
+  failNextTutor = { error: '模型只返回了思考过程，正文为空，请重试' };
+  const aiFailureResponse = page.waitForResponse(response => response.url().endsWith('/api/tutor/turn/stream'));
+  await page.click('[data-action="course-ask"]');
+  await aiFailureResponse;
+  await page.waitForFunction(() => document.querySelector('[data-course-answer]')?.textContent.includes('模型只返回了思考过程'));
+  expectedTutorFailure = false;
+  ok('course-ai-note-failure-keeps-real-reason-without-config-hint', await page.evaluate(() => {
+    const answer = document.querySelector('[data-course-answer]')?.textContent || '';
+    return answer.includes('AI 问答暂未完成（qa-model：模型只返回了思考过程，正文为空，请重试）')
+      && answer.includes('[P10]') && !answer.includes('可配置模型获得连贯推导');
+  }));
   const requestsBeforeAiAsk = tutorRequests.length;
   const aiAskResponse = page.waitForResponse(response => response.url().endsWith('/api/tutor/turn/stream'));
   await page.click('[data-action="course-ask"]');
@@ -1659,7 +1719,7 @@ try {
 
   const swText = await (await fetch(BASE + 'sw.js')).text();
   const shellBlock = swText.slice(swText.indexOf('SHELL_ASSETS'), swText.indexOf('];'));
-  ok('sw-course-assets', swText.includes("const VERSION = 'quiz-views-v38'") && shellBlock.includes('/src/course-ingest.js') && shellBlock.includes('/modules/tutor/course-workspace.js') && shellBlock.includes('/src/chat-rail.js') && !/[\w-]+\.json/.test(shellBlock));
+  ok('sw-course-assets', swText.includes("const VERSION = 'quiz-views-v40'") && shellBlock.includes('/src/course-ingest.js') && shellBlock.includes('/modules/tutor/course-workspace.js') && shellBlock.includes('/src/chat-rail.js') && !/[\w-]+\.json/.test(shellBlock));
 } catch (error) {
   const failureState = await page?.evaluate(() => ({
     activeSessionId: JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId,

@@ -116,7 +116,7 @@ export function mountAnalyzeRoutes(app, envConfig) {
     } catch (error) {
       if (res.destroyed || res.writableEnded) return;
       if (!error.status) process.stderr.write(`[analyze] ${error.message}\n`);
-      res.status(error.status ?? 500).json({ error: error.status ? error.message : '工作台暂时无法完成请求。' });
+      res.status(error.status ?? 500).json({ error: error.status ? error.message : '工作台暂时无法完成请求。', ...(error.code ? { code: error.code } : {}) });
     }
   });
 
@@ -128,7 +128,7 @@ export function mountAnalyzeRoutes(app, envConfig) {
     } catch (error) {
       if (res.destroyed || res.writableEnded) return;
       if (!error.status) process.stderr.write(`[verify] ${error.message}\n`);
-      res.status(error.status ?? 500).json({ error: error.status ? error.message : '工作台暂时无法完成请求。' });
+      res.status(error.status ?? 500).json({ error: error.status ? error.message : '工作台暂时无法完成请求。', ...(error.code ? { code: error.code } : {}) });
     }
   };
 

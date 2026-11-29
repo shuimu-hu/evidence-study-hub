@@ -3,6 +3,7 @@ import { byId, el } from '../dom.js';
 import * as store from '../store.js';
 import { buildIcs, parseIcs } from '../ics.js';
 import { askTutor, openReviewCardsDialog, drillCourseInQuiz } from './modules.js';
+import { readResponseJson, responseError } from '../api.js';
 
 const DAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 const PALETTE = ['#5b8ff9', '#61c9a8', '#d4a72c', '#e8684a', '#6dc8ec', '#9270ca', '#e58c42', '#269a99', '#dd82ad', '#7262fd'];
@@ -807,8 +808,8 @@ export function initSchedule(hub) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ llm, imageDataUrl: imgDataUrl }),
       });
-      const data = await res.json();
-      if (!res.ok || data.error) throw new Error(data.error || '识别失败，请重试。');
+      const data = await readResponseJson(res, '课表识别服务未返回有效 JSON 结果。');
+      if (!res.ok || data?.error) throw responseError(res, data, '课表识别请求失败。');
       const rows = (Array.isArray(data.courses) ? data.courses : []).map(normalizeImportRow).filter(r => r.name);
       if (!rows.length) throw new Error('未识别到课程，请换更清晰的截图，或改用文本导入。');
       setImgStatus(`识别到 ${rows.length} 个课程时间段，请在下方预览校对后入库。`);

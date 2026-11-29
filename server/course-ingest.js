@@ -1,5 +1,6 @@
 import { assertSafeExternalUrl, assertSafeLlmUrl, checkSameOrigin } from './net-guard.js';
 import { courseSynthesisLimits } from '../public/src/course-ingest.js';
+import { applyThinkingBudget, classifyCompletionChoice, shouldRetryWithoutThinking } from '../functions/shared/llm-compat.js';
 
 const BVID_RE = /^BV[0-9A-Za-z]{10}$/;
 const UPSTREAM_ERROR = 'B 站公开目录暂时无法读取。你仍可直接上传字幕或粘贴逐字稿，在本机完成解析。';
@@ -81,8 +82,8 @@ const STYLE_PROMPTS = {
   intuitive: '通俗直觉风格：用准确的几何、物理或工程类比建立图像，解释“为什么这样设计”，随后回到严格表述并明确类比的失效边界。',
 };
 
-function synthesisError(message, status = 400) {
-  return Object.assign(new Error(message), { status });
+function synthesisError(message, status = 400, code) {
+  return Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
 }
 
 export function normalizeSynthesisStyle(value) {
@@ -314,7 +315,7 @@ function buildSynthesisPrompt(style, sourceMode = 'transcript', compact = false,
   return `你是严谨的大学课程精编专家。把课程材料整理为可复习、可检索、可追溯的旗舰讲义。
 ${sourceInstruction}
 ${compact ? '多分 P 讲义优先覆盖全部所选分 P，每章明确写出 page，正文限 2–3 条关键知识点、至多 2 个必要公式和 1 个易错点。导图只组织全课的核心逻辑，术语和复习卡只保留全课最重要的条目。各处避免重复讲义内容，确保完整输出 JSON。' : ''}
-${batchMode ? `本批仅处理输入中的 ${pageCount} 个分P。只生成这些分P的 chapters；glossary 限 2–4 条、suggestedQuestions 限 2–3 条、reviewCards 限 2–3 条；mindmap.branches 每个分P恰好 1 个分支，每分支最多 3 个要点。总输出严格控制在 2,000 tokens 内，不输出其他分P，不生成全课总结。` : ''}
+${batchMode ? `本批仅处理输入中的 ${pageCount} 个分P。只生成这些分P的 chapters；glossary 限 2–4 条、suggestedQuestions 限 2–3 条、reviewCards 限 2–3 条；mindmap.branches 每个分P恰好 1 个分支，每分支最多 3 个要点。总输出严格控制在 4,096 tokens 内，不输出其他分P，不生成全课总结。` : ''}
 本次风格：${STYLE_PROMPTS[style]}
 硬性要求：
 1. 删除口语废话、重复寒暄与无关闲聊，保留准确术语、数字、单位、定理条件和 LaTeX 公式。
@@ -332,7 +333,7 @@ function normalizeLlmConfig(candidate) {
   const baseUrl = cleanText(typeof candidate.baseUrl === 'string' ? candidate.baseUrl : candidate.url?.href, 2000);
   const model = cleanText(candidate.model, 200);
   if (!baseUrl || !model) return null;
-  return { baseUrl, model, apiKey: cleanText(candidate.apiKey, 4000) };
+  return { baseUrl, model, apiKey: cleanText(candidate.apiKey, 4000), thinking: cleanText(candidate.thinking, 20) || 'auto' };
 }
 
 function parseModelObject(content) {
@@ -398,14 +399,14 @@ export async function synthesizeCourseNote(input = {}, {
     { role: 'system', content: buildSynthesisPrompt(style, sourceMode, compact, batchMode, pages.length) },
     { role: 'user', content: JSON.stringify(userPayload) },
   ];
-  let supportsReasoningEffort = /qwen[34]/i.test(llm.model);
+  const task = batchMode ? 'course-batch' : 'course-full';
   const requestBody = {
     model: llm.model,
     messages,
     temperature: 0.35,
-    max_tokens: batchMode ? 2000 : /^qwen4-max(?:-preview)?$/i.test(llm.model) ? 8192 : 3600,
-    ...(supportsReasoningEffort ? { reasoning_effort: 'none' } : {}),
+    max_tokens: batchMode ? 4096 : 3600,
   };
+  applyThinkingBudget(requestBody, { model: llm.model, thinking: llm.thinking, task, defaultMaxTokens: batchMode ? 4096 : 3600 });
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const timeoutError = () => synthesisError(`模型精编超时（${timeoutMs / 1000} 秒）。${compact || batchMode ? '可减少所选分 P 后重试。' : '可以重试。'}`, 502);
@@ -425,14 +426,13 @@ export async function synthesizeCourseNote(input = {}, {
   let data;
   try {
     let upstream = await sendRequest();
-    if (!upstream?.ok && upstream?.status === 400 && supportsReasoningEffort) {
-      const detail = await upstream.text().catch(() => '');
-      if (/reasoning_effort|thinking|enable_thinking|extra_body/i.test(detail)
-        && !/unknown\s+model|model.*not\s+found|invalid.*model/i.test(detail)) {
-        delete requestBody.reasoning_effort;
-        supportsReasoningEffort = false;
-        upstream = await sendRequest();
-      }
+    const detail = !upstream?.ok ? await upstream.text().catch(() => '') : '';
+    if (shouldRetryWithoutThinking(upstream?.status, detail, requestBody)) {
+      delete requestBody.reasoning_effort;
+      delete requestBody.thinking;
+      delete requestBody.enable_thinking;
+      delete requestBody.extra_body;
+      upstream = await sendRequest();
     }
     if (!upstream?.ok) throw synthesisError(`模型服务暂时不可用（HTTP ${upstream?.status || '未知'}），请重试或使用本地精编。`, 502);
     try {
@@ -445,17 +445,13 @@ export async function synthesizeCourseNote(input = {}, {
     clearTimeout(timer);
   }
   const choice = data?.choices?.[0];
-  if (choice?.finish_reason === 'length') {
-    throw synthesisError('模型达到输出上限，讲义没有生成完整。可以减少所选分 P 后重试。', 502);
+  const completion = classifyCompletionChoice(choice, { requireCompleteJson: true });
+  if (!completion.ok) {
+    throw synthesisError(completion.code === 'llm_truncated'
+      ? '模型达到输出上限，讲义没有生成完整。可以减少所选分 P 后重试。'
+      : completion.message, 502, completion.code);
   }
-  const content = choice?.message?.content;
-  if (typeof content !== 'string' || !content.trim()) {
-    const reasoning = choice?.message?.reasoning_content;
-    throw synthesisError(typeof reasoning === 'string' && reasoning.trim()
-      ? '模型只返回了思考过程，讲义正文为空。'
-      : '模型已响应，但讲义正文为空。', 502);
-  }
-  const note = normalizeSynthesizedNote(parseModelObject(content), sections, { title: body.title, style, batchMode });
+  const note = normalizeSynthesizedNote(parseModelObject(completion.content), sections, { title: body.title, style, batchMode });
   return {
     ok: true, source: 'model', sourceMode, style, ...note,
     ...(batchMode ? { batchMode: 'chapters', batchIndex, batchTotal } : {}),
@@ -491,7 +487,7 @@ export function mountCourseRoutes(app, { fetchImpl, envConfig = null } = {}) {
     try {
       return res.json(await synthesizeCourseNote(req.body || {}, { envConfig, fetchImpl }));
     } catch (error) {
-      return res.status(error?.status || 500).json({ error: error?.status ? error.message : '课程精编暂时失败，请重试。' });
+      return res.status(error?.status || 500).json({ error: error?.status ? error.message : '课程精编暂时失败，请重试。', ...(error?.code ? { code: error.code } : {}) });
     }
   });
 }

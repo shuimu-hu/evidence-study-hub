@@ -463,9 +463,9 @@ export function buildLocalEvidenceAnswer(question, hits) {
   return `以下结论仅摘录自检索到的课程原文：\n\n${lines.join('\n\n')}\n\n可点开对应时间戳核对完整上下文；若原文没有直接回答，请继续查看相邻段落。`;
 }
 
-export function buildAiEvidenceAnswer(hits) {
+export function buildAiEvidenceAnswer(hits, modelConfigured = false) {
   if (!hits.length) return '基于 AI 预习讲义回答（未核对逐字稿）\n\n当前精编章节中没有检索到足够相关的要点。请换用更具体的知识点名称，或配置模型后继续提问。';
-  return `基于 AI 预习讲义回答（未核对逐字稿）\n\n${hits.map(hit => `[${hit.ref}] ${hit.text}`).join('\n\n')}\n\n以上内容来自 AI 精编讲义，不是原视频逐字稿；可配置模型获得连贯推导，或补充字幕/课件升级为逐字时间戳溯源。`;
+  return `基于 AI 预习讲义回答（未核对逐字稿）\n\n${hits.map(hit => `[${hit.ref}] ${hit.text}`).join('\n\n')}${modelConfigured ? '' : '\n\n以上内容来自 AI 精编讲义，不是原视频逐字稿；可配置模型获得连贯推导，或补充字幕/课件升级为逐字时间戳溯源。'}`;
 }
 
 function courseJumpUrl(note, startSec, page) {
@@ -523,7 +523,7 @@ function readCourseSse(stream, onDelta) {
       let parsed;
       try { parsed = JSON.parse(data); } catch { return; }
       if (event === 'done') done = parsed;
-      else if (event === 'error') reject(new Error('模型问答中断'));
+      else if (event === 'error') reject(new Error(typeof parsed.error === 'string' ? parsed.error : '模型问答中断'));
       else if (event === 'delta' && typeof parsed.text === 'string') onDelta(parsed.text);
     };
     const pump = async () => {
@@ -1406,7 +1406,10 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
           llmConfig,
         }),
       });
-      if (!response.ok || (response.headers.get('content-type') || '').includes('application/json')) throw new Error('模型问答不可用');
+      if (!response.ok || (response.headers.get('content-type') || '').includes('application/json')) {
+        const failure = await response.json().catch(() => null);
+        throw new Error(failure?.error || failure?.message || (response.ok ? '模型问答不可用' : `模型服务返回 HTTP ${response.status}`));
+      }
       const updateAnswer = text => {
         answer += text;
         state.current.answer = answer;
@@ -1419,9 +1422,12 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
       state.current.answer = answer;
       state.current.source = 'model';
       finishQuestion(question, answer, 'model', hits);
-    } catch {
+    } catch (error) {
       if (controller.signal.aborted && requestController !== controller) return;
-      answer = aiEvidenceMode ? buildAiEvidenceAnswer(hits) : buildLocalEvidenceAnswer(question, hits);
+      const reason = error?.name === 'AbortError' ? '请求超时，请重试' : String(error?.message || '模型请求失败');
+      const safeReason = llmConfig.apiKey ? reason.split(String(llmConfig.apiKey)).join('[已脱敏]') : reason;
+      const evidenceAnswer = aiEvidenceMode ? buildAiEvidenceAnswer(hits, true) : buildLocalEvidenceAnswer(question, hits);
+      answer = `AI 问答暂未完成（${llmConfig.model || '当前模型'}：${safeReason}），已先列出检索到的讲义依据，可直接重试。\n\n${evidenceAnswer}`;
       state.current.answer = answer;
       state.current.source = 'local';
       finishQuestion(question, answer, 'local', hits);

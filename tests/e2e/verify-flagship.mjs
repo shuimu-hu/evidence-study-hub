@@ -327,7 +327,7 @@ try {
 
   /* ---------- A. 静态红线 ---------- */
   const swText = await (await origFetch(BASE + 'sw.js')).text();
-  ok('sw-version-quiz-views-v37', swText.includes("const VERSION = 'quiz-views-v37'"));
+  ok('sw-version-quiz-views-v40', swText.includes("const VERSION = 'quiz-views-v40'"));
   const indexText = await (await origFetch(BASE + 'index.html')).text();
   ok('index-new-ui-ids', ['draft-ai-claims', 'draft-ai-status', 'draft-reuse-left', 'ref-check-panel', 'ref-check-toggle', 'ref-check-run', 'ref-check-summary', 'ref-check-list'].every(id => indexText.includes(id)));
   ok('index-no-free-key-label', !indexText.includes('免 Key') && !indexText.includes('无需 API KEY'));

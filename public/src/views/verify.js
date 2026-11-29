@@ -1,6 +1,6 @@
 // 模块 2：依据核查（左原文证据库 · 右核查审阅台，真实本地材料工作台）
 import { byId, el, safeLink } from '../dom.js';
-import { getJson, postJson } from '../api.js';
+import { getJson, postJson, readResponseJson, responseError } from '../api.js';
 import * as store from '../store.js';
 import { openReviewCardsDialog, askTutor } from './modules.js';
 import { diffClaimRewrite, computeAuditHealth, extractPaperReferences } from './paper-audit.js';
@@ -1372,8 +1372,8 @@ export function initVerify(hub) {
         signal: action.controller.signal,
         body: JSON.stringify({ claim, paragraphs, previous, addedIds, llm: store.analyzeLlmConfig('reasoning') }),
       });
-      const raw = await response.json();
-      if (!response.ok || raw?.error) throw new Error(raw?.error || '模型请求失败。');
+      const raw = await readResponseJson(response, '模型核查服务未返回有效 JSON 结果。');
+      if (!response.ok || raw?.error) throw responseError(response, raw, '模型核查请求失败。');
       if (pending !== action) return;
       const response2 = ensureMatches(raw, paragraphs, previous);
       live.round = { response: response2, ids, addedIds, before: previous.length ? previous : null, claim, paragraphs: paragraphs.map(p => ({ ...p })) };
@@ -1855,8 +1855,8 @@ export function initVerify(hub) {
           signal: controller.signal,
           body: JSON.stringify({ claim: item.claim, paragraphs: spec.paragraphs, previous, addedIds: spec.addedIds, llm: store.analyzeLlmConfig('reasoning') }),
         });
-        const raw = await response.json();
-        if (!response.ok || raw?.error) throw new Error(raw?.error || '模型请求失败。');
+        const raw = await readResponseJson(response, '模型核查服务未返回有效 JSON 结果。');
+        if (!response.ok || raw?.error) throw responseError(response, raw, '模型核查请求失败。');
         const response2 = ensureMatches(raw, spec.paragraphs, previous);
         item.rounds.push({ response: response2, ids, addedIds: spec.addedIds, before: previous.length ? previous : null, paragraphs: spec.paragraphs.map(p => ({ ...p })) });
         previous = response2.issues;

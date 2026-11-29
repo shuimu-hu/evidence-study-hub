@@ -21,6 +21,7 @@ import { mountScratchpad } from './scratchpad.js';
 import { parsePassage, extractLocate, extractTranscript, findLocate, loadHighlights, saveHighlights, mergeRanges } from './reading.js';
 import { slideTabPanels } from '../../src/tab-slide.js';
 import { createTabInk, syncTabInk } from '../../src/tab-ink.js';
+import { readResponseJson, responseError } from '../../src/api.js';
 
 const DELIMS = [
   { left: '\\[', right: '\\]', display: true },
@@ -2723,9 +2724,11 @@ export async function mountQuizModule(rootEl, hooks = {}) {
           myAnswer: myAnswerText(q, store.getRecord(q.uid))
         })
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      S.hints.set(q.uid, String(data.hint || '').trim() || '（模型未返回提示内容）');
+      const data = await readResponseJson(res, 'AI 提示服务未返回有效 JSON 结果。');
+      if (!res.ok || data?.error) throw responseError(res, data, 'AI 提示服务未返回有效结果。');
+      const hint = typeof data?.hint === 'string' ? data.hint.trim() : '';
+      if (!hint) throw new Error('模型未返回有效提示内容，请重试。');
+      S.hints.set(q.uid, hint);
       renderCard();
       toast('✦ 已生成一步提示（不剧透答案）', 'info');
     } catch (e) {

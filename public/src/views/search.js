@@ -1304,14 +1304,26 @@ export function initSearch(hub) {
     chatArea.scrollTop = chatArea.scrollHeight;
   }
 
-  function failText(err) {
+  function failText(err, kind) {
     const s = String(err && err.message || err);
-    if (err?.code === 'internal_no_candidates') return '上游有结果，但内部主题筛选未保留相关候选；请调整关键词或更换提供商。';
-    if (err?.code === 'upstream_no_results') return '搜索上游未返回结果或请求失败；请检查提供商额度与网络后重试。';
-    if (/Failed to fetch|NetworkError|Load failed|ERR_CONNECTION/i.test(s)) {
-      return '无法连接检索服务。请确认本地服务已启动（npm start），然后刷新页面重试。';
+    const code = String(err?.code || '');
+    const modelFailure = kind === 'model' || (kind !== 'search' && (
+      /^(?:llm_|invalid_llm_config$|unsafe_llm_url$|model_)/.test(code)
+      || /模型接口|模型请求|模型服务|model.*(?:error|unavailable|not found)|invalid.*model/i.test(s)
+    ));
+    if (err?.status === 504 || code === 'provider_timeout' || (modelFailure && /timeout|超时/i.test(s))) {
+      return modelFailure
+        ? '模型请求超时（HTTP 504）：模型服务未及时返回结果，请稍后重试。'
+        : '检索请求超时（HTTP 504）：检索服务未及时返回结果，请稍后重试。';
     }
-    return '检索失败：' + s;
+    if (/Failed to fetch|NetworkError|Load failed|ERR_CONNECTION/i.test(s)) {
+      return modelFailure
+        ? '无法连接模型服务，请检查网络与模型接口地址后重试。'
+        : '无法连接检索服务。请确认本地服务已启动（npm start），然后刷新页面重试。';
+    }
+    if (!modelFailure && err?.code === 'internal_no_candidates') return '上游有结果，但内部主题筛选未保留相关候选；请调整关键词或更换提供商。';
+    if (!modelFailure && err?.code === 'upstream_no_results') return '搜索上游未返回结果或请求失败；请检查提供商额度与网络后重试。';
+    return (modelFailure ? '模型请求失败：' : '检索失败：') + s;
   }
 
   function renderSearchSetup() {
@@ -1324,9 +1336,9 @@ export function initSearch(hub) {
     return wrap;
   }
 
-  function appendFailure(bubble, error) {
+  function appendFailure(bubble, error, kind) {
     if (error?.code === 'search_not_configured') bubble.appendChild(renderSearchSetup());
-    else bubble.appendChild(el('div', failText(error)));
+    else bubble.appendChild(el('div', failText(error, kind)));
   }
 
   async function runDirect(chat, bubble, question) {
@@ -1392,7 +1404,7 @@ export function initSearch(hub) {
       await streamPost(await apiPath('/api/chat/stream'), { messages, llm: store.profileForTask('fast'), enableTools: true, ...filterParams(lastUser), ...store.searchPayload() }, (ev, data) => {
         if (ev === 'step') { steps.push(data); const s = stepText(data); wl.add(s.status, s.text, data); }
         else if (ev === 'answer') out = data;
-        else if (ev === 'error') throw Object.assign(new Error(data.error), { code: data.code, status: data.status });
+        else if (ev === 'error') throw Object.assign(new Error(data.error), { code: data.code, status: data.status, kind: 'model' });
       }, { signal: ctrl.signal });
       if (!out) throw new Error('服务未返回回答');
       wl.finish();
@@ -1413,8 +1425,8 @@ export function initSearch(hub) {
         bubble.appendChild(el('div', note, 'stream-stopped-note'));
         if (!run.invalidated) pushAssistant(chat, { role: 'assistant', kind: 'stopped', text: (out?.answer ? out.answer + '\n' : '') + note, steps, usage: out?.usage || null });
       } else {
-        appendFailure(bubble, e);
-        pushAssistant(chat, { role: 'assistant', kind: e.code === 'search_not_configured' ? 'search_setup' : 'text', failed: true, text: failText(e) });
+        appendFailure(bubble, e, 'model');
+        pushAssistant(chat, { role: 'assistant', kind: e.code === 'search_not_configured' ? 'search_setup' : 'text', failed: true, text: failText(e, 'model') });
         addAssistantActions(bubble, chat, chat.messages.length - 1);
       }
     } finally {

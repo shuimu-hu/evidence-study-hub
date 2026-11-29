@@ -7,6 +7,7 @@ import * as store from './tutor-store.js';
 import { mountConceptLabs, renderMindmap, buildMindmapData, generateAcceptanceQuiz, exportSessionNote } from './concept-canvas.js';
 import { mountCourseWorkspace, courseNoteMarkdown } from './course-workspace.js';
 import { mountChatRail } from '../../src/chat-rail.js';
+import { readResponseJson, responseError } from '../../src/api.js';
 
 const MOVE_LABELS = {
   diagnose: '诊断定位', probe: '启发追问', hint: '阶梯提示',
@@ -898,6 +899,8 @@ export function mountTutorModule(rootEl, hooks = {}) {
     streamSess = sess;
     llmBusy = true;
     streamText = '';
+    pausedBuf = '';
+    streamPaused = false;
     render();
     try {
       const st = store.getState();
@@ -924,8 +927,8 @@ export function mountTutorModule(rootEl, hooks = {}) {
       });
       const ctype = res.headers.get('content-type') || '';
       if (!res.ok || ctype.includes('application/json')) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || `HTTP ${res.status}`);
+        const data = await readResponseJson(res, '模型服务未返回有效 JSON 错误信息。');
+        throw responseError(res, data, '模型服务返回了异常响应，请重试。');
       }
       const done = await readSse(res.body, evt => {
         if (evt.event === 'delta') {
@@ -940,12 +943,17 @@ export function mountTutorModule(rootEl, hooks = {}) {
         }
       });
       if (ctrl.signal.aborted) return;
+      if (!done || typeof done.reply !== 'string' || !done.reply.trim()) {
+        throw new Error(done
+          ? '流式响应完成事件中的回复为空，请重试。'
+          : '流式响应缺少完成事件，回复可能未完成，请重试。');
+      }
       if (pausedBuf) { streamText += pausedBuf; pausedBuf = ''; }
       streamPaused = false;
-      const data = done || {};
+      const data = done;
       const feynmanScore = sanitizeScorecard(data.feynmanScore);
       store.addMessage(sess.id, {
-        role: 'tutor', text: data.reply || streamText || '（模型未返回内容）',
+        role: 'tutor', text: data.reply,
         move: data.pedagogicalMove || 'probe',
         badge: sess.feynman ? 'AI 学生' : (MOVE_LABELS[data.pedagogicalMove] || ''),
         citationRefs: Array.isArray(data.citationRefs) ? data.citationRefs : [],
@@ -956,9 +964,15 @@ export function mountTutorModule(rootEl, hooks = {}) {
       if (feynmanScore) store.updateSession(sess.id, { feynmanScore });
       if (Array.isArray(data.suggestedReplies) && data.suggestedReplies.length) sess._suggestedReplies = data.suggestedReplies;
     } catch (e) {
+      pausedBuf = '';
+      streamPaused = false;
       if (ctrl.signal.aborted) return;   // 手动停止 / 插话打断：半截内容已由 stopStream 留档
-      const reason = e?.message && e.message !== 'Failed to fetch' ? `（${String(e.message).slice(0, 160)}）` : '';
-      store.addMessage(sess.id, { role: 'tutor', text: `提示：模型请求失败${reason}，请检查配置或切换到内置体验模式。`, move: 'hint', badge: '提示' });
+      const reason = e?.name === 'AbortError'
+        ? '模型请求超时，请重试。'
+        : !e?.message || e.message === 'Failed to fetch'
+          ? '无法连接模型服务，请检查网络后重试。'
+          : String(e.message).slice(0, 300);
+      store.addMessage(sess.id, { role: 'tutor', text: `提示：${reason}`, move: 'hint', badge: '提示' });
     } finally {
       if (streamCtrl === ctrl) {
         streamCtrl = null;

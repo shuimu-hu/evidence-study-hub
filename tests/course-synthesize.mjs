@@ -111,7 +111,7 @@ test('Qwen models reserve the output budget for JSON on every provider', async (
       assertLlmUrl: async () => {},
       fetchImpl: async (_url, options) => {
         const request = JSON.parse(options.body);
-        assert.equal(request.max_tokens, /^qwen4-max/i.test(model) ? 8192 : 3600);
+        assert.equal(request.max_tokens, 8192);
         assert.equal(request.reasoning_effort, 'none');
         return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(modelNote) } }] });
       },
@@ -193,7 +193,7 @@ test('synthesis distinguishes truncated output, reasoning-only output, and empty
   for (const [choice, expected] of [
     [{ finish_reason: 'length', message: { content: '{"summary":"incomplete' } }, /达到输出上限/],
     [{ finish_reason: 'stop', message: { content: null, reasoning_content: 'private reasoning fixture' } }, /只返回了思考过程/],
-    [{ finish_reason: 'stop', message: { content: ' ' } }, /已响应，但讲义正文为空/],
+    [{ finish_reason: 'stop', message: { content: ' ' } }, /已响应但正文为空/],
   ]) {
     await assert.rejects(synthesizeCourseNote({ sections }, {
       envConfig: { baseUrl: 'https://8.8.8.8/v1', model: 'model' },
@@ -282,8 +282,8 @@ test('chapter batch limits output and preserves requested page anchors', async (
       }) } }] });
     },
   });
-  assert.equal(request.max_tokens, 2000);
-  assert.match(request.messages[0].content, /2,000 tokens/);
+  assert.equal(request.max_tokens, 4096);
+  assert.match(request.messages[0].content, /4,096 tokens/);
   assert.match(request.messages[0].content, /每个分P恰好 1 个分支/);
   const payload = JSON.parse(request.messages[1].content);
   assert.deepEqual(payload.course.pages.map(page => page.page), batchPages);

@@ -16,8 +16,30 @@ export async function apiPath(path) {
   return apiBasePromise.then(base => base + path);
 }
 
+function httpErrorMessage(status) {
+  if (status === 504) return '请求超时（HTTP 504）：网关未及时返回结果，请稍后重试。';
+  if (status === 502) return '网关错误（HTTP 502）：服务暂时不可用，请稍后重试。';
+  if (status === 503) return '服务暂不可用（HTTP 503），请稍后重试。';
+  return `请求失败（HTTP ${status}），请重试。`;
+}
+
 function requestError(message, data, status) {
   return Object.assign(new Error(message), { code: data?.code, status });
+}
+
+export function responseError(response, data, fallback = '请求失败。') {
+  const detail = typeof data?.error === 'string' && data.error.trim()
+    ? data.error.trim()
+    : typeof data?.message === 'string' && data.message.trim() ? data.message.trim() : '';
+  return requestError(detail || (response.ok ? fallback : httpErrorMessage(response.status)), data, response.status);
+}
+
+export async function readResponseJson(response, fallback = '服务未返回有效数据。') {
+  try {
+    return await response.json();
+  } catch {
+    throw requestError(response.ok ? fallback : httpErrorMessage(response.status), { code: 'invalid_json_response' }, response.status);
+  }
 }
 
 export async function postJson(url, body, { signal } = {}) {
@@ -27,8 +49,8 @@ export async function postJson(url, body, { signal } = {}) {
     body: JSON.stringify(body),
     signal,
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || data?.error) throw requestError(data?.error || 'HTTP ' + res.status, data, res.status);
+  const data = await readResponseJson(res, '服务未返回有效 JSON 数据。');
+  if (!res.ok || data?.error) throw responseError(res, data, '请求失败。');
   return data;
 }
 
@@ -46,8 +68,8 @@ export async function streamPost(url, body, onEvent, { signal } = {}) {
     signal,
   });
   if (!res.ok) {
-    const e = await res.json().catch(() => ({}));
-    throw requestError(e.error || 'HTTP ' + res.status, e, res.status);
+    const e = await readResponseJson(res, '服务未返回有效的错误信息。');
+    throw responseError(res, e, '请求失败。');
   }
   const reader = res.body.getReader();
   const dec = new TextDecoder();
