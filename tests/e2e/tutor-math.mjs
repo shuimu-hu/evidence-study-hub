@@ -43,6 +43,7 @@ try {
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   page.on('pageerror', error => errors.push(error.message));
   page.on('response', response => { if (response.status() >= 400) badResponses.push(`${response.status()} ${response.url()}`); });
+  page.on('dialog', dialog => dialog.accept());
   await page.setRequestInterception(true);
   page.on('request', request => {
     if (new URL(request.url()).pathname !== '/api/tutor/turn/stream') return request.continue();
@@ -66,19 +67,31 @@ try {
     const now = Date.now();
     localStorage.setItem('tutor-module-state', JSON.stringify({
       sessions: [{
-        id: 'math-session', scriptId: null, title: '动能定理', topic: '动能定理', material: '', question: '',
+        id: 'session" onclick="window.__sessionXss=1', scriptId: null, title: '动能定理', topic: '动能定理', material: '', question: '',
         hiddenAnswer: '', courseName: '', sourceModule: null, context: '', courseNote: null, feynman: false,
-        draftImage: '', feynmanScore: null, goals: [], completedGoalIds: [],
+        draftImage: '', feynmanScore: null, goals: [{ id: 'goal-1', label: '<img src=x onerror="window.__goalXss=1">' }], completedGoalIds: [],
         messages: [{ role: 'tutor', text: replyText, move: 'explain', badge: '公式测试', ts: now }],
         currentStageIndex: 0, hintLevel: 0, stuckCount: 0, createdAt: now, updatedAt: now,
       }],
-      activeSessionId: 'math-session', mode: 'free', teachingStyle: 'balanced',
+      activeSessionId: 'session" onclick="window.__sessionXss=1', mode: 'free', teachingStyle: 'balanced',
       guardNoSpoiler: false, theme: 'dark',
     }));
   }, reply);
   await page.reload({ waitUntil: 'networkidle0' });
   await page.evaluate(() => document.querySelector('.nav-item[data-view="learn"]').click());
   await page.waitForSelector('.tutor-msg-body .katex', { timeout: 15000 });
+  const restoredDomSafety = await page.evaluate(() => {
+    const item = document.querySelector('.tutor-session-item');
+    const goal = document.querySelector('.tutor-goal-item span:last-child');
+    return {
+      sessionId: item?.dataset.session,
+      goalText: goal?.textContent,
+      leftImages: document.querySelectorAll('.tutor-left img').length,
+      sessionXss: window.__sessionXss || 0,
+      goalXss: window.__goalXss || 0,
+    };
+  });
+  ok('restored-session-and-goal-dom-safe', restoredDomSafety.sessionId === 'session" onclick="window.__sessionXss=1' && restoredDomSafety.goalText === '<img src=x onerror="window.__goalXss=1">' && restoredDomSafety.leftImages === 0 && restoredDomSafety.sessionXss === 0 && restoredDomSafety.goalXss === 0, restoredDomSafety);
 
   const inspect = () => page.evaluate(() => {
     const body = document.querySelector('#tutor-messages');
@@ -156,6 +169,72 @@ try {
   const sent = await inspect();
   ok('sent-reply-renders-multiline-formula', sent.katexCount === 6 && sent.displayCount === 4 && !sent.placeholders, sent);
   ok('sent-input-keeps-autofill-protection', sent.inputAutocomplete === 'off' && sent.inputPasswordManagerIgnored && tutorRequests === 1, sent);
+
+  const backupPayload = {
+    app: 'evidence-study-hub', kind: 'full-backup', version: 1, exportedAt: new Date().toISOString(),
+    data: {
+      'tutor-module-state': {
+        sessions: [
+          { id: 'backup-session', title: 42, topic: {}, goals: { bad: true }, completedGoalIds: ['goal-ok', 3], messages: [{ role: 'tutor', text: '<img src=x onerror="window.__backupXss=1">', citationRefs: ['P1', 4] }, { role: 'admin', text: 'bad' }], currentStageIndex: '2' },
+          'invalid-session',
+        ],
+        activeSessionId: 'backup-session', mode: 42, teachingStyle: {}, guardNoSpoiler: 'yes', theme: 42,
+      },
+    },
+  };
+  await page.evaluate(payload => {
+    const file = new File([JSON.stringify(payload)], 'backup.json', { type: 'application/json' });
+    const dt = new DataTransfer(); dt.items.add(file);
+    const input = document.getElementById('backupFile');
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change'));
+  }, backupPayload);
+  await page.waitForFunction(() => document.getElementById('backupStatus').textContent.includes('已恢复学习档案'), { timeout: 15000 });
+  const sanitizedBackup = await page.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem('tutor-module-state'));
+    return {
+      sessions: state.sessions.length,
+      title: state.sessions[0].title,
+      goals: state.sessions[0].goals,
+      completedGoalIds: state.sessions[0].completedGoalIds,
+      messages: state.sessions[0].messages,
+      currentStageIndex: state.sessions[0].currentStageIndex,
+      mode: state.mode,
+      teachingStyle: state.teachingStyle,
+      guardNoSpoiler: state.guardNoSpoiler,
+      theme: state.theme,
+    };
+  });
+  ok('backup-tutor-shape-sanitized', sanitizedBackup.sessions === 1 && sanitizedBackup.title === '自由课题' && sanitizedBackup.goals.length === 0 && sanitizedBackup.completedGoalIds.join(',') === 'goal-ok' && sanitizedBackup.messages.length === 1 && sanitizedBackup.messages[0].citationRefs.join(',') === 'P1' && sanitizedBackup.currentStageIndex === 0 && sanitizedBackup.mode === 'free' && sanitizedBackup.teachingStyle === 'balanced' && sanitizedBackup.guardNoSpoiler === false && sanitizedBackup.theme === 'dark', sanitizedBackup);
+  await page.evaluate(() => document.querySelector('.nav-item[data-view="learn"]').click());
+  await sleep(400);
+  ok('backup-tutor-render-no-html-injection', await page.evaluate(() => !window.__backupXss && document.querySelectorAll('.tutor-left img').length === 0 && (document.querySelector('.tutor-session-title')?.textContent || '') === '自由课题'));
+
+  await page.evaluate(() => {
+    localStorage.removeItem('llmProfiles');
+    localStorage.removeItem('llmActiveId');
+    const state = JSON.parse(localStorage.getItem('tutor-module-state'));
+    state.mode = 'feynman';
+    localStorage.setItem('tutor-module-state', JSON.stringify(state));
+  });
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.evaluate(() => document.querySelector('.nav-item[data-view="learn"]').click());
+  await page.waitForSelector('[data-field="feynman-topic"]');
+  const requestsBeforeFeynman = tutorRequests;
+  const sessionsBeforeFeynman = await page.evaluate(() => JSON.parse(localStorage.getItem('tutor-module-state')).sessions.length);
+  await page.evaluate(() => {
+    const input = document.querySelector('[data-field="feynman-topic"]');
+    input.value = '熵为什么增加';
+    document.querySelector('[data-action="start-feynman-free"]').click();
+  });
+  await sleep(300);
+  const feynmanNoModel = await page.evaluate(() => ({
+    topic: document.querySelector('[data-field="feynman-topic"]')?.value,
+    status: document.querySelector('[data-feynman-status]')?.textContent || '',
+    statusVisible: !!document.querySelector('[data-feynman-status]')?.getClientRects().length,
+    sessions: JSON.parse(localStorage.getItem('tutor-module-state')).sessions.length,
+  }));
+  ok('feynman-no-model-keeps-topic-and-guides', feynmanNoModel.topic === '熵为什么增加' && feynmanNoModel.statusVisible && feynmanNoModel.status.includes('模型与工具设置') && feynmanNoModel.status.includes('内置费曼演练剧本') && feynmanNoModel.sessions === sessionsBeforeFeynman && tutorRequests === requestsBeforeFeynman, feynmanNoModel);
   ok('zero-console-errors', errors.length === 0, [...new Set(errors)]);
   ok('zero-http-errors', badResponses.length === 0, badResponses);
 } catch (error) {

@@ -1,9 +1,10 @@
 // Wave 6.10 · 依据核查去示例双栏重构 + Notion Calendar / WakeUp 级周课表 + AI 截图识课表验收
-// 自包含：脚本内自起应用服务（8797）与本地 Mock 多模态上游（8798）；产物全部写入 tests/artifacts/w610-*
+// 自包含：脚本内自起临时端口应用服务与本地 Mock 多模态上游；产物全部写入 tests/artifacts/w610-*
 // 运行：node tests/accept-w610.mjs
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
+import net from 'node:net';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -13,10 +14,19 @@ await mkdir(ART, { recursive: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const R = { pass: [], fail: [] };
 const ok = (name, cond, extra) => (cond ? R.pass : R.fail).push(name + (extra !== undefined ? ` ${JSON.stringify(extra)}` : ''));
+async function allocatePort() {
+  const server = net.createServer();
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  const port = server.address().port;
+  await new Promise(resolve => server.close(resolve));
+  return port;
+}
+const APP_PORT = await allocatePort();
+const MOCK_PORT = await allocatePort();
 
 const app = spawn(process.execPath, ['server.mjs'], {
   cwd: ROOT,
-  env: { ...process.env, PORT: '8797', HOST: '127.0.0.1' },
+  env: { ...process.env, PORT: String(APP_PORT), HOST: '127.0.0.1' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 app.stderr.on('data', () => {});
@@ -52,7 +62,7 @@ const mock = http.createServer((req, res) => {
     res.end(JSON.stringify({ choices: [{ message: { content } }] }));
   });
 });
-await new Promise(r => mock.listen(8798, '127.0.0.1', r));
+await new Promise(r => mock.listen(MOCK_PORT, '127.0.0.1', r));
 
 async function waitUp(port) {
   for (let i = 0; i < 60; i++) {
@@ -61,12 +71,12 @@ async function waitUp(port) {
   }
   return false;
 }
-const BASE = 'http://127.0.0.1:8797/';
+const BASE = `http://127.0.0.1:${APP_PORT}/`;
 const SMALL_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 let browser;
 try {
-  ok('server-up', await waitUp(8797));
+  ok('server-up', await waitUp(APP_PORT));
 
   /* ---------- A. 静态红线：SW 版本 / 示例 UI 彻底移除 ---------- */
   const swText = await (await fetch(BASE + 'sw.js')).text();
@@ -101,13 +111,13 @@ try {
   }
 
   await page.goto(BASE, { waitUntil: 'networkidle0' });
-  await page.evaluate(() => {
+  await page.evaluate(mockPort => {
     localStorage.clear();
     localStorage.setItem('hub.tutorial.v1', 'done');
-    localStorage.setItem('llmProfiles', JSON.stringify([{ id: 'pv', name: 'Mock 多模态', baseUrl: 'http://127.0.0.1:8798/v1', apiKey: 'sk-mock', model: 'mock-vision' }]));
+    localStorage.setItem('llmProfiles', JSON.stringify([{ id: 'pv', name: 'Mock 多模态', baseUrl: `http://127.0.0.1:${mockPort}/v1`, apiKey: 'sk-mock', model: 'mock-vision' }]));
     localStorage.setItem('llmActiveId', 'pv');
     localStorage.setItem('llmRouting', JSON.stringify({ fast: '', reasoning: 'pv', vision: 'pv' }));
-  });
+  }, MOCK_PORT);
   await page.reload({ waitUntil: 'networkidle0' });
   await sleep(500);
 
@@ -293,11 +303,38 @@ try {
   ok('multislot-save-2-slots-group', savedGroup.n === 2 && savedGroup.sameGroup && savedGroup.sameColor, savedGroup);
   ok('multislot-weeks-arrays', JSON.stringify(savedGroup.oddWeeks) === JSON.stringify([1, 3, 5, 7, 9, 11, 13, 15]) && JSON.stringify(savedGroup.evenWeeks) === JSON.stringify([2, 4, 6, 8, 10, 12, 14, 16]), savedGroup);
 
+  const icsMulti = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0',
+    'BEGIN:VEVENT', 'UID:ics-multi-1', 'DTSTART:20260908T040000', 'DTEND:20260908T044500',
+    'SUMMARY:ICS 合并课', 'X-ESH-GROUPID:ics-multi', 'X-ESH-STARTWEEK:1', 'X-ESH-ENDWEEK:2', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:ics-multi-2', 'DTSTART:20260910T120000', 'DTEND:20260910T140000',
+    'SUMMARY:ICS 合并课', 'X-ESH-GROUPID:ics-multi', 'X-ESH-STARTWEEK:1', 'X-ESH-ENDWEEK:2', 'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+  await page.evaluate(text => {
+    const file = new File([text], 'multi.ics', { type: 'text/calendar' });
+    const dt = new DataTransfer(); dt.items.add(file);
+    const input = document.getElementById('ttIcsFile');
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change'));
+  }, icsMulti);
+  await sleep(500);
+  const icsMerged = await page.evaluate(() => {
+    const courses = JSON.parse(localStorage.getItem('schedule')).courses.filter(c => c.name === 'ICS 合并课');
+    return { count: courses.length, days: courses.map(c => c.day).sort(), starts: courses.map(c => c.start).sort(), sameGroup: courses.length === 2 && courses[0].groupId === courses[1].groupId };
+  });
+  ok('ics-import-keeps-all-group-slots', icsMerged.count === 2 && icsMerged.days.join(',') === '2,4' && icsMerged.starts.join(',') === '3,7' && icsMerged.sameGroup, icsMerged);
+
   const week1Cards = await page.evaluate(() => ({
     monOff: [...document.querySelectorAll('.tt-course')].find(c => c.textContent.includes('高等数学') && c.closest('.tt-col') === document.querySelectorAll('.tt-col')[0])?.classList.contains('off-week'),
     wedOff: [...document.querySelectorAll('.tt-course')].find(c => c.textContent.includes('高等数学') && c.closest('.tt-col') === document.querySelectorAll('.tt-col')[2])?.classList.contains('off-week'),
   }));
   ok('week1-mon-active-wed-faded', week1Cards.monOff === false && week1Cards.wedOff === true, week1Cards);
+  const beforeBrowse = await page.evaluate(async () => {
+    const schedule = JSON.parse(localStorage.getItem('schedule'));
+    const { buildIcs } = await import('/src/ics.js');
+    return { week: schedule.currentWeek, anchor: schedule.weekAnchor, starts: buildIcs(schedule).text.match(/DTSTART:[^\r]+/g) };
+  });
   await shot('w610-schedule-multislot.png');
   await page.evaluate(() => document.getElementById('ttWeekNext').click());
   await sleep(350);
@@ -306,8 +343,17 @@ try {
     wedOff: [...document.querySelectorAll('.tt-course')].find(c => c.textContent.includes('高等数学') && c.closest('.tt-col') === document.querySelectorAll('.tt-col')[2])?.classList.contains('off-week'),
   }));
   ok('week2-wed-active-mon-faded', week2Cards.monOff === true && week2Cards.wedOff === false, week2Cards);
-  await page.evaluate(() => document.getElementById('ttWeekPrev').click());
+  await page.evaluate(() => { document.getElementById('ttWeekNext').click(); document.getElementById('ttWeekPrev').click(); });
   await sleep(300);
+  const afterBrowse = await page.evaluate(async () => {
+    const schedule = JSON.parse(localStorage.getItem('schedule'));
+    const { buildIcs } = await import('/src/ics.js');
+    return { week: schedule.currentWeek, anchor: schedule.weekAnchor, starts: buildIcs(schedule).text.match(/DTSTART:[^\r]+/g) };
+  });
+  ok('week-browse-keeps-real-anchor-and-ics', afterBrowse.week === beforeBrowse.week && JSON.stringify(afterBrowse.anchor) === JSON.stringify(beforeBrowse.anchor) && JSON.stringify(afterBrowse.starts) === JSON.stringify(beforeBrowse.starts), { beforeBrowse, afterBrowse });
+  await page.evaluate(() => document.getElementById('ttWeekToday').click());
+  await sleep(300);
+  ok('week-today-restores-real-week', await page.evaluate(week => document.getElementById('ttWeekLabel').textContent.startsWith(`第 ${week} 周`), beforeBrowse.week));
 
   // 同时间再加一门课 → 并排分列不重叠
   await page.evaluate(() => document.getElementById('ttAddBtn').click());
@@ -445,16 +491,16 @@ try {
   ok('ssrf-message', /内网|元数据/.test(ssrfBody.error || ''), ssrfBody);
   const privateNet = await post({ llm: { baseUrl: 'http://192.168.1.10/v1', apiKey: 'sk-x', model: 'm' }, imageDataUrl: SMALL_PNG });
   ok('ssrf-private-400', privateNet.status === 400, privateNet.status);
-  const evilOrigin = await post({ llm: { baseUrl: 'http://127.0.0.1:8798/v1', apiKey: 'sk-x', model: 'm' }, imageDataUrl: SMALL_PNG }, { Origin: 'http://evil.example' });
+  const evilOrigin = await post({ llm: { baseUrl: `http://127.0.0.1:${MOCK_PORT}/v1`, apiKey: 'sk-x', model: 'm' }, imageDataUrl: SMALL_PNG }, { Origin: 'http://evil.example' });
   ok('cross-origin-403', evilOrigin.status === 403, evilOrigin.status);
   const oversize = 'data:image/png;base64,' + 'A'.repeat(Math.ceil(4.2 * 1024 * 1024 / 3) * 4);
-  const tooBig = await post({ llm: { baseUrl: 'http://127.0.0.1:8798/v1', apiKey: 'sk-x', model: 'm' }, imageDataUrl: oversize });
+  const tooBig = await post({ llm: { baseUrl: `http://127.0.0.1:${MOCK_PORT}/v1`, apiKey: 'sk-x', model: 'm' }, imageDataUrl: oversize });
   ok('image-over-4mb-400', tooBig.status === 400, tooBig.status);
-  const badPrefix = await post({ llm: { baseUrl: 'http://127.0.0.1:8798/v1', apiKey: 'sk-x', model: 'm' }, imageDataUrl: 'data:image/gif;base64,AAAA' });
+  const badPrefix = await post({ llm: { baseUrl: `http://127.0.0.1:${MOCK_PORT}/v1`, apiKey: 'sk-x', model: 'm' }, imageDataUrl: 'data:image/gif;base64,AAAA' });
   ok('image-bad-prefix-400', badPrefix.status === 400, badPrefix.status);
   const noLlm = await post({ imageDataUrl: SMALL_PNG });
   ok('no-vision-llm-503', noLlm.status === 503, noLlm.status);
-  const validImg = await post({ llm: { baseUrl: 'http://127.0.0.1:8798/v1', apiKey: 'sk-mock', model: 'mock-vision' }, imageDataUrl: SMALL_PNG });
+  const validImg = await post({ llm: { baseUrl: `http://127.0.0.1:${MOCK_PORT}/v1`, apiKey: 'sk-mock', model: 'mock-vision' }, imageDataUrl: SMALL_PNG });
   const validData = await validImg.json();
   ok('valid-image-parse-200', validImg.status === 200 && Array.isArray(validData.courses) && validData.courses.length === 2, validImg.status);
 

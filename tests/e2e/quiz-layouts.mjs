@@ -1,8 +1,9 @@
 // Wave 7B · 「循证刷题」4 独立子界面 + 4 套学科差异化排版引擎专项验收
-// 自包含：脚本内自起应用服务（8799）；截图产物写入 tests/artifacts/quiz-layouts-*
+// 自包含：脚本内自起临时端口应用服务；截图产物写入 tests/artifacts/quiz-layouts-*
 // 运行：npm run test:quiz-layouts
 import puppeteer from 'puppeteer-core';
 import { spawn } from 'node:child_process';
+import net from 'node:net';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -10,12 +11,20 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const ART = new URL('../artifacts/', import.meta.url);
 await mkdir(ART, { recursive: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function allocatePort() {
+  const server = net.createServer();
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  const port = server.address().port;
+  await new Promise(resolve => server.close(resolve));
+  return port;
+}
+const APP_PORT = await allocatePort();
 const R = { pass: [], fail: [] };
 const ok = (name, cond, extra) => (cond ? R.pass : R.fail).push(name + (extra !== undefined ? ` ${JSON.stringify(extra)}` : ''));
 
 const app = spawn(process.execPath, ['server.mjs'], {
   cwd: ROOT,
-  env: { ...process.env, PORT: '8799', HOST: '127.0.0.1' },
+  env: { ...process.env, PORT: String(APP_PORT), HOST: '127.0.0.1' },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 app.stderr.on('data', () => {});
@@ -27,15 +36,17 @@ async function waitUp(port) {
   }
   return false;
 }
-const BASE = 'http://127.0.0.1:8799/';
+const BASE = `http://127.0.0.1:${APP_PORT}/`;
 
 let browser;
 try {
-  ok('server-up', await waitUp(8799));
+  ok('server-up', await waitUp(APP_PORT));
 
   /* ---------- A. 静态契约：SW 升版 + 代码演示样例 ---------- */
   const swText = await (await fetch(BASE + 'sw.js')).text();
   ok('sw-version-quiz-views', /VERSION = 'quiz-views-v\d+'/.test(swText));
+  const quizViewText = await (await fetch(BASE + 'modules/quiz/quiz-view.js')).text();
+  ok('quiz-view-inline-dollar-trust-false', quizViewText.includes("{ left: '$', right: '$', display: false }") && quizViewText.includes('trust: false'));
   const codeDemo = await (await fetch(BASE + 'modules/quiz/assets/code-demo.json')).json();
   ok('code-demo-3q', codeDemo.questions.length === 3 && codeDemo.questions.every(q => q.type === 'code' && q.starterCode && q.solutionCode && q.examples?.length && q.constraints?.length && q.complexity?.time));
 
@@ -192,6 +203,32 @@ try {
   await jump(1);
   await shot('quiz-layouts-math-desktop-dark.png');
 
+  await backToHub();
+  await page.evaluate(() => [...document.querySelectorAll('.qz-hub-act')].find(b => b.textContent.includes('导入题库')).click());
+  await sleep(500);
+  const multilineMath = '$$\n\\int_0^1 x^2\\,dx=\\frac{1}{3}\n$$';
+  await page.evaluate(math => {
+    const textarea = document.querySelector('.qz-modal textarea');
+    textarea.value = JSON.stringify({
+      name: '多行块级公式回归', layout: 'math',
+      questions: [{ id: 1, type: '单选', stem: '计算定积分：' + math, options: ['1/3', '1/2'], answer: 'A', explanation: '由幂函数积分公式：' + math + ' 因此选择 A。' }],
+    });
+  }, multilineMath);
+  await page.evaluate(() => [...document.querySelectorAll('.qz-modal-foot button')].find(b => b.textContent.includes('导入题库')).click());
+  await page.waitForSelector('.qz-card .qz-stem .katex-display .katex', { timeout: 20000 });
+  await page.evaluate(() => [...document.querySelectorAll('.qz-opt')].find(o => o.querySelector('.key')?.textContent === 'A').click());
+  await page.waitForSelector('.qz-panel.sol .katex-display .katex');
+  const multilineMathRender = await page.evaluate(() => {
+    const stem = document.querySelector('.qz-stem');
+    const explanation = document.querySelector('.qz-panel.sol');
+    return {
+      stem: !!stem.querySelector('.katex-display .katex'),
+      explanation: !!explanation.querySelector('.katex-display .katex'),
+      noSource: !stem.textContent.includes('$$') && !explanation.textContent.includes('$$'),
+    };
+  });
+  ok('math-multiline-display-stem-and-explanation-rendered', multilineMathRender.stem && multilineMathRender.explanation && multilineMathRender.noSource, multilineMathRender);
+
   /* ---------- E. reading 引擎：左文右题 55/45 双栏 ---------- */
   await backToHub();
   await enterBank('四六级');
@@ -237,6 +274,17 @@ try {
   await sleep(500);
   await page.evaluate(() => [...document.querySelectorAll('.qz-modal button')].find(b => b.textContent.includes('代码题 JSON 示例')).click());
   await sleep(700);
+  await page.evaluate(math => {
+    const textarea = document.querySelector('.qz-modal textarea');
+    const data = JSON.parse(textarea.value);
+    data.questions[0].tests = [
+      { args: [[2, 7, 11, 15], 9], expected: [0, 1] },
+      { args: [[3, 2, 4], 6], expected: [1, 2] },
+    ];
+    data.questions[0].stem += ' 导数定义：' + math + '。';
+    data.questions[0].explanation = '行内导数公式 ' + math + ' 由极限定义。';
+    textarea.value = JSON.stringify(data);
+  }, "$f'(x)=\\lim_{h\\to 0}\\frac{f(x+h)-f(x)}{h}$");
   await page.evaluate(() => [...document.querySelectorAll('.qz-modal-foot button')].find(b => b.textContent.includes('导入题库')).click());
   await sleep(1000);
   await page.waitForSelector('.qz-code-split', { timeout: 20000 });
@@ -260,6 +308,7 @@ try {
   ok('code-48-52-split', code.subview === 'drill' && Math.abs(code.ratio - 0.48) <= 0.02, code);
   ok('code-problem-examples-constraints', code.examples === 2 && code.constraints === 3 && code.ioMono, code);
   ok('code-editor-lines-lang-reset', code.lines >= 4 && code.lang === 'javascript' && code.reset && code.reveal && code.refHidden, code);
+  ok('code-question-inline-math-rendered', await page.evaluate(() => !!document.querySelector('.qz-code-split .qz-stem .katex')));
   // Tab 插入 2 空格
   await page.evaluate(() => { const ta = document.querySelector('.qz-code-input'); ta.focus(); ta.selectionStart = ta.selectionEnd = ta.value.length; });
   await page.keyboard.press('Tab');
@@ -272,6 +321,34 @@ try {
   await page.evaluate(() => document.querySelector('.qz-code-reset').click());
   await sleep(300);
   ok('code-reset-starter', await page.evaluate(() => document.querySelector('.qz-code-input').value.includes('// 在这里写你的解法')));
+  await page.evaluate(() => {
+    const ta = document.querySelector('.qz-code-input');
+    ta.value = 'function twoSum(nums, target) { const seen = new Map(); for (let i = 0; i < nums.length; i++) { const need = target - nums[i]; if (seen.has(need)) return [seen.get(need), i]; seen.set(nums[i], i); } return []; }';
+    ta.dispatchEvent(new Event('input'));
+    document.querySelector('.qz-code-run').click();
+  });
+  const workerRun = await waitFor(async () => /全部通过|通过 \d+\/\d+/.test(await text('.qz-code-results')));
+  ok('code-worker-normal-run', workerRun && !(await text('.qz-code-results')).includes('隔离沙箱不可用'), await text('.qz-code-results'));
+  await page.evaluate(() => {
+    window.__OriginalWorker = window.Worker;
+    const ta = document.querySelector('.qz-code-input');
+    ta.value = 'globalThis.__mainThreadRan = true;\n' + ta.value;
+    ta.dispatchEvent(new Event('input'));
+    window.Worker = class { constructor() { throw new Error('Worker blocked for test'); } };
+    document.querySelector('.qz-code-run').click();
+  });
+  await sleep(300);
+  const sandboxFallback = await page.evaluate(() => ({
+    text: document.querySelector('.qz-code-results')?.textContent || '',
+    mainThreadRan: window.__mainThreadRan === true,
+  }));
+  ok('code-worker-failure-no-main-fallback', sandboxFallback.text.includes('隔离沙箱不可用') && sandboxFallback.text.includes('代码未在主线程执行') && !sandboxFallback.mainThreadRan, sandboxFallback);
+  await page.evaluate(() => {
+    window.Worker = window.__OriginalWorker;
+    delete window.__OriginalWorker;
+    delete window.__mainThreadRan;
+    document.querySelector('.qz-code-reset').click();
+  });
   // 展开参考代码 + 复杂度徽标
   await page.evaluate(() => document.querySelector('.qz-code-reveal').click());
   await sleep(600);
@@ -279,8 +356,10 @@ try {
     block: (document.querySelector('.qz-code-block')?.textContent || '').includes('function twoSum'),
     badges: [...document.querySelectorAll('.qz-code-complexity .qz-chip')].map(c => c.textContent),
     selfmark: document.querySelectorAll('.qz-code-right .qz-selfmark .qz-btn').length,
+    inlineMath: !!document.querySelector('.qz-code-ref .qz-sol .katex'),
   }));
   ok('code-reference-complexity', codeRef.block && codeRef.badges.includes('时间 O(n)') && codeRef.badges.includes('空间 O(n)') && codeRef.selfmark === 2, codeRef);
+  ok('code-explanation-inline-math-rendered', codeRef.inlineMath, codeRef);
   await shot('quiz-layouts-code-desktop-dark.png');
 
   /* ---------- G. objective 引擎：720px 居中 + 作答前不铺错因复盘 ---------- */

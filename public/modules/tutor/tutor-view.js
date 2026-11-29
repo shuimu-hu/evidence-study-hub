@@ -112,6 +112,12 @@ export function mountTutorModule(rootEl, hooks = {}) {
     }
     const fragment = document.createRange().createContextualFragment(buildLayout(st, sess));
     rootEl.replaceChildren(fragment);
+    const sessionHost = rootEl.querySelector('[data-tutor-slot="sessions"]');
+    const sessionList = buildSessionList(st);
+    if (sessionHost) sessionHost.replaceChildren(...(sessionList ? [sessionList] : []));
+    const goalsHost = rootEl.querySelector('[data-tutor-slot="goals"]');
+    const goalsPanel = buildGoalsPanel(sess);
+    if (goalsHost) goalsHost.replaceChildren(...(goalsPanel ? [goalsPanel] : []));
     bindEvents(st, sess);
     mountStudioPanels(sess);
     const nextInput = rootEl.querySelector('[data-field="user-input"]');
@@ -134,8 +140,8 @@ export function mountTutorModule(rootEl, hooks = {}) {
           </div>
           ${buildModeSwitch(st)}
           ${st.mode === 'feynman' ? buildFeynmanLeft(st) : buildFreeTopicForm(st)}
-          ${buildSessionList(st)}
-          ${sess ? buildGoalsPanel(sess) : ''}
+          <div data-tutor-slot="sessions"></div>
+          <div data-tutor-slot="goals"></div>
           ${buildStyleSelector(st)}
           ${buildGuardToggle(st)}
           ${sess ? buildContextPanel(sess) : ''}
@@ -216,6 +222,7 @@ export function mountTutorModule(rootEl, hooks = {}) {
         <input type="text" class="tutor-input" data-field="feynman-topic" name="tutor-feynman-topic" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="输入你要讲懂的主题，如：熵为什么增加" />
         ${buildPdfImport()}
         <button class="tutor-btn-primary" data-action="start-feynman-free">${TI.mic}<span>开始费曼讲解</span></button>
+        <p class="tutor-hint-text" data-feynman-status role="status" aria-live="polite" hidden></p>
         ${!hooks.getLlmConfig?.() ? '<p class="tutor-hint-text">尚未配置模型：可先体验上方内置费曼演练剧本，或在右上角配置模型开启任意主题。</p>' : ''}
       </div>`;
   }
@@ -313,35 +320,75 @@ export function mountTutorModule(rootEl, hooks = {}) {
 
   function buildSessionList(st) {
     const list = store.getSessionList();
-    if (!list.length) return '';
-    return `<div class="tutor-sessions">
-      <h3>学习会话</h3>
-      ${list.map(s => `
-        <div class="tutor-session-item ${s.id === st.activeSessionId ? 'active' : ''}" data-session="${s.id}">
-          <span class="tutor-session-title">${escHtml(s.title)}</span>
-          <span class="tutor-session-progress">${Math.round(s.progress * 100)}%</span>
-          <button class="tutor-btn-icon tutor-session-del" data-del-session="${s.id}" title="删除">×</button>
-        </div>`).join('')}
-      ${list.some(s => s.idle) ? '<button class="tutor-clean-zero" data-action="clear-zero">清理未开始（0%）会话</button>' : ''}
-    </div>`;
+    if (!list.length) return null;
+    const box = document.createElement('div');
+    box.className = 'tutor-sessions';
+    box.appendChild(document.createElement('h3')).textContent = '学习会话';
+    for (const session of list) {
+      const item = document.createElement('div');
+      item.className = 'tutor-session-item' + (session.id === st.activeSessionId ? ' active' : '');
+      item.dataset.session = session.id;
+      const title = document.createElement('span');
+      title.className = 'tutor-session-title';
+      title.textContent = session.title;
+      const progress = document.createElement('span');
+      progress.className = 'tutor-session-progress';
+      progress.textContent = Math.round(session.progress * 100) + '%';
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'tutor-btn-icon tutor-session-del';
+      remove.dataset.delSession = session.id;
+      remove.title = '删除';
+      remove.textContent = '×';
+      item.append(title, progress, remove);
+      box.appendChild(item);
+    }
+    if (list.some(session => session.idle)) {
+      const clean = document.createElement('button');
+      clean.type = 'button';
+      clean.className = 'tutor-clean-zero';
+      clean.dataset.action = 'clear-zero';
+      clean.textContent = '清理未开始（0%）会话';
+      box.appendChild(clean);
+    }
+    return box;
   }
 
   function buildGoalsPanel(sess) {
-    if (!sess.goals.length) return '';
+    if (!sess?.goals?.length) return null;
     const done = sess.completedGoalIds.length;
     const total = sess.goals.length;
     const pct = total ? Math.round(done / total * 100) : 0;
-    return `<div class="tutor-goals">
-      <h3>学习目标 <span class="tutor-progress-label">${done}/${total}</span></h3>
-      <div class="tutor-progress-bar"><div class="tutor-progress-fill" style="width:${pct}%"></div></div>
-      <ul class="tutor-goal-list">
-        ${sess.goals.map(g => `
-          <li class="tutor-goal-item ${sess.completedGoalIds.includes(g.id) ? 'done' : ''}">
-            <span class="tutor-check">${sess.completedGoalIds.includes(g.id) ? '✓' : '○'}</span>
-            <span>${g.label}</span>
-          </li>`).join('')}
-      </ul>
-    </div>`;
+    const box = document.createElement('div');
+    box.className = 'tutor-goals';
+    const heading = document.createElement('h3');
+    heading.append(document.createTextNode('学习目标 '));
+    const label = document.createElement('span');
+    label.className = 'tutor-progress-label';
+    label.textContent = `${done}/${total}`;
+    heading.appendChild(label);
+    const bar = document.createElement('div');
+    bar.className = 'tutor-progress-bar';
+    const fill = document.createElement('div');
+    fill.className = 'tutor-progress-fill';
+    fill.style.width = pct + '%';
+    bar.appendChild(fill);
+    const list = document.createElement('ul');
+    list.className = 'tutor-goal-list';
+    for (const goal of sess.goals) {
+      const complete = sess.completedGoalIds.includes(goal.id);
+      const item = document.createElement('li');
+      item.className = 'tutor-goal-item' + (complete ? ' done' : '');
+      const check = document.createElement('span');
+      check.className = 'tutor-check';
+      check.textContent = complete ? '✓' : '○';
+      const text = document.createElement('span');
+      text.textContent = goal.label;
+      item.append(check, text);
+      list.appendChild(item);
+    }
+    box.append(heading, bar, list);
+    return box;
   }
 
   function buildStyleSelector(st) {
@@ -814,7 +861,15 @@ export function mountTutorModule(rootEl, hooks = {}) {
     const topic = topicEl?.value?.trim() || '';
     if (!topic) { topicEl?.focus(); return; }
     const llmConfig = hooks.getLlmConfig?.();
-    if (!llmConfig) { render(); return; }
+    if (!llmConfig) {
+      const status = rootEl.querySelector('[data-feynman-status]');
+      if (status) {
+        status.hidden = false;
+        status.textContent = '尚未配置模型，已保留你填写的主题。可点右上角「模型与工具设置」配置模型，或先选择上方内置费曼演练剧本。';
+      }
+      topicEl?.focus();
+      return;
+    }
     const selPages = selectedPdfPages();
     const context = selPages.map(p => p.text).join('\n\n');
     const material = selPages.length ? `（课件《${pdfState.name}》第 ${pdfState.from}–${pdfState.to} 页已挂载为参考依据 [P1]…[P${selPages.length}]）` : '';

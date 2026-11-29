@@ -606,6 +606,7 @@ for (const [k, t] of Object.entries(llmTabs)) {
 }
 byId('llmCloseUsage')?.addEventListener('click', closeModals);
 byId('llmCloseBackup')?.addEventListener('click', closeModals);
+byId('llmCloseSearch')?.addEventListener('click', closeModals);
 
 export function openLlmModal(tab = 'model') {
   editId = store.getActiveId();
@@ -722,11 +723,116 @@ function buildBackupPayload() {
 function validBackupPayload(payload) {
   return !!(payload && payload.app === 'evidence-study-hub' && payload.kind === 'full-backup' && payload.version === 1 && payload.data && typeof payload.data === 'object');
 }
+function isBackupRecord(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+function backupString(value, fallback = '', max = 4000) {
+  return typeof value === 'string' ? value.slice(0, max) : fallback;
+}
+function backupStringList(value, max = 100) {
+  return Array.isArray(value) ? value.filter(item => typeof item === 'string').slice(0, max) : [];
+}
+function backupCount(value) {
+  return Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
+}
+function sanitizeTutorScorecard(value) {
+  if (!isBackupRecord(value)) return null;
+  const dimensions = Array.isArray(value.dimensions) ? value.dimensions.filter(isBackupRecord).slice(0, 6).map(dim => ({
+    key: backupString(dim.key, '', 40),
+    label: backupString(dim.label, '', 80),
+    stars: Math.max(1, Math.min(5, Math.round(Number(dim.stars) || 1))),
+    advice: backupString(dim.advice, '', 1000),
+  })) : [];
+  return {
+    title: backupString(value.title, '费曼清晰度评分卡', 200),
+    dimensions,
+    summary: backupString(value.summary, '', 2000),
+  };
+}
+function sanitizeTutorMessage(value) {
+  if (!isBackupRecord(value) || !['user', 'tutor'].includes(value.role)) return null;
+  const scorecard = sanitizeTutorScorecard(value.scorecard);
+  const usage = isBackupRecord(value.usage) ? {
+    prompt: backupCount(value.usage.prompt),
+    completion: backupCount(value.usage.completion),
+    total: backupCount(value.usage.total),
+    estimated: value.usage.estimated === true,
+  } : null;
+  return {
+    role: value.role,
+    text: backupString(value.text, '', 200000),
+    move: backupString(value.move, '', 40),
+    badge: backupString(value.badge, '', 200),
+    interrupted: value.interrupted === true,
+    citationRefs: backupStringList(value.citationRefs, 50),
+    scorecard,
+    usage,
+    ts: backupCount(value.ts),
+  };
+}
+function sanitizeTutorSession(value) {
+  if (!isBackupRecord(value) || typeof value.id !== 'string' || !value.id.trim()) return null;
+  const goals = Array.isArray(value.goals) ? value.goals.filter(goal => isBackupRecord(goal)
+    && typeof goal.id === 'string' && typeof goal.label === 'string').slice(0, 100).map(goal => ({
+    id: goal.id.slice(0, 160),
+    label: goal.label.slice(0, 500),
+  })) : [];
+  const draftImage = typeof value.draftImage === 'string'
+    && value.draftImage.length <= 4_200_000
+    && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value.draftImage) ? value.draftImage : '';
+  return {
+    id: value.id.slice(0, 160),
+    scriptId: typeof value.scriptId === 'string' ? value.scriptId.slice(0, 160) : null,
+    title: backupString(value.title, '自由课题', 500),
+    topic: backupString(value.topic, '', 1000),
+    material: backupString(value.material, '', 200000),
+    question: backupString(value.question, '', 20000),
+    hiddenAnswer: backupString(value.hiddenAnswer, '', 50000),
+    courseName: backupString(value.courseName, '', 200),
+    sourceModule: typeof value.sourceModule === 'string' ? value.sourceModule.slice(0, 200) : null,
+    context: backupString(value.context, '', 200000),
+    courseNote: isBackupRecord(value.courseNote) ? value.courseNote : null,
+    feynman: value.feynman === true,
+    draftImage,
+    feynmanScore: sanitizeTutorScorecard(value.feynmanScore),
+    goals,
+    completedGoalIds: backupStringList(value.completedGoalIds, 100),
+    messages: Array.isArray(value.messages) ? value.messages.map(sanitizeTutorMessage).filter(Boolean) : [],
+    currentStageIndex: backupCount(value.currentStageIndex),
+    hintLevel: backupCount(value.hintLevel),
+    stuckCount: backupCount(value.stuckCount),
+    createdAt: backupCount(value.createdAt),
+    updatedAt: backupCount(value.updatedAt),
+    _suggestedReplies: backupStringList(value._suggestedReplies, 20),
+  };
+}
+function sanitizeTutorBackup(value) {
+  if (!isBackupRecord(value) || (value.sessions !== undefined && !Array.isArray(value.sessions))) return null;
+  const seen = new Set();
+  const sessions = (Array.isArray(value.sessions) ? value.sessions : []).map(sanitizeTutorSession).filter(session => {
+    if (!session || seen.has(session.id)) return false;
+    seen.add(session.id);
+    return true;
+  });
+  return {
+    sessions,
+    activeSessionId: typeof value.activeSessionId === 'string' && seen.has(value.activeSessionId)
+      ? value.activeSessionId : (sessions[0]?.id || null),
+    mode: ['free', 'feynman', 'demo'].includes(value.mode) ? value.mode : 'free',
+    teachingStyle: ['balanced', 'rigorous', 'concise', 'analogy', 'socratic'].includes(value.teachingStyle) ? value.teachingStyle : 'balanced',
+    guardNoSpoiler: value.guardNoSpoiler === true,
+    theme: value.theme === 'light' ? 'light' : 'dark',
+  };
+}
 async function applyBackupPayload(payload) {
+  const data = { ...payload.data };
+  const tutorState = sanitizeTutorBackup(data['tutor-module-state']);
+  if (tutorState) data['tutor-module-state'] = tutorState;
+  else delete data['tutor-module-state'];
   for (const key of BACKUP_KEYS) {
-    if (payload.data[key] !== undefined) localStorage.setItem(key, JSON.stringify(payload.data[key]));
+    if (data[key] !== undefined) localStorage.setItem(key, JSON.stringify(data[key]));
   }
-  store.restoreExternalData(payload.data);
+  store.restoreExternalData(data);
   await reloadAfterRestore();
   views[activeView]?.onShow?.();
 }

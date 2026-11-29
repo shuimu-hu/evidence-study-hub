@@ -285,6 +285,7 @@ export function mountDeepLearning(rootEl, hooks = {}) {
       aiBtn.disabled = !llm || !textarea.value.trim();
     });
     actions.appendChild(aiBtn);
+    if (!llm) actions.appendChild(el('span', 'vc-muted', '未配置模型：可点右上角「模型与工具设置」，或先用本地参考译文核对。'));
     practice.appendChild(actions);
 
     const result = el('div', 'vc-dl-translation-result');

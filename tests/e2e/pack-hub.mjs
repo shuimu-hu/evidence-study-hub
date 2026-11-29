@@ -1,8 +1,9 @@
 // Pack & Knowledge Hub 专项验收：在线 0 下载 / 可选离线 + 释放 / 私有导入跨模块联动 / 三端双主题无溢出
-// 自包含：自起主服务（8797）与临时 pack-server（8798），夹具写入系统临时目录，结束后全部清理。
+// 自包含：自起临时端口主服务与 pack-server，夹具写入系统临时目录，结束后全部清理。
 // 运行：node tests/e2e/pack-hub.mjs
 import puppeteer from 'puppeteer-core';
 import { spawn, spawnSync } from 'node:child_process';
+import net from 'node:net';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -12,6 +13,15 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const R = { pass: [], fail: [] };
 const ok = (name, cond, extra) => (cond ? R.pass : R.fail).push(name + (extra !== undefined ? ` ${JSON.stringify(extra)}` : ''));
+async function allocatePort() {
+  const server = net.createServer();
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  const port = server.address().port;
+  await new Promise(resolve => server.close(resolve));
+  return port;
+}
+const APP_PORT = await allocatePort();
+const PACK_PORT = await allocatePort();
 
 // ---- 临时夹具 + 构建 ----
 const FIX = await mkdtemp(path.join(tmpdir(), 'esh-packs-e2e-'));
@@ -37,8 +47,8 @@ const build = spawnSync(process.execPath, ['scripts/build-packs.mjs', '--quiz', 
 ok('build-packs', build.status === 0, build.stderr.trim());
 
 // ---- 起服务 ----
-const app = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: '8797', HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
-const packs = spawn(process.execPath, ['scripts/pack-server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: '8798', HOST: '127.0.0.1', DATA_DIR: path.join(FIX, 'dist') }, stdio: ['ignore', 'pipe', 'pipe'] });
+const app = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(APP_PORT), HOST: '127.0.0.1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+const packs = spawn(process.execPath, ['scripts/pack-server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(PACK_PORT), HOST: '127.0.0.1', DATA_DIR: path.join(FIX, 'dist') }, stdio: ['ignore', 'pipe', 'pipe'] });
 app.stderr.on('data', () => {}); packs.stderr.on('data', () => {});
 async function waitUp(url) {
   for (let i = 0; i < 60; i++) {
@@ -47,8 +57,8 @@ async function waitUp(url) {
   }
   return false;
 }
-const upApp = await waitUp('http://127.0.0.1:8797/api/health');
-const upPacks = await waitUp('http://127.0.0.1:8798/packs-manifest.json');
+const upApp = await waitUp(`http://127.0.0.1:${APP_PORT}/api/health`);
+const upPacks = await waitUp(`http://127.0.0.1:${PACK_PORT}/packs-manifest.json`);
 ok('servers-up', upApp && upPacks);
 
 const browser = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new', args: ['--no-sandbox'] });
@@ -59,8 +69,8 @@ let offlinePhase = false;
 page.on('console', m => { if (m.type() === 'error' && !offlinePhase) errors.push(m.text()); });
 page.on('pageerror', e => errors.push('pageerror: ' + e.message));
 page.on('dialog', d => d.accept());
-const BASE = 'http://127.0.0.1:8797/';
-const PACKS = 'http://127.0.0.1:8798';
+const BASE = `http://127.0.0.1:${APP_PORT}/`;
+const PACKS = `http://127.0.0.1:${PACK_PORT}`;
 
 const lsSize = () => page.evaluate(() => JSON.stringify(localStorage).length);
 const idb = fn => page.evaluate(async (src) => {

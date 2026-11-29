@@ -16,6 +16,13 @@
 import express from 'express';
 import { checkSameOrigin, assertSafeLlmUrl } from './net-guard.js';
 
+function redactLlmError(error, apiKey) {
+  let message = String(error?.message || error || '未知错误');
+  message = message.replace(/\bBearer\s+[^\s,;]+/gi, 'Bearer [已脱敏]');
+  if (apiKey) message = message.split(String(apiKey)).join('[已脱敏]');
+  return message;
+}
+
 function tutorOriginGuard(req, res) {
   if (!checkSameOrigin(req)) {
     res.status(403).json({ error: '请从本工作台发起辅助学习请求。' });
@@ -49,6 +56,7 @@ async function quizChat(llm, messages, { temperature = 0.4, maxTokens = 2600 } =
   try {
     const res = await fetch(url, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${llm.apiKey}` },
       signal: ctrl.signal,
       body: JSON.stringify({ model: llm.model, messages, temperature, max_tokens: maxTokens })
@@ -88,7 +96,7 @@ const HINT_SYS = `你是苏格拉底式学习教练。学生正在做一道题�
 - 中文回答，2-4 句话，语气鼓励、简洁；
 - 若学生已作答且错误，可点出其思路中第一个偏差，但仍不剧透答案。`;
 
-function quizFriendlyError(e) {
+function quizFriendlyError(e, apiKey) {
   if (e?.name === 'AbortError') return '模型请求超时，请重试。';
   const code = e?.cause?.code || '';
   if (e?.message === 'fetch failed' || code) {
@@ -97,10 +105,11 @@ function quizFriendlyError(e) {
     if (code === 'CERT_HAS_EXPIRED' || code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE') return '模型服务 TLS 证书校验失败。';
     return '无法连接模型服务，请检查 baseUrl 与网络。';
   }
-  return e?.message || '未知错误';
+  return redactLlmError(e?.message || '未知错误', apiKey);
 }
 
 async function quizGenerate(req, res) {
+  if (!tutorOriginGuard(req, res)) return;
   const { llm, text, count = 5, types = ['single', 'judge'], difficulty = '进阶' } = req.body || {};
   if (!await llmUrlGuard(res, llm?.baseUrl)) return;
   if (!quizValidLlm(llm)) return res.status(400).json({ error: '缺少有效模型配置（baseUrl / apiKey / model）。请在主工作台配置后重试。' });
@@ -118,11 +127,12 @@ async function quizGenerate(req, res) {
     if (!Array.isArray(questions) || !questions.length) return res.status(502).json({ error: '模型未生成有效题目，请重试。' });
     res.json({ questions: questions.slice(0, n) });
   } catch (e) {
-    res.status(502).json({ error: quizFriendlyError(e) });
+    res.status(502).json({ error: quizFriendlyError(e, llm?.apiKey) });
   }
 }
 
 async function quizHint(req, res) {
+  if (!tutorOriginGuard(req, res)) return;
   const { llm, question, myAnswer } = req.body || {};
   if (!await llmUrlGuard(res, llm?.baseUrl)) return;
   if (!quizValidLlm(llm)) return res.status(400).json({ error: '缺少有效模型配置（baseUrl / apiKey / model）。请在主工作台配置后重试。' });
@@ -135,7 +145,7 @@ async function quizHint(req, res) {
     ], { temperature: 0.5, maxTokens: 500 });
     res.json({ hint });
   } catch (e) {
-    res.status(502).json({ error: quizFriendlyError(e) });
+    res.status(502).json({ error: quizFriendlyError(e, llm?.apiKey) });
   }
 }
 
@@ -151,6 +161,7 @@ const CHECK_DRAFT_SYS = `你是循证学习工作台的草稿批改助教。学�
 严禁直接给出最终答案、完整解法或选项字母。中文回答，150-300 字，分「步骤诊断」「易错点」「下一步启发」三段。若图片空白或与题目无关，如实说明并请学生补充演算。`;
 
 async function quizCheckDraft(req, res) {
+  if (!tutorOriginGuard(req, res)) return;
   const { llm, question, imageDataUrl, textDraft } = req.body || {};
   if (!await llmUrlGuard(res, llm?.baseUrl)) return;
   if (!quizValidLlm(llm)) {
@@ -179,6 +190,7 @@ async function quizCheckDraft(req, res) {
   try {
     const upstream = await fetch(url, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${llm.apiKey}` },
       signal: ctrl.signal,
       body: JSON.stringify({
@@ -201,7 +213,7 @@ async function quizCheckDraft(req, res) {
       }
       let msg = `上游模型服务返回 HTTP ${upstream.status}`;
       try { msg = JSON.parse(errText)?.error?.message || msg; } catch { /* 保留默认 */ }
-      return res.status(502).json({ error: msg });
+      return res.status(502).json({ error: redactLlmError(msg, llm.apiKey) });
     }
     const data = await upstream.json().catch(() => ({}));
     const content = data?.choices?.[0]?.message?.content;
@@ -210,7 +222,7 @@ async function quizCheckDraft(req, res) {
     }
     res.json({ feedback: content.trim() });
   } catch (e) {
-    res.status(502).json({ error: quizFriendlyError(e) });
+    res.status(502).json({ error: quizFriendlyError(e, llm?.apiKey) });
   } finally {
     clearTimeout(timer);
   }
@@ -219,9 +231,16 @@ async function quizCheckDraft(req, res) {
 /* ================= vocab-module：/api/vocab/assist、/api/writing/evaluate ================= */
 
 function vocabResolveLlm(bodyLlm) {
-  const baseUrl = (bodyLlm?.baseUrl || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
-  const apiKey = bodyLlm?.apiKey || process.env.OPENAI_API_KEY || '';
-  const model = bodyLlm?.model || process.env.OPENAI_MODEL || '';
+  const customBaseUrl = typeof bodyLlm?.baseUrl === 'string' ? bodyLlm.baseUrl.trim() : '';
+  if (customBaseUrl) {
+    const apiKey = typeof bodyLlm?.apiKey === 'string' ? bodyLlm.apiKey.trim() : '';
+    const model = typeof bodyLlm?.model === 'string' ? bodyLlm.model.trim() : '';
+    if (!apiKey || !model) return null;
+    return { baseUrl: customBaseUrl.replace(/\/+$/, ''), apiKey, model };
+  }
+  const baseUrl = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
+  const apiKey = process.env.OPENAI_API_KEY || '';
+  const model = process.env.OPENAI_MODEL || '';
   if (!apiKey || !model) return null;
   return { baseUrl, apiKey, model };
 }
@@ -232,6 +251,7 @@ async function vocabChat(llm, system, user, { json = false, timeoutMs = 90000 } 
   try {
     const res = await fetch(`${llm.baseUrl}/chat/completions`, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${llm.apiKey}` },
       body: JSON.stringify({
         model: llm.model,
@@ -282,8 +302,8 @@ const WRITING_SYSTEM = `你是中国大学英语四、六级(CET-4/CET-6)与考�
 sentence_edits 给 3–5 条（作文极短或几乎无错时可少于 3 条），优先挑语法错误、中式表达与可升级句式；original 必须逐字来自学习者作文，improved 必须是完整句子。
 评分依据：切题度与论据充分性、结构清晰连贯、词汇丰富准确、语法正确与句式多样、词数达标(以用户消息中给出的级别要求为准)。跑题、词数严重不足、语言支离破碎、大量基础语法错误时 score 应较低(≤50)；作文为空或几乎无有效内容时 score 应很低(≤20)。只输出 JSON，不要任何解释或前后缀文字。`;
 
-function vocabErrorReply(res, err) {
-  const msg = err?.name === 'AbortError' ? '模型请求超时' : (err?.message || '服务器内部错误');
+function vocabErrorReply(res, err, apiKey) {
+  const msg = err?.name === 'AbortError' ? '模型请求超时' : redactLlmError(err?.message || '服务器内部错误', apiKey);
   res.status(500).json({ error: msg });
 }
 
@@ -295,6 +315,7 @@ const WRITING_LEVEL_RANGES = {
 };
 
 async function writingEvaluate(req, res) {
+  if (!tutorOriginGuard(req, res)) return;
   try {
     const body = req.body || {};
     const text = String(body.text || '').slice(0, 8000);
@@ -321,13 +342,14 @@ async function writingEvaluate(req, res) {
       .map(e => ({ original: e.original.slice(0, 600), issue: String(e.issue || '').slice(0, 300), improved: e.improved.slice(0, 600) }));
     res.json(parsed);
   } catch (err) {
-    vocabErrorReply(res, err);
+    vocabErrorReply(res, err, req.body?.llm?.apiKey || process.env.OPENAI_API_KEY);
   }
 }
 
 const ASSIST_SYSTEM = '你是「四六级学习工作台」的辅助学习导师，用简体中文回答，简洁、可执行、不超过 300 字。不要输出任何密钥或无关内容。';
 
 async function vocabAssist(req, res) {
+  if (!tutorOriginGuard(req, res)) return;
   try {
     const body = req.body || {};
     if (!await llmUrlGuard(res, body.llm?.baseUrl || process.env.OPENAI_BASE_URL)) return;
@@ -357,7 +379,7 @@ async function vocabAssist(req, res) {
     const answer = await vocabChat(llm, ASSIST_SYSTEM, user);
     res.json({ answer });
   } catch (err) {
-    vocabErrorReply(res, err);
+    vocabErrorReply(res, err, req.body?.llm?.apiKey || process.env.OPENAI_API_KEY);
   }
 }
 
@@ -585,6 +607,7 @@ async function tutorTurn(body) {
 
   let res = await fetch(url, {
     method: 'POST',
+    redirect: 'error',
     headers: {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${llmConfig.apiKey}`,
@@ -605,17 +628,18 @@ async function tutorTurn(body) {
       apiMessages = buildTutorMessages(systemPrompt, messages, userText, null);
       res = await fetch(url, {
         method: 'POST',
+        redirect: 'error',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${llmConfig.apiKey}` },
         body: JSON.stringify({ model: llmConfig.model || 'gpt-4o-mini', messages: apiMessages, temperature: 0.7, max_tokens: 1500 }),
       });
     } else {
-      throw new Error(`LLM API ${res.status}: ${errText.slice(0, 200)}`);
+      throw new Error(`LLM API ${res.status}: ${redactLlmError(errText.slice(0, 200), llmConfig.apiKey)}`);
     }
   }
 
   if (!res.ok) {
     const errText = await res.text();
-    throw new Error(`LLM API ${res.status}: ${errText.slice(0, 200)}`);
+    throw new Error(`LLM API ${res.status}: ${redactLlmError(errText.slice(0, 200), llmConfig.apiKey)}`);
   }
 
   const data = await res.json();
@@ -669,6 +693,7 @@ async function tutorTurnStream(req, res) {
       if (withUsage) reqBody.stream_options = { include_usage: true };
       upstream = await fetch(url, {
         method: 'POST',
+        redirect: 'error',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${llmConfig.apiKey}`, Accept: 'text/event-stream' },
         signal: ctrl.signal,
         body: JSON.stringify(reqBody),
@@ -687,7 +712,7 @@ async function tutorTurnStream(req, res) {
       }
       let msg = `上游模型服务返回 HTTP ${upstream.status}`;
       try { msg = JSON.parse(errText)?.error?.message || msg; } catch { /* 保留默认 */ }
-      return res.status(502).json({ error: msg });
+      return res.status(502).json({ error: redactLlmError(msg, llmConfig.apiKey) });
     }
 
     res.writeHead(200, {
@@ -761,10 +786,10 @@ async function tutorTurnStream(req, res) {
     res.end();
   } catch (e) {
     if (res.headersSent) {
-      if (!ctrl.signal.aborted || !req.destroyed) send('error', { error: e?.name === 'AbortError' ? '模型请求超时' : (e?.message || '流式响应中断') });
+      if (!ctrl.signal.aborted || !req.destroyed) send('error', { error: e?.name === 'AbortError' ? '模型请求超时' : redactLlmError(e?.message || '流式响应中断', llmConfig.apiKey) });
       if (!res.writableEnded) res.end();
     } else {
-      res.status(502).json({ error: quizFriendlyError(e) });
+      res.status(502).json({ error: quizFriendlyError(e, llmConfig.apiKey) });
     }
   } finally {
     clearTimeout(timer);
@@ -781,6 +806,7 @@ async function tutorSummarize(body) {
   const baseUrl = llmConfig.baseUrl.replace(/\/$/, '');
   const res = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
+    redirect: 'error',
     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${llmConfig.apiKey}` },
     body: JSON.stringify({
       model: llmConfig.model || 'gpt-4o-mini',
@@ -869,6 +895,7 @@ async function scheduleParseImage(req, res) {
   try {
     const upstream = await fetch(url, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${llm.apiKey}` },
       signal: ctrl.signal,
       body: JSON.stringify({
@@ -891,7 +918,7 @@ async function scheduleParseImage(req, res) {
       }
       let msg = `上游模型服务返回 HTTP ${upstream.status}`;
       try { msg = JSON.parse(errText)?.error?.message || msg; } catch { /* 保留默认 */ }
-      return res.status(502).json({ error: msg });
+      return res.status(502).json({ error: redactLlmError(msg, llm.apiKey) });
     }
     const data = await upstream.json().catch(() => ({}));
     const content = data?.choices?.[0]?.message?.content;
@@ -904,7 +931,7 @@ async function scheduleParseImage(req, res) {
     const courses = arr.map(sanitizeTimetableCourse).filter(Boolean).slice(0, 60);
     res.json({ courses });
   } catch (e) {
-    res.status(502).json({ error: quizFriendlyError(e) });
+    res.status(502).json({ error: quizFriendlyError(e, llm?.apiKey) });
   } finally {
     clearTimeout(timer);
   }
@@ -927,7 +954,7 @@ async function llmTestPing(req, res) {
   try {
     const upstream = await fetch(url, {
       method: 'POST',
-      redirect: 'manual',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${llm.apiKey}` },
       signal: ctrl.signal,
       body: JSON.stringify({
@@ -942,7 +969,7 @@ async function llmTestPing(req, res) {
     if (!upstream.ok) {
       const msg = data?.error?.message || data?.message || `HTTP ${upstream.status}`;
       return res.status(upstream.status >= 400 && upstream.status < 500 ? 400 : 502).json({
-        ok: false, latencyMs, error: `连接失败（${upstream.status}）：${msg}`,
+        ok: false, latencyMs, error: `连接失败（${upstream.status}）：${redactLlmError(msg, llm.apiKey)}`,
       });
     }
     return res.json({
@@ -953,7 +980,7 @@ async function llmTestPing(req, res) {
     });
   } catch (e) {
     const latencyMs = Date.now() - t0;
-    const msg = e?.name === 'AbortError' ? '连接超时（12 秒无响应）' : (e?.message || '无法连接到上游接口');
+    const msg = e?.name === 'AbortError' ? '连接超时（12 秒无响应）' : redactLlmError(e?.message || '无法连接到上游接口', llm.apiKey);
     return res.status(502).json({ ok: false, latencyMs, error: msg });
   } finally {
     clearTimeout(timer);
@@ -977,7 +1004,7 @@ export function mountModulesApi(app) {
     try {
       res.json(await tutorTurn(req.body || {}));
     } catch (e) {
-      res.status(500).json({ error: e.message });
+      res.status(500).json({ error: redactLlmError(e.message, req.body?.llmConfig?.apiKey) });
     }
   });
   app.post('/api/tutor/turn/stream', express.json({ limit: '5mb' }), async (req, res) => {
@@ -990,7 +1017,7 @@ export function mountModulesApi(app) {
     try {
       res.json(await tutorSummarize(req.body || {}));
     } catch (e) {
-      res.status(500).json({ error: e.message });
+      res.status(500).json({ error: redactLlmError(e.message, req.body?.llmConfig?.apiKey) });
     }
   });
 }

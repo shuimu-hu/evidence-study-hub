@@ -37,12 +37,14 @@ function weeksRule(ws) {
   return null;
 }
 
-/** 由课表生成完整 .ics 文本。周次锚点：本周一 − (currentWeek−1)×7 天。 */
+/** 由课表生成完整 .ics 文本。以持久化周次锚点推导第 1 周周一，浏览周次不参与导出。 */
 export function buildIcs(schedule) {
-  const week = schedule.currentWeek || 1;
-  const monday = new Date();
+  const anchorAt = schedule.weekAnchor?.at;
+  const validAnchor = Number.isFinite(anchorAt) && Number.isFinite(new Date(anchorAt).getTime());
+  const anchorWeek = Math.max(1, Math.min(20, Math.round(Number(schedule.weekAnchor?.week) || schedule.currentWeek || 1)));
+  const monday = new Date(validAnchor ? anchorAt : Date.now());
   monday.setHours(0, 0, 0, 0);
-  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7) - (week - 1) * 7);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7) - (anchorWeek - 1) * 7);
   const stamp = utcStamp(new Date());
   const lines = [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//evidence-study-hub//weekly-schedule//CN',

@@ -264,6 +264,7 @@
                   <label class="field-label" for="draft-input">粘贴整段 / 整篇汇报稿（自动拆句，上限 15 句）</label>
                   <textarea id="draft-input" rows="4" maxlength="8000" placeholder="每句以 。！？!?；; 或换行结尾；原文依据来自左栏「原文证据库」或本地材料库。"></textarea>
                 </div>
+                <button id="draft-reuse-left" class="v-btn secondary" type="button" hidden>用左栏已选原文一键自检</button>
                 <div id="draft-import-box" hidden>
                   <div class="v-drop" id="draftDrop" tabindex="0" role="button" aria-label="拖入或点击导入论文 / 汇报稿">
                     <strong>⬆ 拖入或点击导入论文 / 汇报稿</strong>
@@ -520,6 +521,7 @@
         </div>
         <div class="m-actions search-actions">
           <button class="m-btn" id="searchTestAll" type="button">全部测试</button>
+          <button class="m-btn" id="llmCloseSearch" type="button">关闭</button>
           <button class="m-btn primary" id="searchSave" type="button">保存搜索设置</button>
         </div>
         <p class="bk-status" id="searchSettingsStatus" role="status"></p>

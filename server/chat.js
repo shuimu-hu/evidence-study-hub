@@ -3,6 +3,13 @@ import { mountSearchRoutes } from './search-routes.js';
 import { SearchError } from './search-service.js';
 import { checkSameOrigin, assertSafeLlmUrl } from './net-guard.js';
 
+function redactLlmError(error, apiKey) {
+  let message = String(error?.message || error || '未知错误');
+  message = message.replace(/\bBearer\s+[^\s,;]+/gi, 'Bearer [已脱敏]');
+  if (apiKey) message = message.split(String(apiKey)).join('[已脱敏]');
+  return message;
+}
+
 const OPENAI_TOOL = {
   type: 'function',
   function: {
@@ -219,6 +226,7 @@ async function llmChatLoop({ messages, llm, enableTools, onEvent, searchConfig, 
       applyThink(body);
       res = await fetch(url, {
         method: 'POST',
+        redirect: 'error',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${llm.apiKey}` },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(180000),
@@ -332,6 +340,7 @@ function validChatBody(body) {
 export function mountChatRoutes(app) {
   mountSearchRoutes(app);
   app.post('/api/primary-sources', async (req, res) => {
+    if (!checkSameOrigin(req)) return res.status(403).json({ error: '请从本工作台发起检索。' });
     try {
       const report = await searchPrimarySources(req.body || {}, { searchConfig: req.body?.search });
       res.json(report);
@@ -341,6 +350,7 @@ export function mountChatRoutes(app) {
   });
 
   app.post('/api/primary-sources/stream', async (req, res) => {
+    if (!checkSameOrigin(req)) return res.status(403).json({ error: '请从本工作台发起检索。' });
     const send = sseInit(res);
     try {
       const report = await searchPrimarySources(req.body || {}, { onEvent: ev => send('step', ev), searchConfig: req.body?.search });
@@ -352,6 +362,7 @@ export function mountChatRoutes(app) {
   });
 
   app.post('/api/chat', async (req, res) => {
+    if (!checkSameOrigin(req)) return res.status(403).json({ error: '请从本工作台发起对话。' });
     const { messages, llm, enableTools = true, search, scope, date_from, date_to, date_constraint_source } = req.body || {};
     if (!validChatBody(req.body)) {
       return res.status(400).json({ error: '需要 messages 与 llm:{baseUrl,apiKey,model}' });
@@ -363,7 +374,7 @@ export function mountChatRoutes(app) {
       const out = await llmChatLoop({ messages, llm, enableTools, searchConfig: search, toolDefaults: { scope, date_from, date_to, date_constraint_source } });
       res.json(out);
     } catch (e) {
-      res.status(e.status || 502).json({ error: String(e.message || e), code: e.code });
+      res.status(e.status || 502).json({ error: redactLlmError(e, llm?.apiKey), code: e.code });
     }
   });
 
@@ -383,7 +394,7 @@ export function mountChatRoutes(app) {
       const out = await llmChatLoop({ messages, llm, enableTools, onEvent: ev => send('step', ev), searchConfig: search, toolDefaults: { scope, date_from, date_to, date_constraint_source } });
       send('answer', out);
     } catch (e) {
-      send('error', { error: String(e.message || e), code: e.code, status: e.status });
+      send('error', { error: redactLlmError(e, llm?.apiKey), code: e.code, status: e.status });
     }
     res.end();
   });
