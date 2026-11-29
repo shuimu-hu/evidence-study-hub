@@ -44,16 +44,12 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 }
 
 .brand-mark {
-  display: grid;
+  display: block;
   width: 42px;
   height: 42px;
   flex: 0 0 auto;
-  place-items: center;
-  border-radius: 12px;
-  background: var(--ink);
-  color: #fffdf8;
-  font-family: Georgia, "Songti SC", serif;
-  font-size: 21px;
+  object-fit: contain;
+  border-radius: 10px;
 }
 
 .eyebrow, .section-label {
