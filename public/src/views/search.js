@@ -406,21 +406,52 @@ export function initSearch(hub) {
   }
 
   // 用户消息：气泡下方跟随复制 / 编辑操作（参考 DeepSeek 布局），编辑后截断后续对话并重发
-  const COPY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg>';
-  const CHECK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
-  const REFRESH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/></svg>';
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const ICON_PATHS = {
+    copy: [
+      ['rect', { x: '9', y: '9', width: '11', height: '11', rx: '2.5' }],
+      ['path', { d: 'M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15' }],
+    ],
+    check: [
+      ['path', { d: 'm5 12.5 4.5 4.5L19 7.5' }],
+    ],
+    refresh: [
+      ['path', { d: 'M20 11a8 8 0 1 0-2.3 6.3' }],
+      ['path', { d: 'M20 5v6h-6' }],
+    ],
+    edit: [
+      ['path', { d: 'M12 20h9' }],
+      ['path', { d: 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z' }],
+    ],
+  };
+  const ICON_STROKE = { copy: '1.7', check: '2', refresh: '1.8', edit: '1.8' };
+
+  function makeIcon(name) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    const attrs = {
+      viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+      'stroke-width': ICON_STROKE[name], 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+    };
+    Object.entries(attrs).forEach(([key, value]) => svg.setAttribute(key, value));
+    for (const [tag, pathAttrs] of ICON_PATHS[name] || []) {
+      const node = document.createElementNS(SVG_NS, tag);
+      Object.entries(pathAttrs).forEach(([key, value]) => node.setAttribute(key, value));
+      svg.appendChild(node);
+    }
+    return svg;
+  }
 
   function copyButton(text, label) {
     const btn = el('button', undefined, 'msg-act-btn');
     btn.type = 'button';
     btn.title = label;
     btn.setAttribute('aria-label', label);
-    btn.insertAdjacentHTML('afterbegin', COPY_ICON);
+    btn.replaceChildren(makeIcon('copy'));
     btn.addEventListener('click', async () => {
       if (!await copyText(text)) return;
       btn.classList.add('copied');
-      btn.innerHTML = CHECK_ICON;
-      setTimeout(() => { btn.classList.remove('copied'); btn.innerHTML = COPY_ICON; }, 1200);
+      btn.replaceChildren(makeIcon('check'));
+      setTimeout(() => { btn.classList.remove('copied'); btn.replaceChildren(makeIcon('copy')); }, 1200);
     });
     return btn;
   }
@@ -433,7 +464,7 @@ export function initSearch(hub) {
     editBtn.type = 'button';
     editBtn.title = '编辑这条提问并重新发送';
     editBtn.setAttribute('aria-label', '编辑这条提问并重新发送');
-    editBtn.insertAdjacentHTML('afterbegin', hub.ICONS.edit);
+    editBtn.replaceChildren(makeIcon('edit'));
     actions.append(copyButton(text, '复制这条提问'), editBtn);
     msg.append(bubble, actions);
     editBtn.addEventListener('click', () => beginEdit(msg, bubble, index));
@@ -449,9 +480,9 @@ export function initSearch(hub) {
     const actions = el('div', undefined, 'msg-actions assistant-actions');
     const retryBtn = el('button', undefined, 'msg-act-btn');
     retryBtn.type = 'button';
-    retryBtn.title = '重新生成这条回答';
+    retryBtn.title = '重新生成这条回答（将替换其后轮次）';
     retryBtn.setAttribute('aria-label', '重新生成这条回答');
-    retryBtn.insertAdjacentHTML('afterbegin', REFRESH_ICON);
+    retryBtn.replaceChildren(makeIcon('refresh'));
     retryBtn.addEventListener('click', () => regenerateAnswer(index));
     actions.append(copyButton(text, '复制这条回答'), retryBtn);
     bubble.appendChild(actions);
@@ -470,7 +501,7 @@ export function initSearch(hub) {
     if (busy && activeStream) activeStream.invalidated = true;
     if (busy) stopActiveStream('interrupt');
     const live = current();
-    live.messages.length = index;
+    live.messages.length = userIndex + 1;
     save();
     renderMessages(live);
     renderRecent();
@@ -529,6 +560,7 @@ export function initSearch(hub) {
     cancelBtn.addEventListener('click', close);
     sendBtn.addEventListener('click', submit);
     ta.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
       else if (e.key === 'Escape') { e.preventDefault(); close(); }
     });
@@ -561,6 +593,7 @@ export function initSearch(hub) {
       } else if (m.kind === 'search_setup') {
         const bubble = addBubble(m.role, '');
         bubble.appendChild(renderSearchSetup());
+        if (m.failed) addAssistantActions(bubble, chat, index);
       } else if (m.kind === 'stopped') {
         const bubble = addBubble(m.role, '');
         bubble.classList.add('evidence-wrap');
@@ -569,7 +602,11 @@ export function initSearch(hub) {
       } else if (m.role === 'user') {
         messagesEl.appendChild(renderUserMessage(m.text, index));
       } else {
-        addBubble(m.role, m.text);
+        const bubble = addBubble(m.role, m.text);
+        if (m.failed) {
+          bubble.classList.add('evidence-wrap');
+          addAssistantActions(bubble, chat, index);
+        }
       }
     });
     updateTokenStat();
@@ -1223,6 +1260,21 @@ export function initSearch(hub) {
     return { focus: focusEvidence, count: ev.length };
   }
 
+  function renderMath(node) {
+    if (!window.renderMathInElement) return;
+    try {
+      window.renderMathInElement(node, {
+        delimiters: [
+          { left: '\\[', right: '\\]', display: true },
+          { left: '$$', right: '$$', display: true },
+          { left: '\\(', right: '\\)', display: false },
+          { left: '$', right: '$', display: false },
+        ],
+        throwOnError: false, strict: 'ignore', trust: false,
+      });
+    } catch { /* 公式渲染失败不阻断回答展示 */ }
+  }
+
   // AI 回答 + 行内 [n] 引用胶囊 → 定位下方对应证据卡
   function renderLlmAnswer(bubble, text, toolResults, lastUser) {
     const ans = el('div');
@@ -1240,6 +1292,7 @@ export function initSearch(hub) {
         if (idx >= base && idx < base + h.count) { h.focus(idx - base); return; }
       }
     });
+    renderMath(ans);
     return ans;
   }
 
@@ -1307,7 +1360,8 @@ export function initSearch(hub) {
         if (!run.invalidated) pushAssistant(chat, { role: 'assistant', kind: 'stopped', text: note, steps });
       } else {
         appendFailure(bubble, e);
-        pushAssistant(chat, { role: 'assistant', kind: e.code === 'search_not_configured' ? 'search_setup' : 'text', text: failText(e) });
+        pushAssistant(chat, { role: 'assistant', kind: e.code === 'search_not_configured' ? 'search_setup' : 'text', failed: true, text: failText(e) });
+        addAssistantActions(bubble, chat, chat.messages.length - 1);
       }
     } finally {
       if (activeStream === run) { activeStream = null; busy = false; syncStopBtn(); }
@@ -1329,10 +1383,12 @@ export function initSearch(hub) {
     let out = null;
     const lastUser = [...chat.messages].reverse().find(m => m.role === 'user')?.text || '';
     try {
-      const messages = chat.messages.map(m => ({
-        role: m.role,
-        content: m.kind === 'evidence' ? (m.report?.text || m.text || '') : (m.text || ''),
-      }));
+      const messages = chat.messages
+        .filter(m => m.kind !== 'stopped')
+        .map(m => ({
+          role: m.role,
+          content: m.kind === 'evidence' ? (m.report?.text || m.text || '') : (m.text || ''),
+        }));
       await streamPost(await apiPath('/api/chat/stream'), { messages, llm: store.profileForTask('fast'), enableTools: true, ...filterParams(lastUser), ...store.searchPayload() }, (ev, data) => {
         if (ev === 'step') { steps.push(data); const s = stepText(data); wl.add(s.status, s.text, data); }
         else if (ev === 'answer') out = data;
@@ -1358,7 +1414,8 @@ export function initSearch(hub) {
         if (!run.invalidated) pushAssistant(chat, { role: 'assistant', kind: 'stopped', text: (out?.answer ? out.answer + '\n' : '') + note, steps, usage: out?.usage || null });
       } else {
         appendFailure(bubble, e);
-        pushAssistant(chat, { role: 'assistant', kind: e.code === 'search_not_configured' ? 'search_setup' : 'text', text: failText(e) });
+        pushAssistant(chat, { role: 'assistant', kind: e.code === 'search_not_configured' ? 'search_setup' : 'text', failed: true, text: failText(e) });
+        addAssistantActions(bubble, chat, chat.messages.length - 1);
       }
     } finally {
       if (activeStream === run) { activeStream = null; busy = false; syncStopBtn(); }
