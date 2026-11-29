@@ -21,11 +21,13 @@ import { mountScratchpad } from './scratchpad.js';
 import { parsePassage, extractLocate, extractTranscript, findLocate, loadHighlights, saveHighlights, mergeRanges } from './reading.js';
 import { slideTabPanels } from '../../src/tab-slide.js';
 import { createTabInk, syncTabInk } from '../../src/tab-ink.js';
+import { readResponseJson, responseError } from '../../src/api.js';
 
 const DELIMS = [
   { left: '\\[', right: '\\]', display: true },
   { left: '$$', right: '$$', display: true },
-  { left: '\\(', right: '\\)', display: false }
+  { left: '\\(', right: '\\)', display: false },
+  { left: '$', right: '$', display: false }
 ];
 
 const katexLoads = new Map();
@@ -90,8 +92,11 @@ function typeset(el) {
 
 function mathParas(text, cls) {
   const box = h('div', { class: cls || '' });
-  String(text || '').split(/\n+/).map(s => s.trim()).filter(Boolean)
-    .forEach(line => box.append(h('p', { text: line })));
+  const parts = String(text || '').split(/(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\])/g);
+  for (const part of parts) {
+    if (/^(\$\$|\\\[)/.test(part)) box.append(h('p', { text: part.trim() }));
+    else part.split(/\n+/).map(s => s.trim()).filter(Boolean).forEach(line => box.append(h('p', { text: line })));
+  }
   typeset(box);
   return box;
 }
@@ -108,9 +113,13 @@ const streakDots = mi => '●'.repeat(mi.streak) + '○'.repeat(Math.max(0, mi.t
 function splitMathSteps(text) {
   const src = String(text || '').trim();
   let hint = '';
-  let body = src;
+  const displayMath = [];
   const hm = src.match(/^【(?:考点|思路|分析)】[^\n]*/);
-  if (hm) { hint = hm[0]; body = src.slice(hm[0].length).trim(); }
+  if (hm) hint = hm[0];
+  let body = (hm ? src.slice(hm[0].length).trim() : src).replace(/(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\])/g, block => {
+    displayMath.push(block);
+    return `\uE000${displayMath.length - 1}\uE000`;
+  });
   let parts = body.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
   if (parts.length < 2) {
     const marked = body.split(/(?=（[1-9一二三四五六]）)|(?=第[一二三四五六1-9]步)|(?=Step\s*[1-9])/i)
@@ -123,13 +132,13 @@ function splitMathSteps(text) {
     for (const line of lines) {
       const cur = groups[groups.length - 1];
       const lastLine = cur ? cur[cur.length - 1] : '';
-      if (/^\$\$/.test(line) && cur && !/^\$\$/.test(lastLine)) groups.push([line]);
+      if (/^(?:\$\$|\uE000)/.test(line) && cur && !/^(?:\$\$|\uE000)/.test(lastLine)) groups.push([line]);
       else if (cur) cur.push(line);
       else groups.push([line]);
     }
     parts = groups.map(g => g.join('\n'));
   }
-  return { hint, steps: parts.filter(Boolean) };
+  return { hint, steps: parts.filter(Boolean).map(part => part.replace(/\uE000(\d+)\uE000/g, (_, index) => displayMath[index])) };
 }
 
 export async function mountQuizModule(rootEl, hooks = {}) {
@@ -1963,6 +1972,10 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     const renderRun = (res, fnName) => {
       runOut.style.display = '';
       runOut.textContent = '';
+      if (res.sandboxError) {
+        runOut.append(h('div', { class: 'qz-code-res-head bad', text: '隔离沙箱不可用：浏览器未能创建或执行 Web Worker。请刷新页面或改用支持 Web Worker 的现代浏览器；代码未在主线程执行。' }));
+        return;
+      }
       if (res.syntaxError) {
         runOut.append(h('div', { class: 'qz-code-res-head bad', text: '语法错误：' + res.syntaxError }));
         return;
@@ -2012,7 +2025,6 @@ export async function mountQuizModule(rootEl, hooks = {}) {
         if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = ''; }
       };
       const finish = res => { if (settled) return; settled = true; cleanup(); renderRun(res, fnName); };
-      const runSync = () => { if (!settled) finish(judgeCode(code, fnName, tests)); };
       try {
         const src = 'const judge = ' + judgeCode.toString() + ';\n' +
           'self.onmessage = e => { const d = e.data; try { self.postMessage(judge(d.code, d.fnName, d.tests)); } catch (err) { self.postMessage({ syntaxError: "判题结果无法序列化：" + (err && err.message || err) }); } };';
@@ -2020,11 +2032,10 @@ export async function mountQuizModule(rootEl, hooks = {}) {
         worker = new Worker(blobUrl);
         timer = setTimeout(() => finish({ timeout: true }), 3000);
         worker.onmessage = e => finish(e.data);
-        worker.onerror = () => { cleanup(); runSync(); };
+        worker.onerror = () => finish({ sandboxError: true });
         worker.postMessage({ code, fnName, tests });
       } catch {
-        cleanup();
-        runSync();
+        finish({ sandboxError: true });
       }
     };
     const headBtns = [
@@ -2639,12 +2650,12 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     const m = openModal({
       title: '复习卡预览 · 独立预览模式',
       body: [
-        h('div', { class: 'qz-notice info', text: '预览模式未连接主工作台：合入 evidence-study-hub 后，此按钮将调用 hooks.onSaveReviewCard(card) 直接写入统一复习卡。以下为本次生成的卡片内容。' }),
+        h('div', { class: 'qz-notice info', text: '当前为独立预览模式，暂时无法直接写入统一复习卡。以下为本次生成的卡片内容。' }),
         h('pre', { class: 'qz-pre', text: JSON.stringify(card, null, 2) })
       ],
       foot: h('button', { class: 'qz-btn primary', onclick: () => m.close() }, '知道了')
     });
-    toast('已模拟保存复习卡（预览模式）', 'info');
+    toast('已生成复习卡预览内容', 'info');
   }
 
   function askTutor(q, opts = {}) {
@@ -2677,12 +2688,12 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     const m = openModal({
       title: '辅助学习追问 · 独立预览模式',
       body: [
-        h('div', { class: 'qz-notice info', text: '预览模式未连接主工作台：合入后此按钮将调用 hooks.onAskTutor(payload)，把题干 + 我的作答 + 解析一键送入「辅助学习」模块。以下为即将发送的载荷。' }),
+        h('div', { class: 'qz-notice info', text: '当前为独立预览模式，暂时无法直接送入「辅助学习」。以下为即将发送的内容。' }),
         h('pre', { class: 'qz-pre', text: JSON.stringify(payload, null, 2) })
       ],
       foot: h('button', { class: 'qz-btn primary', onclick: () => m.close() }, '知道了')
     });
-    toast('已模拟发送到辅助学习（预览模式）', 'info');
+    toast('已生成辅助学习内容预览', 'info');
   }
 
   function getLlm() {
@@ -2695,7 +2706,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
   async function askHint(q, btn) {
     const llm = getLlm();
     if (!llm) {
-      toast('AI 提示需要模型配置：合入主工作台后自动读取（getLlmConfig）。当前可先刷内置题库，或使用「存入复习卡 / 去辅助学习追问」。', 'warn', 4600);
+      toast('AI 提示需要模型配置：请点右上角「模型与工具设置」填写 OpenAI 兼容接口。当前仍可刷内置题库、存入复习卡或去辅助学习追问。', 'warn', 4600);
       return;
     }
     btn.disabled = true;
@@ -2713,9 +2724,11 @@ export async function mountQuizModule(rootEl, hooks = {}) {
           myAnswer: myAnswerText(q, store.getRecord(q.uid))
         })
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      S.hints.set(q.uid, String(data.hint || '').trim() || '（模型未返回提示内容）');
+      const data = await readResponseJson(res, 'AI 提示服务未返回有效 JSON 结果。');
+      if (!res.ok || data?.error) throw responseError(res, data, 'AI 提示服务未返回有效结果。');
+      const hint = typeof data?.hint === 'string' ? data.hint.trim() : '';
+      if (!hint) throw new Error('模型未返回有效提示内容，请重试。');
+      S.hints.set(q.uid, hint);
       renderCard();
       toast('✦ 已生成一步提示（不剧透答案）', 'info');
     } catch (e) {
@@ -2732,7 +2745,7 @@ export async function mountQuizModule(rootEl, hooks = {}) {
     const llm = getLlm();
     const notice = llm
       ? h('div', { class: 'qz-notice info', text: `已读取模型配置：${llm.model}。粘贴讲义或复习卡内容，AI 将生成带解析的客观练习题并自动存为新题库。` })
-      : h('div', { class: 'qz-notice', text: '未检测到模型配置（hooks.getLlmConfig）。合入主工作台后将自动读取外部模型配置；独立预览模式下可先使用内置题库，或点「导入题库」手动建库。' });
+      : h('div', { class: 'qz-notice', text: '未检测到模型配置：请点右上角「模型与工具设置」配置模型。配置前可先使用内置题库或导入题库。' });
     const ta = h('textarea', { class: 'qz-input', rows: '8', placeholder: '粘贴讲义 / 复习卡 / 笔记内容…\n例如：「光合作用分光反应与暗反应：光反应在类囊体薄膜上进行，水光解产生 O₂ 与 [H]……」' });
     const countSel = h('select', { class: 'qz-select' }, ...[3, 5, 8].map(n => h('option', { value: String(n), text: n + ' 题', selected: n === 5 })));
     const diffSel = h('select', { class: 'qz-select' }, ...['基础', '进阶', '挑战'].map((d, i) => h('option', { value: d, text: d, selected: i === 1 })));

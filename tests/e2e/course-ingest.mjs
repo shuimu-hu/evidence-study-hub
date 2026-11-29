@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { extractBvid as extractServerBvid, mountCourseRoutes } from '../../server/course-ingest.js';
 import { buildCourseBundle, buildLocalCourseNote, buildOutlineSectionsFromPages, extractBvid, formatTs, parseTranscript } from '../../public/src/course-ingest.js';
 import { buildMindmapData } from '../../public/modules/tutor/concept-canvas.js';
-import { buildCourseNoteMarkdown, buildCourseSearchIndex, buildLocalEvidenceAnswer, mergeSynthesizedCourseNote, searchCourseEvidence, tokenizeCourseText } from '../../public/modules/tutor/course-workspace.js';
+import { buildCourseNoteMarkdown, buildCourseSearchIndex, buildLocalEvidenceAnswer, formatMindmapMathLabel, mergeSynthesizedCourseNote, searchAiCourseChapters, searchCourseEvidence, tokenizeCourseText } from '../../public/modules/tutor/course-workspace.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const ART = path.join(ROOT, 'artifacts');
@@ -142,6 +142,9 @@ const fallbackMindmap = buildMindmapData({
 });
 const fallbackLabels = fallbackMindmap.branches.find(branch => branch.label === '材料要点')?.children.map(child => child.label) || [];
 ok('node-mindmap-filters-metadata', fallbackLabels.length === 1 && fallbackLabels[0] === '真正需要学习的知识点', fallbackLabels);
+const derivativeMathLabel = String.raw`$f'(x)=\lim_{h\to 0}\frac{f(x+h)-f(x)}{h}$`;
+const readableDerivativeLabel = formatMindmapMathLabel(derivativeMathLabel);
+ok('node-mindmap-math-label-readable', readableDerivativeLabel === "f'(x)=lim_{h→ 0}(f(x+h)-f(x))/(h)" && !/[$\\]/.test(readableDerivativeLabel), readableDerivativeLabel);
 
 const localNote = buildLocalCourseNote({
   meta: { bvid: BV, title: '傅里叶变换', owner: '数学公开课', pages: [{ page: 2, cid: 22, part: '第二节', duration: 600 }] },
@@ -207,7 +210,7 @@ ok('node-old-transcript-kept-with-real-link', buildCourseSearchIndex(oldTranscri
 const mixedMarkdown = buildCourseNoteMarkdown(mixedNote);
 ok('node-markdown-section-source-links', mixedMarkdown.includes('[P2 · 01:35](https://www.bilibili.com/video/' + BV + '?p=2&t=95)') && mixedMarkdown.includes('[P3 · 01:35](https://www.bilibili.com/video/' + BV + '?p=3&t=95)') && mixedMarkdown.includes('P2 导数尖峰表示对应频率分量更强。'));
 const oldOutlineMarkdown = buildCourseNoteMarkdown(oldOutlineNote);
-ok('node-old-outline-markdown-labeled', oldOutlineMarkdown.includes('AI 预习提纲 · 基于分P标题') && oldOutlineMarkdown.includes(`?p=1`) && !oldOutlineMarkdown.includes('?p=1&t=0'));
+ok('node-old-outline-markdown-labeled', oldOutlineMarkdown.includes('公开分P目录（尚未 AI 精编）') && oldOutlineMarkdown.includes(`?p=1`) && !oldOutlineMarkdown.includes('?p=1&t=0'));
 const annotatedMixed = { ...mixedNote, annotations: { [mixedNote.chapters[1].id]: 'P2 精编后批注仍在' } };
 const p2Anchor = mixedNote.sections.find(section => section.page === 2 && section.startSec === 95);
 const mergedModel = mergeSynthesizedCourseNote(annotatedMixed, {
@@ -216,6 +219,43 @@ const mergedModel = mergeSynthesizedCourseNote(annotatedMixed, {
   mindmap: { topic: '模型导图', branches: [] }, glossary: [], reviewCards: [], suggestedQuestions: [],
 });
 ok('node-partial-model-keeps-chapters-and-annotations', mergedModel.chapters.length === 3 && mergedModel.chapters.map(chapter => chapter.id).join('|') === mixedNote.chapters.map(chapter => chapter.id).join('|') && mergedModel.chapters[1].title === '导数模型精编' && mergedModel.annotations[annotatedMixed.chapters[1].id] === 'P2 精编后批注仍在' && mergedModel.mindmap.branches.length === mixedNote.mindmap.branches.length);
+const placeholderBatch = mergeSynthesizedCourseNote(outlineNote, { ...localNote, takeaways: outlineNote.takeaways });
+const secondBatch = mergeSynthesizedCourseNote(placeholderBatch, { ...localNote, takeaways: [...outlineNote.takeaways, '第二批独有AI结论'] });
+const cappedBatch = mergeSynthesizedCourseNote(outlineNote, { ...localNote, takeaways: Array.from({ length: 9 }, (_, index) => `AI结论${index + 1}`) });
+ok('node-batch-takeaways-ignore-placeholders-and-fallback', placeholderBatch.takeaways.slice(0, 2).join('|') === outlineNote.takeaways.join('|') && secondBatch.takeaways.join('|') === '第二批独有AI结论', { placeholder: placeholderBatch.takeaways, second: secondBatch.takeaways });
+ok('node-batch-takeaways-dedupe-cap-eight', cappedBatch.takeaways.length === 8 && cappedBatch.takeaways[7] === 'AI结论8');
+const tenPageNodeMeta = {
+  bvid: BV, title: '多元函数积分学完整课程', owner: '测试教师',
+  pages: Array.from({ length: 10 }, (_, index) => ({ page: index + 1, cid: 300 + index, part: `积分主题 ${index + 1}`, duration: 210 + index })),
+};
+let tenPageNodeNote = buildLocalCourseNote({
+  meta: tenPageNodeMeta, selectedPages: tenPageNodeMeta.pages.map(page => page.page),
+  sections: buildOutlineSectionsFromPages(tenPageNodeMeta, tenPageNodeMeta.pages.map(page => page.page)), sourceMode: 'outline',
+});
+for (let start = 1, batchIndex = 1; start <= 10; start += 3, batchIndex++) {
+  const pages = tenPageNodeMeta.pages.slice(start - 1, start + 2);
+  const chapters = pages.map(page => ({
+    id: `ai-${page.page}`, title: batchIndex === 4 ? '多元函数积分学速通' : `AI 精编 P${page.page}`,
+    page: page.page, startSec: 0, ts: '00:00', keyPoints: [`AI精编P${page.page}核心结论`],
+    formulas: [{ name: `P${page.page}公式`, expr: `f_${page.page}(x)=x` }], pitfalls: [`P${page.page}易错边界`],
+  }));
+  const first = chapters[0];
+  tenPageNodeNote = mergeSynthesizedCourseNote(tenPageNodeNote, {
+    summary: `本批 ${batchIndex} 只处理前几讲`, takeaways: [], chapters,
+    mindmap: { topic: batchIndex === 4 ? '多元函数积分学速通' : tenPageNodeMeta.title, branches: [{ label: first.title, page: first.page, children: [{ label: first.keyPoints[0], children: [] }] }] },
+    glossary: [], reviewCards: [], suggestedQuestions: [], batchIndex, batchTotal: 4,
+  });
+}
+const tenPageNodeBranches = tenPageNodeNote.mindmap.branches;
+ok('node-ten-page-batch-mindmap-no-placeholders', tenPageNodeBranches.length === 10
+  && tenPageNodeBranches.map(branch => branch.page).join(',') === '1,2,3,4,5,6,7,8,9,10'
+  && tenPageNodeBranches.every((branch, index) => JSON.stringify(branch).includes(`AI精编P${index + 1}`))
+  && !/本集主题：|所属课程：|研学指引：/.test(JSON.stringify(tenPageNodeBranches)), tenPageNodeBranches.map(branch => branch.page));
+ok('node-ten-page-batch-mindmap-root-and-summary', tenPageNodeNote.mindmap.topic === tenPageNodeMeta.title
+  && !tenPageNodeNote.summary.includes('本批') && tenPageNodeNote.summary.includes('P1 ') && tenPageNodeNote.summary.includes('P10 '), { topic: tenPageNodeNote.mindmap.topic, summary: tenPageNodeNote.summary });
+const tenPageAiHits = searchAiCourseChapters(tenPageNodeNote, 'P10 公式', 3);
+ok('node-outline-ai-chapter-recall', buildCourseSearchIndex(tenPageNodeNote).size === 0 && tenPageAiHits[0]?.page === 10
+  && tenPageAiHits[0]?.sourceName === 'AI 预习讲义' && tenPageAiHits[0]?.text.includes('非原视频逐字稿'), tenPageAiHits.map(hit => ({ page: hit.page, ref: hit.ref, score: hit.score })));
 const coursewareNote = buildLocalCourseNote({ meta: threePageMeta, selectedPages: [1, 2, 3], sections: [], materials: { 3: { page: 3, name: '积分课件.pdf', ext: 'pdf', text: '积分课件第一段。\n\n积分课件第二段。', timed: false } } });
 ok('node-untimed-courseware-no-video-seconds', coursewareNote.chapters[2].sourceKind === 'courseware' && coursewareNote.chapters[2].ts === '' && coursewareNote.sections.filter(section => section.page === 3).every(section => !section.jumpUrl));
 const coursewareText = coursewareNote.sections.filter(section => section.page === 3).map(section => section.text).join('\n\n');
@@ -245,7 +285,9 @@ const mockFetch = async (url, options) => {
       owner: { name: '数学公开课' },
       duration: 620,
       desc: '公开目录描述'.repeat(100),
-      pages: [
+      pages: mockCourseTitle.includes('十分P')
+        ? Array.from({ length: 10 }, (_, index) => ({ page: index + 1, cid: 200 + index, part: `知识点 ${index + 1}`, duration: 210 + index }))
+        : [
         { page: 1, cid: 101, part: '信号与频率', duration: 210 },
         { page: 2, cid: 102, part: '时域与频域', duration: 220 },
         { page: 3, cid: 103, part: '相位与叠加', duration: 190 },
@@ -306,7 +348,13 @@ const mockedRequests = [];
 const synthesisRequests = [];
 const tutorRequests = [];
 let failNextSynthesis = false;
+let omitSynthesisPages = [];
+let failSynthesisBatch = null;
 let expectedSynthesisFailure = false;
+let expectedTutorFailure = false;
+let failNextTutor = null;
+let synthesisResponseGate;
+const synthesisBatchGates = new Map();
 try {
   browser = await puppeteer.launch({
     executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -316,35 +364,63 @@ try {
   page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900 });
   page.on('console', message => {
-    if (message.type() === 'error' && !(expectedSynthesisFailure && message.text().includes('503'))) consoleErrors.push(message.text());
+    if (message.type() === 'error' && !(expectedSynthesisFailure && message.text().includes('503')) && !(expectedTutorFailure && message.text().includes('502'))) consoleErrors.push(message.text());
   });
   page.on('pageerror', error => consoleErrors.push(`pageerror: ${error.stack || error.message}`));
   page.on('response', response => {
-    if (response.status() >= 400 && !(expectedSynthesisFailure && response.status() === 503 && response.url().endsWith('/api/course/synthesize'))) badResponses.push(`${response.status()} ${response.url()}`);
+    if (response.status() >= 400 && !(expectedSynthesisFailure && response.status() === 503 && response.url().endsWith('/api/course/synthesize')) && !(expectedTutorFailure && response.status() === 502 && response.url().endsWith('/api/tutor/turn/stream'))) badResponses.push(`${response.status()} ${response.url()}`);
   });
   page.on('dialog', dialog => dialog.accept());
   await page.setRequestInterception(true);
-  page.on('request', request => {
+  page.on('request', async request => {
     const pathname = new URL(request.url()).pathname;
     if (pathname === '/api/course/bilibili-meta') {
       mockedRequests.push(request.url());
       return request.respond({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ ...mockMeta.body, title: mockCourseTitle }),
+        body: JSON.stringify({
+          ...mockMeta.body,
+          title: mockCourseTitle,
+          pages: mockCourseTitle.includes('十分P')
+            ? Array.from({ length: 10 }, (_, index) => ({ page: index + 1, cid: 200 + index, part: `知识点 ${index + 1}`, duration: 210 + index }))
+            : mockMeta.body.pages,
+        }),
       });
     }
     if (pathname === '/api/course/synthesize') {
       synthesisRequests.push({ url: request.url(), body: request.postData() || '' });
+      if (synthesisResponseGate) await synthesisResponseGate;
       if (failNextSynthesis) {
         failNextSynthesis = false;
         return request.respond({
           status: 503,
           contentType: 'application/json',
-          body: JSON.stringify({ error: '模型暂时不可用' }),
+          body: JSON.stringify({ error: '模型服务返回 HTTP 401，请检查模型配置。' }),
         });
       }
       const requestBody = JSON.parse(request.postData() || '{}');
+      const batchGate = synthesisBatchGates.get(requestBody.batchIndex);
+      if (batchGate) await batchGate;
+      if (failSynthesisBatch && requestBody.batchIndex === failSynthesisBatch) {
+        return request.respond({
+          status: 503,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: '第 3 批模拟额度耗尽' }),
+        });
+      }
+      const pages = requestBody.pages || [];
+      const chapters = pages.filter(page => !omitSynthesisPages.includes(Number(page.page))).map(page => {
+        const section = (requestBody.sections || []).find(item => Number(item.page) === Number(page.page));
+        return {
+          title: `AI 精编 ${page.part}`, page: page.page, startSec: section?.startSec || 0, ts: section?.ts || '00:00',
+          keyPoints: [`AI精编P${page.page}`], formulas: [], pitfalls: [`P${page.page} 易错点`],
+        };
+      });
+      const branches = chapters.slice(0, 1).map(chapter => ({
+        label: chapter.title, page: chapter.page, startSec: chapter.startSec, ts: chapter.ts,
+        children: [{ label: chapter.keyPoints[0], page: chapter.page, ts: chapter.ts, children: [] }],
+      }));
       return request.respond({
         status: 200,
         contentType: 'application/json',
@@ -354,16 +430,37 @@ try {
           source: 'model',
           style: requestBody.style,
           sourceMode: requestBody.sourceMode,
-          chapters: requestBody.sourceMode === 'outline' ? [] : localNote.chapters,
+          summary: `AI 精编批次 ${requestBody.batchIndex || 1}`,
+          ...(requestBody.batchIndex ? { batchIndex: requestBody.batchIndex, batchTotal: requestBody.batchTotal } : {}),
+          takeaways: requestBody.batchIndex === 2 ? ['第二批独有AI结论'] : [],
+          chapters,
+          mindmap: { topic: requestBody.batchIndex === 4 ? '多元函数积分学速通' : requestBody.title, branches },
+          glossary: chapters.map(chapter => ({ term: `P${chapter.page}术语`, definition: `P${chapter.page}定义`, page: chapter.page, ts: chapter.ts })),
+          suggestedQuestions: chapters.map(chapter => ({ q: `P${chapter.page}追问`, page: chapter.page, ts: chapter.ts })),
+          reviewCards: chapters.map(chapter => ({ title: `P${chapter.page}复习`, front: `P${chapter.page}问题`, back: `P${chapter.page}答案`, page: chapter.page, ts: chapter.ts })),
         }),
       });
     }
     if (pathname === '/api/tutor/turn/stream') {
       const body = request.postData() || '';
       tutorRequests.push({ url: request.url(), body });
+      if (failNextTutor) {
+        const failure = failNextTutor;
+        const streamError = typeof failure === 'object';
+        failNextTutor = null;
+        return request.respond({
+          status: streamError ? 200 : 502,
+          contentType: streamError ? 'text/event-stream; charset=utf-8' : 'application/json',
+          body: streamError
+            ? `event: error\ndata: ${JSON.stringify({ error: failure.error })}\n\n`
+            : JSON.stringify({ error: failure }),
+        });
+      }
       const isEvidenceQuestion = body.includes('只依据参考段落回答');
       const answer = isEvidenceQuestion
-        ? '[P1] [01:35] 频域中的尖峰表示信号在这个频率上特别强。'
+        ? body.includes('AI精编P10')
+          ? '[P10] AI 预习讲义：P10 的核心公式与易错边界已列出（非原视频逐字稿）。'
+          : '[P1] [01:35] 频域中的尖峰表示信号在这个频率上特别强。'
         : '模型追问：请解释频率尖峰为什么代表该频率分量更强。';
       return request.respond({
         status: 200,
@@ -538,7 +635,35 @@ try {
 
   await page.click('[data-course-tab="mindmap"]');
   await page.waitForSelector('.course-ws-map svg');
-  const firstFramePreview = await page.evaluate(() => {
+  const previewLayout = () => page.evaluate(() => {
+    const wrap = document.querySelector('.course-ws-mindmap');
+    const map = document.querySelector('.course-ws-map');
+    const preview = document.querySelector('[data-course-node-preview]');
+    return {
+      hidden: preview?.hidden === true,
+      display: preview ? getComputedStyle(preview).display : '',
+      wrapWidth: wrap?.getBoundingClientRect().width || 0,
+      mapWidth: map?.getBoundingClientRect().width || 0,
+      columns: wrap ? getComputedStyle(wrap).gridTemplateColumns : '',
+    };
+  });
+  const collapsedLayout = await previewLayout();
+  await page.click('.course-ws-map svg g[role="button"]');
+  await page.waitForSelector('[data-course-node-preview]:not([hidden])');
+  const expandedLayout = await previewLayout();
+  await page.click('[aria-label="收起节点速览"]');
+  const buttonCollapsedLayout = await previewLayout();
+  await page.click('.course-ws-map svg g[role="button"]');
+  await page.waitForSelector('[data-course-node-preview]:not([hidden])');
+  await page.click('.course-ws-map .mm-svg-box', { offset: { x: 3, y: 3 } });
+  const blankCollapsedLayout = await previewLayout();
+  await page.click('.course-ws-map svg g[role="button"]');
+  await page.waitForSelector('[data-course-node-preview]:not([hidden])');
+  await page.keyboard.press('Escape');
+  const escapeCollapsedLayout = await previewLayout();
+  await page.click('.course-ws-map svg g[role="button"]');
+  await page.waitForSelector('[data-course-node-preview]:not([hidden])');
+  const previewInteraction = await page.evaluate(() => {
     const preview = document.querySelector('[data-course-node-preview]');
     return {
       text: preview?.textContent?.trim() || '',
@@ -546,7 +671,13 @@ try {
       hasAsk: [...(preview?.querySelectorAll('button') || [])].some(button => button.textContent === '围绕此节点问 AI'),
     };
   });
-  ok('course-mindmap-first-frame-preview', firstFramePreview.text.length > 0 && firstFramePreview.hasTimestamp && firstFramePreview.hasAsk, firstFramePreview);
+  const fullWidth = layout => layout.hidden && layout.display === 'none' && layout.wrapWidth > 0 && Math.abs(layout.wrapWidth - layout.mapWidth) <= 1;
+  ok('course-mindmap-preview-toggle-and-full-width', fullWidth(collapsedLayout) && !expandedLayout.hidden && expandedLayout.mapWidth < expandedLayout.wrapWidth
+    && fullWidth(buttonCollapsedLayout) && fullWidth(blankCollapsedLayout) && fullWidth(escapeCollapsedLayout)
+    && previewInteraction.text.length > 0 && previewInteraction.hasTimestamp && previewInteraction.hasAsk, {
+      collapsed: collapsedLayout, expanded: expandedLayout, buttonCollapsed: buttonCollapsedLayout,
+      blankCollapsed: blankCollapsedLayout, escapeCollapsed: escapeCollapsedLayout, previewInteraction,
+    });
   const mindmapGeometry = await page.evaluate(() => {
     const svg = document.querySelector('.course-ws-map svg');
     const text = svg?.textContent || '';
@@ -565,6 +696,55 @@ try {
   });
   ok('course-mindmap-metadata-free', mindmapGeometry.metadataFree, mindmapGeometry);
   ok('course-mindmap-labels-fit', mindmapGeometry.overflow.length === 0, mindmapGeometry.overflow);
+  const mathMindmap = await page.evaluate(async formula => {
+    const { mountCourseWorkspace } = await import('/modules/tutor/course-workspace.js');
+    const host = document.createElement('div');
+    document.body.append(host);
+    const uiState = { tab: 'mindmap' };
+    const originalRenderMath = window.renderMathInElement;
+    const mathOptions = [];
+    window.renderMathInElement = (element, options) => {
+      mathOptions.push(options);
+      return originalRenderMath(element, options);
+    };
+    const note = {
+      title: '导数定义', summary: '导数定义', source: 'local', sourceMode: 'transcript', style: 'exam',
+      sections: [{ id: 'math-section', page: 1, startSec: 0, ts: '00:00', text: '导数定义', sourceKind: 'subtitle' }],
+      chapters: [{ id: 'math-chapter', title: '导数定义', page: 1, startSec: 0, ts: '00:00', sourceKind: 'subtitle', sectionIds: ['math-section'], keyPoints: [], formulas: [], pitfalls: [] }],
+      mindmap: {
+        topic: '导数定义',
+        branches: [{
+          label: '核心概念', page: 1, startSec: 0, ts: '00:00', sourceKind: 'subtitle',
+          children: [{ label: formula, detail: formula, page: 1, startSec: 0, ts: '00:00', children: [] }],
+        }],
+      },
+      takeaways: [], glossary: [], qa: [], reviewCards: [], annotations: {}, materials: [], pages: [{ page: 1 }],
+    };
+    let workspace;
+    try {
+      workspace = mountCourseWorkspace(host, { id: 'math-mindmap-render', title: note.title, courseNote: note }, {}, uiState);
+      const svg = host.querySelector('.course-ws-map svg');
+      const svgText = svg?.textContent || '';
+      const formulaNode = [...(svg?.querySelectorAll('g[role="button"]') || [])].find(node => node.querySelector('text')?.textContent.includes("f'(x)=lim"));
+      formulaNode?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      const preview = host.querySelector('[data-course-node-preview]');
+      return {
+        sourceFree: !svgText.includes('$') && !svgText.includes('\\frac') && !svgText.includes('\\lim'),
+        hasReadableLabel: svgText.includes("f'(x)=lim") && svgText.includes('→') && svgText.includes('(f(x+h)-f(x))/(h)'),
+        previewVisible: preview?.hidden === false,
+        katexRendered: !!preview?.querySelector('.katex') && !preview.querySelector('.katex-error'),
+        duplicateDetailCount: preview?.querySelectorAll('.course-ws-node-detail').length || 0,
+        originalDetailPreserved: uiState.activeNode?.detail === formula,
+        safeMathOptions: mathOptions.length > 0 && mathOptions.every(options => options.trust === false),
+      };
+    } finally {
+      workspace?.destroy();
+      window.renderMathInElement = originalRenderMath;
+      host.remove();
+    }
+  }, derivativeMathLabel);
+  ok('course-mindmap-math-svg-and-safe-preview', mathMindmap.sourceFree && mathMindmap.hasReadableLabel && mathMindmap.previewVisible
+    && mathMindmap.katexRendered && mathMindmap.duplicateDetailCount === 0 && mathMindmap.originalDetailPreserved && mathMindmap.safeMathOptions, mathMindmap);
 
   const nodeQuestionRequests = tutorRequests.length;
   const nodeAnswerResponse = page.waitForResponse(response => response.url().endsWith('/api/tutor/turn/stream'));
@@ -603,6 +783,40 @@ try {
   await page.waitForFunction(() => document.querySelector('[data-course-tab="lecture"]')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('[data-course-chapter-detail].is-located'));
   ok('course-history-timestamp-locates-chapter', await page.evaluate(() => !!document.querySelector('[data-course-chapter-detail].is-located .course-ws-timestamp')));
 
+  await page.click('[data-course-tab="evidence"]');
+  await page.$eval('.course-ws-question', input => { input.value = '频域尖峰报错后如何解释'; });
+  expectedTutorFailure = true;
+  failNextTutor = '模拟额度耗尽（test-key），请稍后重试';
+  const tutorFailureResponse = page.waitForResponse(response => response.url().endsWith('/api/tutor/turn/stream'));
+  await page.click('[data-action="course-ask"]');
+  await tutorFailureResponse;
+  await page.waitForFunction(() => document.querySelector('[data-course-answer]')?.textContent.includes('AI 问答暂未完成'));
+  expectedTutorFailure = false;
+  const tutorFailure = await page.evaluate(() => {
+    const answer = document.querySelector('[data-course-answer]')?.textContent || '';
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    const session = saved.sessions?.find(item => item.id === saved.activeSessionId);
+    return {
+      answer,
+      hasModel: answer.includes('qa-model'),
+      hasReason: answer.includes('模拟额度耗尽') && answer.includes('请稍后重试'),
+      hasEvidencePrompt: answer.includes('已先列出检索到的讲义依据，可直接重试'),
+      hasEvidence: answer.includes('[P1]') && !!document.querySelector('.course-ws-evidence'),
+      misleadingModelHint: answer.includes('可配置模型获得连贯推导'),
+      leakedKey: answer.includes('test-key'),
+      savedAnswer: session?.courseNote?.qa?.at(-1)?.answer || '',
+    };
+  });
+  ok('course-model-failure-shows-real-reason-and-evidence', tutorFailure.hasModel && tutorFailure.hasReason && tutorFailure.hasEvidencePrompt && tutorFailure.hasEvidence && !tutorFailure.misleadingModelHint && !tutorFailure.leakedKey && tutorFailure.savedAnswer === tutorFailure.answer, tutorFailure);
+
+  const retryResponse = page.waitForResponse(response => response.url().endsWith('/api/tutor/turn/stream'));
+  await page.click('[data-action="course-ask"]');
+  await retryResponse;
+  await page.waitForFunction(() => document.querySelector('[data-course-answer]')?.textContent.includes('[P1]') && !document.querySelector('[data-course-answer]')?.textContent.includes('AI 问答暂未完成'));
+  ok('course-model-failure-can-retry-successfully', true);
+
+  await page.click('[data-course-tab="lecture"]');
+  await page.waitForSelector('.course-ws-annotation-input');
   await page.type('.course-ws-annotation-input', '尖峰口诀：先看频率，再查幅度。');
   ok('course-annotation-auto-persisted', await page.evaluate(() => {
     const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
@@ -656,14 +870,16 @@ try {
   }
   ok('course-workspace-markdown-export', workspaceExported, await readdir(downloadDir));
 
+  await page.click('[data-course-tab="lecture"]');
   failNextSynthesis = true;
   expectedSynthesisFailure = true;
   const fallbackResponse = page.waitForResponse(response => response.url().endsWith('/api/course/synthesize'));
   await page.click('[data-action="course-synthesize"]');
   await fallbackResponse;
-  await page.waitForFunction(() => document.querySelector('.course-workspace')?.textContent.includes('已无缝切换为本地精编'));
+  await page.waitForFunction(() => document.querySelector('.course-ws-synthesis-status')?.textContent.includes('AI 精编失败'));
   expectedSynthesisFailure = false;
-  ok('course-synthesis-local-fallback', await page.evaluate(() => document.querySelector('.course-workspace')?.textContent.includes('本地精编') && document.querySelector('.course-ws-status')?.textContent.includes('模型暂时不可用')));
+  ok('course-synthesis-failure-preserves-current-note', await page.evaluate(() => document.querySelector('.course-ws-synthesis-status')?.textContent.includes('AI 精编失败（qa-model）') && JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions?.find(session => session.id === JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId)?.courseNote?.source === 'model'));
+  ok('course-synthesis-failure-shows-upstream-reason-in-chapter', await page.$eval('.course-ws-synthesis-status', status => status.textContent.includes('HTTP 401')));
 
   await page.setViewport({ width: 1440, height: 900 });
   await page.evaluate(() => document.body.classList.add('light'));
@@ -738,6 +954,10 @@ try {
   const recreateResponse = page.waitForResponse(response => response.url().endsWith('/api/course/bilibili-meta'));
   await page.click('.ph-course-source-row button');
   await recreateResponse;
+  await page.waitForFunction(() => {
+    const action = document.querySelector('#packHubOverlay.open .ph-course-primary');
+    return action && !action.disabled && action.textContent.includes('进入研学工作台');
+  });
   await page.evaluate(() => document.querySelector('.ph-course-primary')?.click());
   await page.waitForFunction(id => {
     const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
@@ -929,6 +1149,11 @@ try {
     const buttons = [...rail.querySelectorAll('.course-ws-chapter')];
     return rail.querySelectorAll('a.course-ws-page-link').length === 0 && buttons.map(button => button.querySelector('.course-ws-chapter-ts')?.textContent).join('|') === 'P1 · 03:30|P2 · 03:40' && buttons.map(button => button.querySelector('.course-ws-chapter-title')?.textContent).join('|') === '信号与频率|时域与频域';
   }));
+  ok('outline-local-placeholder-not-labeled-ai', await page.evaluate(() => document.querySelector('.course-ws-source-meta')?.textContent.includes('公开分P目录（尚未 AI 精编）') && !document.querySelector('.course-workspace')?.textContent.includes('AI 预习提纲')));
+  ok('outline-guide-uses-visible-actions', await page.evaluate(() => {
+    const note = JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions?.find(item => item.courseNote?.sourceMode === 'outline')?.courseNote;
+    return note?.chapters?.[0]?.keyPoints?.some(point => point.includes('点击下方「立即 AI 深度精编本课」') && point.includes('补充字幕 / 课件'));
+  }));
   ok('outline-heading-single-bilibili-link', await page.evaluate(bvid => {
     const heading = document.querySelector('.course-ws-chapter-heading');
     const links = [...heading.querySelectorAll('a.course-ws-page-link')];
@@ -994,7 +1219,7 @@ try {
     document.querySelector('[data-action="course-outline-synthesize"]')?.click();
   });
   await page.waitForSelector('#llmOverlay.open');
-  ok('outline-chapter-ai-cta-no-model-opens-settings', synthesisRequests.length === synthesisBeforeOutline && await page.evaluate(() => document.querySelector('.course-ws-status')?.textContent === '配置模型后即可按分P大纲生成核心公式、定理与导图'), synthesisRequests.length - synthesisBeforeOutline);
+  ok('outline-chapter-ai-cta-no-model-opens-settings', synthesisRequests.length === synthesisBeforeOutline && await page.$eval('.course-ws-synthesis-status', status => status.textContent.includes('配置模型后')), synthesisRequests.length - synthesisBeforeOutline);
   await page.evaluate(() => document.getElementById('llmCancel').click());
   await page.evaluate(async model => {
     const store = await import('/src/store.js');
@@ -1008,8 +1233,9 @@ try {
     if (checkbox && !checkbox.checked) checkbox.click();
   });
   ok('outline-auto-synthesize-checkbox-enabled-before-enter', await page.evaluate(() => document.querySelector('[data-action="course-auto-synthesize"]')?.checked === true));
+  await page.waitForFunction(() => !document.querySelector('.ph-course-primary')?.disabled && document.querySelector('[data-action="course-auto-synthesize"]')?.checked === true);
   const autoSynthesisResponse = page.waitForResponse(response => response.url().endsWith('/api/course/synthesize'));
-  await page.click('.ph-course-primary');
+  await page.evaluate(() => document.querySelector('.ph-course-primary')?.click());
   await autoSynthesisResponse;
   await page.waitForFunction(() => document.querySelector('.course-ws-status')?.textContent.includes('AI 精编完成'));
   const autoCourseId = await page.evaluate(() => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId);
@@ -1025,11 +1251,244 @@ try {
   ok('outline-auto-synthesize-remount-does-not-repeat', synthesisRequests.length === synthesisBeforeOutline + 1, synthesisRequests.length - synthesisBeforeOutline);
   await page.evaluate(() => [...document.querySelectorAll('.course-ws-style')].find(button => button.textContent === '学术严谨')?.click());
   await page.waitForSelector('[data-action="course-outline-synthesize"]');
+  let releaseSynthesisResponse;
+  synthesisResponseGate = new Promise(resolve => { releaseSynthesisResponse = resolve; });
   const ctaSynthesisResponse = page.waitForResponse(response => response.url().endsWith('/api/course/synthesize'));
-  await page.click('[data-action="course-outline-synthesize"]');
+  try {
+    await page.click('[data-action="course-outline-synthesize"]');
+    ok('outline-chapter-ai-shows-progress-while-request-is-pending', await page.evaluate(() =>
+      document.querySelector('[data-action="course-outline-synthesize"]')?.disabled
+      && document.querySelector('.course-ws-synthesis-status')?.textContent.includes('正在根据分 P 目录')));
+  } finally {
+    releaseSynthesisResponse();
+    synthesisResponseGate = null;
+  }
   await ctaSynthesisResponse;
-  await page.waitForFunction(() => document.querySelector('.course-ws-status')?.textContent.includes('AI 精编完成'));
+  await page.waitForFunction(() => document.querySelector('.course-ws-synthesis-status')?.textContent.includes('AI 精编完成'));
   ok('outline-chapter-ai-cta-triggers-synthesis', synthesisRequests.length === synthesisBeforeOutline + 2 && JSON.parse(synthesisRequests.at(-1).body).sourceMode === 'outline' && await page.evaluate(() => !document.querySelector('.course-ws-outline-cta')), synthesisRequests.length - synthesisBeforeOutline);
+
+  const openTenPageOutline = async title => {
+    mockCourseTitle = title;
+    await page.evaluate(() => document.querySelector('[data-action="open-course-ingest"]')?.click());
+    await page.waitForSelector('#packHubOverlay.open .ph-course-source');
+    await page.$eval('.ph-course-title', (input, value) => {
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, title);
+    const response = page.waitForResponse(response => response.url().endsWith('/api/course/bilibili-meta'));
+    await page.click('.ph-course-source-row button');
+    await response;
+    await page.waitForFunction(() => document.querySelectorAll('.ph-course-page input').length === 10);
+    await page.evaluate(async () => {
+      for (let index = 0; index < 10; index++) {
+        const input = [...document.querySelectorAll('.ph-course-page input')].find(item => !item.checked);
+        if (!input) break;
+        input.click();
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      }
+      const checkbox = document.querySelector('[data-action="course-auto-synthesize"]');
+      if (checkbox?.checked) checkbox.click();
+    });
+    await page.waitForFunction(() => [...document.querySelectorAll('.ph-course-page input')].every(input => input.checked) && document.querySelector('.ph-course-primary')?.textContent.includes('10 个分P'));
+    await page.click('.ph-course-primary');
+    await page.waitForFunction(courseTitle => document.querySelector('.course-workspace')?.textContent.includes(courseTitle) && document.querySelectorAll('.course-ws-chapter').length === 10, {}, title);
+  };
+  const savedCoursePages = () => page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    const note = saved.sessions?.find(session => session.id === saved.activeSessionId)?.courseNote;
+    return {
+      aiPages: (note?.chapters || []).filter(chapter => chapter.aiSynthesized === true).map(chapter => chapter.page),
+      localPages: (note?.chapters || []).filter(chapter => chapter.aiSynthesized !== true).map(chapter => chapter.page),
+      annotations: note?.annotations || {},
+    };
+  });
+
+  await openTenPageOutline('十分P纯目录成功课');
+  await page.evaluate(() => {
+    window.__courseBatchProgress = [];
+    const capture = () => {
+      const text = document.querySelector('.course-ws-synthesis-status')?.textContent || '';
+      if (text.includes('正在分批精编') && window.__courseBatchProgress.at(-1) !== text) window.__courseBatchProgress.push(text);
+    };
+    window.__courseBatchObserver = new MutationObserver(capture);
+    window.__courseBatchObserver.observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
+  const tenPageStart = synthesisRequests.length;
+  let releaseBatch;
+  let releaseFourth;
+  try {
+    synthesisBatchGates.set(2, new Promise(resolve => { releaseBatch = resolve; }));
+    synthesisBatchGates.set(4, new Promise(resolve => { releaseFourth = resolve; }));
+    await page.click('[data-action="course-outline-synthesize"]');
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions?.find(session => session.id === JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId)?.courseNote?.chapters?.filter(chapter => chapter.aiSynthesized).length === 3, { timeout: 10000 });
+    ok('ten-page-first-batch-persisted-before-second-finishes', await page.evaluate(() => document.querySelector('.course-ws-synthesis-status')?.textContent.includes('正在分批精编（第 2/4 批')), await savedCoursePages());
+    releaseBatch();
+    synthesisBatchGates.delete(2);
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions?.find(session => session.id === JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId)?.courseNote?.chapters?.filter(chapter => chapter.aiSynthesized).length === 9, { timeout: 10000 });
+    ok('ten-page-three-batches-persisted-before-fourth', JSON.stringify((await savedCoursePages()).aiPages) === '[1,2,3,4,5,6,7,8,9]', await savedCoursePages());
+    releaseFourth();
+    synthesisBatchGates.delete(4);
+    await page.waitForFunction(() => document.querySelector('.course-ws-synthesis-status')?.textContent.includes('10/10 章'), { timeout: 15000 });
+  } finally {
+    releaseBatch?.();
+    releaseFourth?.();
+    synthesisBatchGates.clear();
+    synthesisResponseGate = null;
+  }
+  const tenPageRequests = synthesisRequests.slice(tenPageStart).map(item => JSON.parse(item.body));
+  ok('ten-page-exactly-four-3-3-3-1-requests', tenPageRequests.length === 4 && tenPageRequests.map(body => body.pages.map(page => page.page).join(',')).join('|') === '1,2,3|4,5,6|7,8,9|10', tenPageRequests.map(body => body.pages.map(page => page.page)));
+  ok('ten-page-batch-contract-and-progress', tenPageRequests.every((body, index) => body.batchMode === 'chapters' && body.batchIndex === index + 1 && body.batchTotal === 4 && body.sections.every(section => body.pages.some(page => page.page === section.page))) && await page.evaluate(() => ['1/4', '2/4', '3/4', '4/4'].every(label => window.__courseBatchProgress.some(text => text.includes(label)))), await page.evaluate(() => window.__courseBatchProgress));
+  ok('ten-page-all-ai-chapters-persisted', JSON.stringify((await savedCoursePages()).aiPages) === '[1,2,3,4,5,6,7,8,9,10]', await savedCoursePages());
+  ok('ten-page-second-batch-unique-takeaway-persisted', await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    const note = saved.sessions.find(session => session.id === saved.activeSessionId)?.courseNote;
+    return note?.takeaways?.join('|') === '第二批独有AI结论';
+  }), await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    return saved.sessions.find(session => session.id === saved.activeSessionId)?.courseNote?.takeaways;
+  }));
+  ok('ten-page-summary-is-course-wide', await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    const summary = saved.sessions.find(session => session.id === saved.activeSessionId)?.courseNote.summary || '';
+    return summary.startsWith('全课共 10 章') && summary.includes('P1 ') && summary.includes('P10 ') && !/前三讲|本批|批次/.test(summary);
+  }));
+  const tenPageMindmap = await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    const note = saved.sessions.find(session => session.id === saved.activeSessionId)?.courseNote;
+    return {
+      topic: note?.mindmap?.topic,
+      pages: (note?.mindmap?.branches || []).map(branch => branch.page),
+      placeholders: /本集主题：|所属课程：|研学指引：/.test(JSON.stringify(note?.mindmap?.branches || [])),
+      realPoints: (note?.mindmap?.branches || []).every((branch, index) => JSON.stringify(branch).includes(`AI精编P${index + 1}`)),
+    };
+  });
+  ok('ten-page-batch-mindmap-ten-real-branches', tenPageMindmap.topic === '十分P纯目录成功课'
+    && tenPageMindmap.pages.join(',') === '1,2,3,4,5,6,7,8,9,10' && tenPageMindmap.realPoints && !tenPageMindmap.placeholders, tenPageMindmap);
+  await page.click('[data-course-tab="mindmap"]');
+  await page.waitForSelector('.course-ws-map svg');
+  ok('ten-page-batch-mindmap-ui-root-and-no-placeholders', await page.evaluate(() => {
+    const text = document.querySelector('.course-ws-map svg')?.textContent || '';
+    return text.includes('十分P纯目录成功课') && !text.includes('多元函数积分学速通') && !/本集主题：|所属课程：|研学指引：/.test(text);
+  }));
+  const legacyMindmapRender = await page.evaluate(async () => {
+    const { mountCourseWorkspace } = await import('/modules/tutor/course-workspace.js');
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    const note = saved.sessions.find(session => session.id === saved.activeSessionId)?.courseNote;
+    const legacy = {
+      ...note,
+      mindmap: {
+        topic: '错误历史根节点',
+        branches: note.chapters.map(chapter => ({
+          label: chapter.title, page: chapter.page, startSec: chapter.startSec, ts: chapter.ts, sourceKind: chapter.sourceKind,
+          detail: '本集主题：历史占位', children: [{ label: '所属课程：历史占位', children: [{ label: '研学指引：历史占位' }] }],
+        })),
+      },
+    };
+    const host = document.createElement('div');
+    document.body.append(host);
+    mountCourseWorkspace(host, { id: 'legacy-mindmap-render', title: note.title, courseNote: legacy }, { getLlmConfig: () => null }, { tab: 'mindmap' });
+    const text = host.querySelector('svg')?.textContent || '';
+    const result = { rootFixed: text.includes(note.title), placeholders: /本集主题：|所属课程：|研学指引：/.test(text), rebuilt: text.includes('AI精编P10') };
+    host.remove();
+    return result;
+  });
+  ok('ten-page-legacy-placeholder-mindmap-rebuilt-on-render', legacyMindmapRender.rootFixed && legacyMindmapRender.rebuilt && !legacyMindmapRender.placeholders, legacyMindmapRender);
+  await page.click('[data-course-tab="evidence"]');
+  ok('ten-page-outline-ai-evidence-mode-copy', await page.evaluate(() => document.querySelector('.course-ws-ask > .course-ws-muted')?.textContent.includes('当前为分P大纲精编模式：问答将基于 AI 精编讲义章节作答（非原视频逐字稿）')));
+  await page.type('.course-ws-question', 'P10 公式');
+  expectedTutorFailure = true;
+  failNextTutor = { error: '模型只返回了思考过程，正文为空，请重试' };
+  const aiFailureResponse = page.waitForResponse(response => response.url().endsWith('/api/tutor/turn/stream'));
+  await page.click('[data-action="course-ask"]');
+  await aiFailureResponse;
+  await page.waitForFunction(() => document.querySelector('[data-course-answer]')?.textContent.includes('模型只返回了思考过程'));
+  expectedTutorFailure = false;
+  ok('course-ai-note-failure-keeps-real-reason-without-config-hint', await page.evaluate(() => {
+    const answer = document.querySelector('[data-course-answer]')?.textContent || '';
+    return answer.includes('AI 问答暂未完成（qa-model：模型只返回了思考过程，正文为空，请重试）')
+      && answer.includes('[P10]') && !answer.includes('可配置模型获得连贯推导');
+  }));
+  const requestsBeforeAiAsk = tutorRequests.length;
+  const aiAskResponse = page.waitForResponse(response => response.url().endsWith('/api/tutor/turn/stream'));
+  await page.click('[data-action="course-ask"]');
+  await aiAskResponse;
+  await page.waitForFunction(() => document.querySelector('[data-course-answer]')?.textContent.includes('[P10]'));
+  const aiAskRequest = JSON.parse(tutorRequests.at(-1).body);
+  ok('ten-page-outline-ai-ask-streams-with-grounding', tutorRequests.length === requestsBeforeAiAsk + 1
+    && aiAskRequest.context.includes('AI精编P10') && aiAskRequest.context.includes('非原视频逐字稿')
+    && aiAskRequest.userText.includes('只依据参考段落回答') && aiAskRequest.userText.includes('不得捏造原视频原话或时间戳'), aiAskRequest.context.slice(0, 160));
+  ok('ten-page-outline-ai-evidence-and-answer-labels', await page.evaluate(() => {
+    const cards = [...document.querySelectorAll('.course-ws-evidence')];
+    return cards.length === 1 && cards[0].textContent.includes('AI 预习讲义 · P10') && cards[0].textContent.includes('非原视频逐字稿')
+      && !cards[0].querySelector('.course-ws-timestamp') && cards[0].textContent.includes('查看讲义')
+      && document.querySelector('[data-course-answer-source="ai-note"]')?.textContent === '基于 AI 预习讲义回答（未核对逐字稿）';
+  }));
+  await page.evaluate(() => window.__courseBatchObserver?.disconnect());
+
+  await openTenPageOutline('十分P纯目录漏章续跑课');
+  const missingStart = synthesisRequests.length;
+  omitSynthesisPages = [8, 9];
+  await page.click('[data-action="course-synthesize"]');
+  await page.waitForFunction(() => document.querySelector('.course-ws-synthesis-status')?.textContent.includes('已完成 8/10 个分 P，P8、P9 未生成完整'), { timeout: 20000 });
+  const missingState = await savedCoursePages();
+  ok('ten-page-200-with-missing-chapters-is-incomplete', JSON.stringify(missingState.aiPages) === '[1,2,3,4,5,6,7,10]' && JSON.stringify(missingState.localPages) === '[8,9]'
+    && await page.evaluate(() => document.querySelector('[data-action="course-synthesize"]').textContent.includes('继续 AI 精编')), missingState);
+  omitSynthesisPages = [];
+  await page.click('[data-action="course-synthesize"]');
+  await page.waitForFunction(() => document.querySelector('.course-ws-synthesis-status')?.textContent.includes('10/10 章'), { timeout: 15000 });
+  const missingRetryRequests = synthesisRequests.slice(missingStart + 4).map(item => JSON.parse(item.body));
+  ok('ten-page-missing-retry-requests-only-P8-P9', missingRetryRequests.length === 1 && missingRetryRequests[0].pages.map(page => page.page).join(',') === '8,9'
+    && JSON.stringify((await savedCoursePages()).aiPages) === '[1,2,3,4,5,6,7,8,9,10]', missingRetryRequests.map(body => body.pages.map(page => page.page)));
+
+  await openTenPageOutline('十分P漏章后失败续跑课');
+  const combinedStart = synthesisRequests.length;
+  omitSynthesisPages = [8, 9];
+  failSynthesisBatch = 4;
+  expectedSynthesisFailure = true;
+  await page.click('[data-action="course-synthesize"]');
+  await page.waitForFunction(() => document.querySelector('.course-ws-synthesis-status')?.textContent.includes('第 4/4 批') && document.querySelector('.course-ws-synthesis-status')?.textContent.includes('AI 精编失败'), { timeout: 20000 });
+  expectedSynthesisFailure = false;
+  failSynthesisBatch = null;
+  omitSynthesisPages = [];
+  const combinedFailedState = await savedCoursePages();
+  ok('ten-page-failure-keeps-earlier-missing-pages-in-retry-queue', JSON.stringify(combinedFailedState.aiPages) === '[1,2,3,4,5,6,7]'
+    && JSON.stringify(combinedFailedState.localPages) === '[8,9,10]', combinedFailedState);
+  ok('ten-page-combined-failure-status-lists-P8-P9-P10', await page.evaluate(() => {
+    const status = document.querySelector('.course-ws-synthesis-status')?.textContent || '';
+    return status.includes('剩余待补：P8、P9、P10');
+  }));
+  await page.click('[data-action="course-synthesize"]');
+  await page.waitForFunction(() => document.querySelector('.course-ws-synthesis-status')?.textContent.includes('10/10 章'), { timeout: 15000 });
+  const combinedRetryRequests = synthesisRequests.slice(combinedStart + 4).map(item => JSON.parse(item.body));
+  ok('ten-page-combined-retry-requests-P8-P9-P10', combinedRetryRequests.length === 1 && combinedRetryRequests[0].pages.map(page => page.page).join(',') === '8,9,10'
+    && JSON.stringify((await savedCoursePages()).aiPages) === '[1,2,3,4,5,6,7,8,9,10]', combinedRetryRequests.map(body => body.pages.map(page => page.page)));
+
+  await openTenPageOutline('十分P纯目录失败续跑课');
+  await page.$eval('.course-ws-annotation-input', input => {
+    input.value = '失败续跑不能丢的批注';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const failedStart = synthesisRequests.length;
+  failSynthesisBatch = 3;
+  expectedSynthesisFailure = true;
+  await page.click('[data-action="course-outline-synthesize"]');
+  await page.waitForFunction(() => document.querySelector('.course-ws-synthesis-status')?.textContent.includes('第 3/4 批') && document.querySelector('.course-ws-synthesis-status')?.textContent.includes('AI 精编失败'), { timeout: 15000 });
+  expectedSynthesisFailure = false;
+  failSynthesisBatch = null;
+  const failedState = await savedCoursePages();
+  ok('ten-page-third-batch-failure-stops-and-keeps-first-two', synthesisRequests.length === failedStart + 3 && JSON.stringify(failedState.aiPages) === '[1,2,3,4,5,6]' && JSON.stringify(failedState.localPages) === '[7,8,9,10]' && Object.values(failedState.annotations).includes('失败续跑不能丢的批注'), failedState);
+  ok('ten-page-failure-reason-and-model', await page.evaluate(() => {
+    const status = document.querySelector('.course-ws-synthesis-status')?.textContent || '';
+    return status.includes('模拟额度耗尽') && status.includes('qa-model');
+  }));
+  await page.evaluate(() => [...document.querySelectorAll('.course-ws-chapter')][6]?.click());
+  await page.waitForFunction(() => document.querySelector('.course-ws-source-meta')?.textContent.includes('公开分P目录（尚未 AI 精编）'));
+  ok('ten-page-failed-local-chapter-not-labeled-ai', await page.evaluate(() => !document.querySelector('.course-workspace')?.textContent.includes('AI 预习提纲')));
+  await page.click('[data-action="course-outline-synthesize"]');
+  await page.waitForFunction(() => document.querySelector('.course-ws-synthesis-status')?.textContent.includes('10/10 章'), { timeout: 15000 });
+  const retryRequests = synthesisRequests.slice(failedStart + 3).map(item => JSON.parse(item.body));
+  const retriedState = await savedCoursePages();
+  ok('ten-page-retry-continues-only-remaining-batches', retryRequests.map(body => body.batchIndex).join(',') === '3,4' && retryRequests.map(body => body.pages.map(page => page.page).join(',')).join('|') === '7,8,9|10' && retriedState.aiPages.length === 10 && Object.values(retriedState.annotations).includes('失败续跑不能丢的批注'), retryRequests.map(body => ({ index: body.batchIndex, pages: body.pages.map(page => page.page) })));
 
   await page.click('.tutor-studio-bar [data-action="open-course-ingest"]');
   await page.waitForSelector('#packHubOverlay.open .ph-course-source');
@@ -1037,7 +1496,9 @@ try {
   await page.evaluate(() => document.getElementById('packHubClose').click());
   await page.waitForFunction(() => !document.getElementById('packHubOverlay')?.classList.contains('open'));
 
-  const navigationCourseId = await page.evaluate(() => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId);
+  const navigationCourseId = autoCourseId;
+  await page.evaluate(id => document.querySelector(`[data-session="${id}"]`)?.click(), navigationCourseId);
+  await page.waitForFunction(id => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId === id && !!document.querySelector('.course-workspace'), {}, navigationCourseId);
   const sessionCountBeforeReturn = await page.evaluate(() => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions.length);
   const desktopBackStyle = await page.$eval('[data-action="back-welcome"]', button => {
     const style = getComputedStyle(button);
@@ -1098,7 +1559,8 @@ try {
     { page: 1, cid: 101, part: '信号与频率', duration: 210, cookie: 'discard-page-cookie' },
     { page: 2, cid: 102, part: '时域与频域', duration: 220, headers: { authorization: 'discard' } },
   ];
-  const bridgeMeta = { bvid: BV, title: '扩展桥纯目录', owner: '扩展桥教师', desc: '公开目录', duration: 430, url: 'https://evil.example/steal', pages: bridgePages, selectedPages: [], token: 'discard-token' };
+  const bridgeBvid = 'BV1Q541167Qg';
+  const bridgeMeta = { bvid: bridgeBvid, title: '扩展桥纯目录', owner: '扩展桥教师', desc: '公开目录', duration: 430, url: 'https://evil.example/steal', pages: bridgePages, selectedPages: [], token: 'discard-token' };
   const bridgeUtf8Limits = await page.evaluate(async () => {
     const { sanitizeExtensionCourseImport } = await import('/src/pack-hub.js');
     const sanitize = text => sanitizeExtensionCourseImport({
@@ -1127,18 +1589,32 @@ try {
   ok('extension-bridge-utf8-limit-partial-character', bridgeUtf8Limits.partialBytes === 122879 && bridgeUtf8Limits.partialPreserved && bridgeUtf8Limits.noReplacement, bridgeUtf8Limits);
   const bridgeRequestsBefore = mockedRequests.length;
   const bridgeOutlineAck = await postExtensionImport(bridgeMeta);
-  ok('extension-bridge-valid-outline-ack', bridgeOutlineAck.ok === true && bridgeOutlineAck.bvid === BV && bridgeOutlineAck.origin === await page.evaluate(() => window.location.origin), bridgeOutlineAck);
+  ok('extension-bridge-valid-outline-ack', bridgeOutlineAck.ok === true && bridgeOutlineAck.bvid === bridgeBvid && bridgeOutlineAck.origin === await page.evaluate(() => window.location.origin), bridgeOutlineAck);
   await page.waitForFunction(bvid => {
     const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
     return saved.activeSessionId && saved.sessions?.find(session => session.id === saved.activeSessionId)?.courseNote?.bvid === bvid;
-  }, {}, BV);
+  }, {}, bridgeBvid);
   ok('extension-bridge-outline-local-workspace', await page.evaluate(bvid => {
     const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
     const note = saved.sessions?.find(session => session.id === saved.activeSessionId)?.courseNote;
     return note?.sourceMode === 'outline' && note.pages.map(page => page.page).join(',') === '1,2'
       && note.url === `https://www.bilibili.com/video/${bvid}` && note.materials.length === 0
       && !!document.querySelector('.course-workspace') && !JSON.stringify(note).includes('evil.example') && !JSON.stringify(note).includes('discard-token');
-  }, BV));
+  }, bridgeBvid));
+  const bridgeOutlineSession = await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    return { id: saved.activeSessionId, count: saved.sessions.length };
+  });
+  const bridgeReuseAck = await postExtensionImport({ ...bridgeMeta, title: '扩展桥同 BV 复用', selectedPages: [1] });
+  await page.waitForFunction(({ id, count }) => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    return saved.activeSessionId === id && saved.sessions.length === count;
+  }, {}, bridgeOutlineSession);
+  ok('extension-bridge-same-bvid-reuses-existing-session', bridgeReuseAck.ok === true && await page.evaluate(({ id, bvid }) => {
+    const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
+    const note = saved.sessions?.find(session => session.id === id)?.courseNote;
+    return note?.bvid === bvid && note.title === '扩展桥同 BV 复用' && note.pages.map(page => page.page).join(',') === '1,2';
+  }, { id: bridgeOutlineSession.id, bvid: bridgeBvid }));
   const bridgeSubtitleData = {
     ...bridgeMeta,
     title: '桥'.repeat(260),
@@ -1152,7 +1628,7 @@ try {
     }],
   };
   const bridgeSubtitleAck = await postExtensionImport(bridgeSubtitleData);
-  ok('extension-bridge-valid-subtitle-ack', bridgeSubtitleAck.ok === true && bridgeSubtitleAck.bvid === BV, bridgeSubtitleAck);
+  ok('extension-bridge-valid-subtitle-ack', bridgeSubtitleAck.ok === true && bridgeSubtitleAck.bvid === bridgeBvid, bridgeSubtitleAck);
   await page.waitForFunction(() => {
     const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
     return saved.sessions?.find(session => session.id === saved.activeSessionId)?.courseNote?.sections?.some(section => section.sourceKind === 'subtitle' && section.startSec === 95);
@@ -1175,7 +1651,7 @@ try {
   ok('extension-bridge-subtitle-parsed-and-whitelisted', bridgeSubtitleNote.note?.title.length <= 160 && bridgeSubtitleNote.note.owner.length <= 120
     && bridgeSubtitleNote.note.sections.some(section => section.ts === '01:35' && section.hasTime === true)
     && bridgeSubtitleNote.note.materials[0].name.length <= 120 && bridgeSubtitleNote.note.materials[0].sections.length === 3
-    && bridgeSubtitleNote.note.url === `https://www.bilibili.com/video/${BV}` && bridgeSubtitleNote.forbiddenKeys.length === 0
+    && bridgeSubtitleNote.note.url === `https://www.bilibili.com/video/${bridgeBvid}` && bridgeSubtitleNote.forbiddenKeys.length === 0
     && !JSON.stringify(bridgeSubtitleNote.note).includes('discard-'), { title: bridgeSubtitleNote.note?.title.length, forbiddenKeys: bridgeSubtitleNote.forbiddenKeys });
   const bridgeSessionCount = await page.evaluate(() => JSON.parse(localStorage.getItem('tutor-module-state') || '{}').sessions.length);
   const bridgeUpdateAck = await postExtensionImport({
@@ -1231,7 +1707,7 @@ try {
 
   ok('zero-console-errors', consoleErrors.length === 0, [...new Set(consoleErrors)]);
   ok('zero-4xx-5xx', badResponses.length === 0, [...new Set(badResponses)]);
-  ok('browser-api-mocked', mockedRequests.length === 3, mockedRequests.length);
+  ok('browser-api-mocked', mockedRequests.length === 7, mockedRequests.length);
 
   const wave7hSources = await Promise.all([
     'public/modules/tutor/tutor-view.js',
@@ -1243,7 +1719,7 @@ try {
 
   const swText = await (await fetch(BASE + 'sw.js')).text();
   const shellBlock = swText.slice(swText.indexOf('SHELL_ASSETS'), swText.indexOf('];'));
-  ok('sw-course-assets', /VERSION = 'quiz-views-v\d+'/.test(swText) && shellBlock.includes('/src/course-ingest.js') && shellBlock.includes('/modules/tutor/course-workspace.js') && shellBlock.includes('/src/chat-rail.js') && !/[\w-]+\.json/.test(shellBlock));
+  ok('sw-course-assets', swText.includes("const VERSION = 'quiz-views-v40'") && shellBlock.includes('/src/course-ingest.js') && shellBlock.includes('/modules/tutor/course-workspace.js') && shellBlock.includes('/src/chat-rail.js') && !/[\w-]+\.json/.test(shellBlock));
 } catch (error) {
   const failureState = await page?.evaluate(() => ({
     activeSessionId: JSON.parse(localStorage.getItem('tutor-module-state') || '{}').activeSessionId,
@@ -1259,6 +1735,8 @@ try {
     workspaceHeight: document.querySelector('.tutor-course-workspace')?.getBoundingClientRect().height,
     courseStatus: document.querySelector('.ph-course-result')?.textContent,
     previewCount: document.querySelectorAll('.ph-course-preview-item').length,
+    synthesisStatus: document.querySelector('.course-ws-synthesis-status')?.textContent,
+    synthesisButtons: [...document.querySelectorAll('[data-action="course-outline-synthesize"]')].map(button => ({ text: button.textContent, disabled: button.disabled })),
   })).catch(() => null);
   ok('browser-suite-no-exception', false, `${error.stack || error.message}\n${JSON.stringify(failureState)}\n${JSON.stringify(consoleErrors)}`);
 } finally {

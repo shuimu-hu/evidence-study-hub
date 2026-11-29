@@ -8,16 +8,16 @@ export function guardError(message, status = 400) {
 }
 
 // 同源判定：Origin 缺失（非浏览器客户端）放行；Origin: null / 非法 URL 一律拒绝；
-// 反代场景以 x-forwarded-host 优先还真实 Host。
+// 同时严格校验协议与 Host，不信任 x-forwarded-host 覆盖 Host。
 export function checkSameOrigin(req) {
   const origin = req.headers.origin;
   if (origin === undefined) return true;
-  let originHost = '';
-  try { originHost = new URL(String(origin)).host; } catch { return false; }
-  if (!originHost) return false;
-  const fwd = req.headers['x-forwarded-host'];
-  const host = (typeof fwd === 'string' && fwd ? fwd.split(',')[0].trim() : '') || req.headers.host || '';
-  return originHost === host;
+  let originUrl;
+  try { originUrl = new URL(String(origin)); } catch { return false; }
+  if (!originUrl.host) return false;
+  const expectedHost = req.get?.('host') || req.headers?.host;
+  const expectedProtocol = req.protocol ? req.protocol + ':' : (req.socket?.encrypted ? 'https:' : 'http:');
+  return originUrl.protocol === expectedProtocol && originUrl.host === expectedHost;
 }
 
 // 地址分类：loopback（回环）/ blocked（内网、链路本地、元数据等）/ public

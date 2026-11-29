@@ -1,6 +1,6 @@
 // 模块 2：依据核查（左原文证据库 · 右核查审阅台，真实本地材料工作台）
 import { byId, el, safeLink } from '../dom.js';
-import { getJson, postJson } from '../api.js';
+import { getJson, postJson, readResponseJson, responseError } from '../api.js';
 import * as store from '../store.js';
 import { openReviewCardsDialog, askTutor } from './modules.js';
 import { diffClaimRewrite, computeAuditHealth, extractPaperReferences } from './paper-audit.js';
@@ -37,6 +37,7 @@ export function initVerify(hub) {
     fileType: 'paste',
   };
   let claimMode = 'single';
+  let batchSelection = null;
   let config;
   let pending;
   let failure;
@@ -322,8 +323,8 @@ export function initVerify(hub) {
     byId('paste-toggle').disabled = sampleMode;
     byId('mat-lib-toggle').disabled = sampleMode;
     byId('kb-recall').disabled = sampleMode;
-    byId('select-all').disabled = sampleMode;
-    byId('clear-selection').disabled = sampleMode;
+    byId('select-all').disabled = Boolean(sampleMode || pending || pdfLoad || draft.running || live.materialDirty || !live.paragraphs.length);
+    byId('clear-selection').disabled = Boolean(sampleMode || pending || pdfLoad || draft.running || !live.paragraphs.length);
     viewRoot.classList.toggle('sources-collapsed', !sourcesExpanded);
     byId('source-expand').setAttribute('aria-expanded', String(sourcesExpanded));
     byId('source-expand').textContent = sourcesExpanded ? '收起原文' : '展开原文';
@@ -355,13 +356,14 @@ export function initVerify(hub) {
   function updateBatchAvailability() {
     const blocker = getBatchBlocker();
     byId('draft-run').disabled = draft.running || Boolean(blocker);
-    if (!draft.running && !draft.items.length) byId('draft-progress').textContent = blocker || draft.capNote || '';
+    if (!draft.running && (blocker || !draft.items.length)) byId('draft-progress').textContent = blocker || draft.capNote || '';
   }
 
   function getBatchBlocker() {
     if (sampleMode) return '示例中请先退出，再开始整篇核查。';
     if (draft.running) return '';
     if (draftImport) return '正在解析论文，请稍候…';
+    if (live.paragraphs.length > 0 && live.selected.size === 0) return '请先在左栏勾选要审核的原文页/段落。';
     const hasClaims = draft.source === 'paste' ? Boolean(draft.text.trim() || byId('draft-input').value.trim()) : draft.candidates.some(c => c.selected);
     if (!hasClaims) return draft.source === 'paste' ? '输入待核查的句子' : '导入稿件并选中至少一句';
     if (!live.paragraphs.length) return draft.source === 'self' ? '请先导入自己的论文，自动提取原文依据' : '先添加原文';
@@ -382,8 +384,34 @@ export function initVerify(hub) {
       ? '只上传 1 份自己的论文：摘要/结论/讨论 → 候选断言，方法/实验/结果 → 左栏依据'
       : '.pdf / .docx / .md / .txt · 左栏放参考文献 / 实验记录，智能清洗噪点与论断风险识别';
     byId('draft-import-status').textContent = draft.importNote;
+    const reuse = byId('draft-reuse-left');
+    reuse.hidden = !((src === 'paste' && !(draft.text.trim() || byId('draft-input').value.trim()))
+      || (src === 'self' && !draft.candidates.length)) || live.selected.size < 3;
+    reuse.disabled = Boolean(sampleMode || draft.running || draftImport || pdfLoad || live.materialDirty);
     renderDraftCandidates();
     renderRefPanel();
+  }
+
+  async function reuseLeftForSelfAudit() {
+    if (sampleMode || draft.running || draftImport || pdfLoad || live.materialDirty) return;
+    const paragraphs = live.paragraphs.filter(p => live.selected.has(p.id));
+    if (paragraphs.length < 3) {
+      byId('draft-progress').textContent = '请先在左栏勾选至少 3 页/段原文，再一键自检。';
+      return;
+    }
+    if (draft.source !== 'self') setDraftSource('self');
+    draft.importNote = `正在复用左栏已选 ${paragraphs.length} 段原文，拆分论断与依据…`;
+    render();
+    await applyDraftPaper(paragraphs, live.pdfName || '左栏已选原文', live.fileType || 'paste', pdfDoc);
+  }
+
+  function syncLeftReferences() {
+    if (draft.refs.length || !live.paragraphs.length) return;
+    const refs = extractPaperReferences(live.paragraphs);
+    if (!refs.length) return;
+    draft.refs = refs;
+    draft.refPanelOpen = true;
+    draft.refCheck = { running: false, items: null, summary: null, note: '' };
   }
 
   // ---- Scite.ai 级参考文献真实性 & 撤稿体检面板 ----
@@ -589,7 +617,7 @@ export function initVerify(hub) {
     externalCache.clear();
     const refNote = draft.refs.length ? ` 检测到文末参考文献 ${draft.refs.length} 条，可在「参考文献体检」面板核验真实性与撤稿记录。` : '';
     if (!cleaned.paragraphs.length) {
-      releaseDraftDoc(doc);
+      if (doc !== pdfDoc) releaseDraftDoc(doc);
       draft.importNote = '清洗后没有可用正文段落，请检查文件。';
       render();
       return;
@@ -598,14 +626,14 @@ export function initVerify(hub) {
     if (draft.source === 'self') {
       const split = audit.splitPaperForSelfAudit(cleaned.paragraphs);
       if (split.error) {
-        releaseDraftDoc(doc);
+        if (doc !== pdfDoc) releaseDraftDoc(doc);
         draft.importNote = split.error;
         render();
         return;
       }
       stopRequest();
       resetRound();
-      releasePdfDoc();
+      if (doc !== pdfDoc) releasePdfDoc();
       if (doc) pdfDoc = doc;
       live.paragraphs = split.evidenceParas;
       live.selected = defaultPdfSelection(split.evidenceParas);
@@ -689,7 +717,10 @@ export function initVerify(hub) {
         : `无法读取该文件：${error.message || '请确认文件完整。'}`;
       render();
     } finally {
-      if (draftImport === controller) draftImport = null;
+      if (draftImport === controller) {
+        draftImport = null;
+        render();
+      }
     }
   }
 
@@ -725,7 +756,7 @@ export function initVerify(hub) {
     byId('verifyColumns').classList.toggle('is-empty', emptySingle);
     if (!emptySingle) byId('verifyColumns').classList.remove('source-picker-open');
     byId('source-help').textContent = isBatch
-      ? '整篇体检自动为每句召回 Top-4 最相关段落，无需手动勾选。'
+      ? '可勾选参与本次核查的页/段落（默认已选前 40 段）；整篇体检将把全部已选段落送入每句核查，取消勾选会同步从请求中排除。'
       : hasRound
         ? live.round.ids.size === live.paragraphs.length ? '原文已全部纳入本轮判断。' : '勾选新的原文段落，再提交复核。'
         : live.paragraphs.length ? '勾选核查要用的段落，其余段落可留到复核时再提交。' : '还没有原文。拖入文件或粘贴原文后，这里会列出可勾选的依据段落。';
@@ -744,7 +775,7 @@ export function initVerify(hub) {
     }
     const heatMap = paragraphHeat();
     for (const paragraph of live.paragraphs) {
-      const added = live.round?.ids.has(paragraph.id);
+      const added = !isBatch && live.round?.ids.has(paragraph.id);
       const section = el('section', undefined, 'source');
       section.id = `source-${paragraph.id}`;
       section.tabIndex = -1;
@@ -753,13 +784,15 @@ export function initVerify(hub) {
       input.type = 'checkbox';
       input.value = paragraph.id;
       input.checked = Boolean(added) || live.selected.has(paragraph.id);
-      input.disabled = Boolean(added || pending || pdfLoad || isBatch || live.materialDirty || sampleMode);
+      input.disabled = Boolean(added || pending || draft.running || pdfLoad || live.materialDirty || sampleMode);
       input.onchange = () => {
         if (input.checked) live.selected.add(paragraph.id);
         else live.selected.delete(paragraph.id);
         failure = undefined;
         renderButtons();
-        renderFeedback();
+        updateBatchAvailability();
+        renderDraftSource();
+        if (!isBatch) renderFeedback();
       };
       label.append(input, document.createTextNode(paragraph.label));
       if (added) label.append(el('small', '已纳入'));
@@ -1163,6 +1196,21 @@ export function initVerify(hub) {
     return wrap;
   }
 
+  function renderMath(node) {
+    if (!window.renderMathInElement) return;
+    try {
+      window.renderMathInElement(node, {
+        delimiters: [
+          { left: '\\[', right: '\\]', display: true },
+          { left: '$$', right: '$$', display: true },
+          { left: '\\(', right: '\\)', display: false },
+          { left: '$', right: '$', display: false },
+        ],
+        throwOnError: false, strict: 'ignore', trust: false,
+      });
+    } catch { /* 公式渲染失败不阻断核查结论展示 */ }
+  }
+
   function issueBlock(issue, batch = false, paragraphs = live.paragraphs) {
     const item = el(batch ? 'div' : 'article', undefined, `${batch ? 'draft-issue' : 'issue'} tone-${issue.label} issue-content`);
     item.append(el('span', '被核查的原句', 'issue-eyebrow'), el(batch ? 'h4' : 'h3', issue.claim, 'issue-claim'));
@@ -1248,6 +1296,7 @@ export function initVerify(hub) {
       analysis.append(block);
     }
     if (suggestedClaim) analysis.append(suggestionBlock(suggestedClaim, round.claim));
+    renderMath(analysis);
   }
 
   function render() {
@@ -1323,8 +1372,8 @@ export function initVerify(hub) {
         signal: action.controller.signal,
         body: JSON.stringify({ claim, paragraphs, previous, addedIds, llm: store.analyzeLlmConfig('reasoning') }),
       });
-      const raw = await response.json();
-      if (!response.ok || raw?.error) throw new Error(raw?.error || '模型请求失败。');
+      const raw = await readResponseJson(response, '模型核查服务未返回有效 JSON 结果。');
+      if (!response.ok || raw?.error) throw responseError(response, raw, '模型核查请求失败。');
       if (pending !== action) return;
       const response2 = ensureMatches(raw, paragraphs, previous);
       live.round = { response: response2, ids, addedIds, before: previous.length ? previous : null, claim, paragraphs: paragraphs.map(p => ({ ...p })) };
@@ -1509,6 +1558,7 @@ export function initVerify(hub) {
       const skipped = emptyPages ? ` ${emptyPages} 页未提取到文字。需要这些页时，可改用粘贴原文。` : '';
       const capped = live.selected.size !== paragraphs.length ? ` 默认选中前 ${live.selected.size} 段，可调整范围。` : '';
       live.pdfMessage = `已从 ${file.name} 载入 ${paragraphs.length} 段。${skipped}${capped} 点段落旁「查看原页」可对照 PDF 原页面。`;
+      syncLeftReferences();
     } catch (error) {
       if (pdfLoad !== controller) return;
       live.pdfMessage = error.name === 'PasswordException'
@@ -1541,6 +1591,7 @@ export function initVerify(hub) {
     live.pdfName = m.title;
     live.pdfMessage = `已从本地材料库载入「${m.title}」· ${live.paragraphs.length} 段。`;
     live.pasteMessage = '';
+    syncLeftReferences();
     failure = undefined;
     cardMessage = '';
     byId('mat-lib-list').hidden = true;
@@ -1719,6 +1770,7 @@ export function initVerify(hub) {
     live.fileType = isMd ? 'md' : 'txt';
     live.pdfName = file.name;
     live.pdfMessage = `已从 ${file.name} 载入 ${paragraphs.length} 段（${isMd ? '按 Markdown 标题与空行智能分段' : '按空行分段'}）。`;
+    syncLeftReferences();
     render();
   }
 
@@ -1747,6 +1799,7 @@ export function initVerify(hub) {
       live.pdfName = file.name;
       const capped = live.selected.size !== paragraphs.length ? ` 默认选中前 ${live.selected.size} 段，可调整范围。` : '';
       live.pdfMessage = `已从 ${file.name} 载入 ${paragraphs.length} 段（${summary}${kind === 'pptx' ? '，保留页码标记' : ''}）。${capped}可点「存入材料库」。`;
+      syncLeftReferences();
       render();
     } catch (error) {
       live.pdfMessage = `无法解析该文件：${error.message || '请确认文件完整。'}`;
@@ -1802,8 +1855,8 @@ export function initVerify(hub) {
           signal: controller.signal,
           body: JSON.stringify({ claim: item.claim, paragraphs: spec.paragraphs, previous, addedIds: spec.addedIds, llm: store.analyzeLlmConfig('reasoning') }),
         });
-        const raw = await response.json();
-        if (!response.ok || raw?.error) throw new Error(raw?.error || '模型请求失败。');
+        const raw = await readResponseJson(response, '模型核查服务未返回有效 JSON 结果。');
+        if (!response.ok || raw?.error) throw responseError(response, raw, '模型核查请求失败。');
         const response2 = ensureMatches(raw, spec.paragraphs, previous);
         item.rounds.push({ response: response2, ids, addedIds: spec.addedIds, before: previous.length ? previous : null, paragraphs: spec.paragraphs.map(p => ({ ...p })) });
         previous = response2.issues;
@@ -1837,19 +1890,28 @@ export function initVerify(hub) {
       if (!claims.length) { byId('draft-progress').textContent = '请先导入稿件并在候选断言清单勾选至少 1 句（导入后默认勾选 Top 10 高风险句）。'; return; }
       if (claims.length > 15) { claims = claims.slice(0, 15); capNote = '单批上限 15 句，已保留前 15 句。'; }
     }
-    if (!live.paragraphs.length) {
-      byId('draft-progress').textContent = draft.source === 'self'
-        ? '请先导入论文，系统会自动把方法/实验/结果段载入左栏依据。'
-        : '请先在左栏「原文证据库」载入原文，或从本地材料库选择一份材料。';
+    const activeParagraphs = live.selected.size ? live.paragraphs.filter(p => live.selected.has(p.id)) : [];
+    if (!activeParagraphs.length) {
+      byId('draft-progress').textContent = '请先在左栏勾选至少 1 页/段原文';
       return;
     }
     if (!store.llmReady() && config?.configured !== true) { byId('draft-progress').textContent = '整篇体检需要配置模型：请在右上角「模型与工具设置」填写接口。'; return; }
     const specs = claims.map(claim => {
-      const scored = bm25Scores(claim, live.paragraphs).sort((a, b) => b.score - a.score);
-      let top = scored.filter(s => s.score > 0).slice(0, 4);
-      if (!top.length) top = scored.slice(0, 4);
-      const ids = top.map(s => s.id);
-      return { claim, rounds: [{ ids, addedIds: [], paragraphs: live.paragraphs.filter(p => ids.includes(p.id)) }] };
+      const byId = new Map(activeParagraphs.map(paragraph => [paragraph.id, paragraph]));
+      const ranked = bm25Scores(claim, activeParagraphs).sort((a, b) => b.score - a.score);
+      const positive = ranked.filter(item => item.score > 0);
+      const recalled = (positive.length ? positive : ranked).slice(0, 4);
+      const selected = [];
+      let characters = 0;
+      for (const item of recalled) {
+        const paragraph = byId.get(item.id);
+        if (!selected.length || characters + paragraph.text.length <= 60_000) {
+          selected.push(paragraph);
+          characters += paragraph.text.length;
+        }
+      }
+      const ids = selected.map(paragraph => paragraph.id);
+      return { claim, rounds: [{ ids, addedIds: [], paragraphs: selected }] };
     });
     draft.items = specs.map(s => ({ id: 'd' + (++draftSeq), claim: s.claim, spec: s, rounds: [], status: 'idle', error: '', elapsed: 0, expanded: false }));
     draft.running = true;
@@ -2185,6 +2247,7 @@ export function initVerify(hub) {
     });
     if (!shown) list.append(el('p', '当前筛选下没有已完成的条目，可切换「全部」查看。', 'empty'));
     analysis.append(list);
+    renderMath(analysis);
   }
 
   function exportDraftReport() {
@@ -2300,7 +2363,7 @@ export function initVerify(hub) {
   byId('source-expand').addEventListener('click', () => {
     if (locateReturn) { returnFromLocate(); return; }
     sourcesExpanded = !sourcesExpanded;
-    updateSourceExpansion();
+    render();
     if (sourcesExpanded && matchMedia('(max-width: 1024px)').matches) byId('source-list').scrollIntoView({ block: 'start', behavior: 'smooth' });
   });
   byId('draft-back').addEventListener('click', returnToDraftPosition);
@@ -2331,12 +2394,13 @@ export function initVerify(hub) {
     live.paragraphs = texts.map((text, index) => ({
       id: `p${index + 1}`, label: `第 ${index + 1} 段`, text,
     }));
-    live.selected = new Set(live.paragraphs.map(({ id }) => id));
+    live.selected = defaultPdfSelection(live.paragraphs);
     live.materialDirty = false;
     live.fileType = 'paste';
     live.pdfName = '';
     live.pdfMessage = '';
     live.pasteMessage = texts.length ? '' : '请先粘贴原文。';
+    syncLeftReferences();
     render();
   };
   byId('pdf-file').onchange = (event) => {
@@ -2362,15 +2426,15 @@ export function initVerify(hub) {
   });
 
   byId('select-all').onclick = () => {
-    if (sampleMode || pending || pdfLoad || claimMode === 'batch' || live.materialDirty) return;
+    if (sampleMode || pending || pdfLoad || draft.running || live.materialDirty) return;
     for (const p of live.paragraphs) {
-      if (!live.round?.ids.has(p.id)) live.selected.add(p.id);
+      if (claimMode !== 'single' || !live.round?.ids.has(p.id)) live.selected.add(p.id);
     }
     failure = undefined;
     render();
   };
   byId('clear-selection').onclick = () => {
-    if (sampleMode || pending || pdfLoad || claimMode === 'batch') return;
+    if (sampleMode || pending || pdfLoad || draft.running) return;
     live.selected.clear();
     failure = undefined;
     render();
@@ -2380,13 +2444,21 @@ export function initVerify(hub) {
     if (claimMode === next) return;
     if (sampleMode) exitExample();
     if (claimMode === next) return;
+    if (next === 'single' && claimMode === 'batch') {
+      batchSelection = { paragraphs: live.paragraphs, selected: new Set(live.selected) };
+    } else if (next === 'batch') {
+      if (!live.selected.size) {
+        if (batchSelection?.paragraphs === live.paragraphs) live.selected = new Set(batchSelection.selected);
+        else if (live.round) live.selected = new Set(live.round.ids);
+      }
+      batchSelection = null;
+    }
     stopRequest();
     stopDraft();
     stopDraftImport();
     claimMode = next;
     draftNavigation = null;
     draft.activeId = null;
-    if (next === 'batch') draft.items = [];
     cardMessage = '';
     render();
   }
@@ -2399,6 +2471,7 @@ export function initVerify(hub) {
   byId('draft-src-paste').onclick = () => setDraftSource('paste');
   byId('draft-src-paper').onclick = () => setDraftSource('paper');
   byId('draft-src-self').onclick = () => setDraftSource('self');
+  byId('draft-reuse-left').onclick = () => void reuseLeftForSelfAudit();
   byId('draft-cand-top').onclick = () => { draft.candidates.forEach((c, i) => { c.selected = i < 10; }); render(); };
   byId('draft-cand-clear').onclick = () => { draft.candidates.forEach(c => { c.selected = false; }); render(); };
   byId('draft-ai-claims').onclick = () => void aiExtractClaims();

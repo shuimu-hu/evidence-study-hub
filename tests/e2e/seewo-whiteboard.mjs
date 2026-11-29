@@ -1,16 +1,43 @@
 // 迷你希沃白板草稿纸专项验收：胶囊坞 + 超大净空画布 + 矢量整笔擦除 + 箭头 + 激光笔 + 漫游手掌 + 一键全屏
-// 运行：先启动 PORT=8790 node server.mjs，再 node tests/accept-seewo-pad.mjs（不依赖任何真实 API Key）
+// 运行：npm run test:whiteboard（自启临时端口，不依赖任何真实 API Key）
 import puppeteer from 'puppeteer-core';
+import { spawn } from 'node:child_process';
+import net from 'node:net';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-const BASE = 'http://127.0.0.1:8790/';
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+async function allocatePort() {
+  const server = net.createServer();
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  const port = server.address().port;
+  await new Promise(resolve => server.close(resolve));
+  return port;
+}
+const PORT = await allocatePort();
+const BASE = `http://127.0.0.1:${PORT}/`;
 const ART = new URL('../artifacts/', import.meta.url);
+const app = spawn(process.execPath, ['server.mjs'], {
+  cwd: ROOT,
+  env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+app.stderr.on('data', () => {});
+app.stdout.on('data', () => {});
+process.on('exit', () => app.kill());
+async function waitUp() {
+  for (let i = 0; i < 60; i++) {
+    try { if ((await fetch(BASE + 'api/health')).ok) return true; } catch { /* 尚未就绪 */ }
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  return false;
+}
 await mkdir(ART, { recursive: true });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const R = { pass: [], fail: [] };
 const ok = (name, cond, extra) => (cond ? R.pass : R.fail).push(name + (extra !== undefined ? ` ${JSON.stringify(extra)}` : ''));
 
+if (!await waitUp()) throw new Error('Whiteboard test server did not start');
 const browser = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new', args: ['--no-sandbox', '--disable-gpu', '--force-device-scale-factor=1'] });
 const page = await browser.newPage();
 await page.setViewport({ width: 1440, height: 900 });
@@ -285,4 +312,5 @@ R.failCount = R.fail.length;
 await writeFile(new URL('seewo-pad-results.json', ART), JSON.stringify(R, null, 2));
 console.log(JSON.stringify(R, null, 2));
 await browser.close();
+app.kill();
 process.exit(R.fail.length ? 1 : 0);

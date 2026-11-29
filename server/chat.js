@@ -2,6 +2,14 @@ import { searchPrimarySources, TOOL_NAME, TOOL_DESCRIPTION } from './primary/too
 import { mountSearchRoutes } from './search-routes.js';
 import { SearchError } from './search-service.js';
 import { checkSameOrigin, assertSafeLlmUrl } from './net-guard.js';
+import { applyThinkingBudget, classifyCompletionChoice, shouldRetryWithoutThinking } from '../functions/shared/llm-compat.js';
+
+function redactLlmError(error, apiKey) {
+  let message = String(error?.message || error || '未知错误');
+  if (apiKey) message = message.split(String(apiKey)).join('[已脱敏]');
+  message = message.replace(/\bBearer\s+\S+/gi, 'Bearer [已脱敏]');
+  return message.replace(/\bsk-[A-Za-z0-9_-]{6,}/g, '[已脱敏]');
+}
 
 const OPENAI_TOOL = {
   type: 'function',
@@ -178,11 +186,6 @@ async function llmChatLoop({ messages, llm, enableTools, onEvent, searchConfig, 
   if (enableTools) history.unshift({ role: 'system', content: buildSystemPrompt() });
   const thinkLevel = ['off', 'low', 'medium', 'high'].includes(llm.thinking) ? llm.thinking : 'auto';
   let allowThink = true;
-  const applyThink = (body) => {
-    if (thinkLevel === 'auto' || !allowThink) return;
-    if (thinkLevel === 'off') { body.reasoning_effort = 'none'; body.thinking = { type: 'disabled' }; }
-    else body.reasoning_effort = thinkLevel;
-  };
   const toolResults = [];
   const lastUserText = [...messages].reverse().find(message => message.role === 'user')?.content || '';
   const verificationRequired = enableTools && needsPrimaryVerification(lastUserText);
@@ -208,43 +211,54 @@ async function llmChatLoop({ messages, llm, enableTools, onEvent, searchConfig, 
     let res;
     let toolChoiceMode = verificationRequired && iter === 0 ? 'named' : 'auto';
     let toolChoiceFallbacks = 0;
-    for (;;) {
-      const body = { model: llm.model, messages: history };
-      if (enableTools && !forceFinal) {
-        body.tools = [OPENAI_TOOL];
-        body.tool_choice = toolChoiceMode === 'named'
-          ? { type: 'function', function: { name: TOOL_NAME } }
-          : toolChoiceMode;
-      } else body.tool_choice = 'none';
-      applyThink(body);
-      res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${llm.apiKey}` },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(180000),
-      });
-      if (res.ok) break;
-      const detail = (await res.text()).slice(0, 400);
-      if (res.status === 400 && allowThink && thinkLevel !== 'auto' && /reasoning_effort|thinking/i.test(detail)) {
-        allowThink = false;
-        emit({ type: 'llm', phase: 'thinking_fallback' });
-        continue;
-      }
-      if (res.status === 400 && toolChoiceFallbacks < 2 && (typeof body.tool_choice === 'object' || body.tool_choice === 'required') && /tool_choice|tool[_ ]choice|function name|unsupported.*(?:tool|function)|required/i.test(detail)) {
-        const previous = body.tool_choice;
-        toolChoiceMode = previous === 'required' ? 'auto' : 'required';
-        toolChoiceFallbacks++;
-        body.tool_choice = toolChoiceMode;
-        if (body.tool_choice === 'auto' && !verificationPromptAdded) {
-          history.push({ role: 'system', content: '必须先调用 search_primary_sources 工具进行联网核查，不能仅凭模型既有知识回答；如参数不确定，也请先发起检索。' });
-          verificationPromptAdded = true;
+    const thinkingController = new AbortController();
+    const thinkingTimer = setTimeout(() => thinkingController.abort(), 180000);
+    let data;
+    try {
+      for (;;) {
+        const body = { model: llm.model, messages: history };
+        if (enableTools && !forceFinal) {
+          body.tools = [OPENAI_TOOL];
+          body.tool_choice = toolChoiceMode === 'named'
+            ? { type: 'function', function: { name: TOOL_NAME } }
+            : toolChoiceMode;
+        } else body.tool_choice = 'none';
+        if (allowThink) applyThinkingBudget(body, { model: llm.model, thinking: thinkLevel, task: 'chat' });
+        res = await fetch(url, {
+          method: 'POST',
+          redirect: 'error',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${llm.apiKey}` },
+          body: JSON.stringify(body),
+          signal: thinkingController.signal,
+        });
+        if (res.ok) break;
+        const detail = redactLlmError(await res.text(), llm.apiKey).slice(0, 400);
+        if (allowThink && shouldRetryWithoutThinking(res.status, detail, body)) {
+          allowThink = false;
+          emit({ type: 'llm', phase: 'thinking_fallback' });
+          continue;
         }
-        emit({ type: 'llm', phase: 'tool_choice_fallback', from: typeof previous === 'string' ? previous : 'named', to: body.tool_choice });
-        continue;
+        if (res.status === 400 && toolChoiceFallbacks < 2 && (typeof body.tool_choice === 'object' || body.tool_choice === 'required') && /tool_choice|tool[_ ]choice|function name|unsupported.*(?:tool|function)|required/i.test(detail)) {
+          const previous = body.tool_choice;
+          toolChoiceMode = previous === 'required' ? 'auto' : 'required';
+          toolChoiceFallbacks++;
+          body.tool_choice = toolChoiceMode;
+          if (body.tool_choice === 'auto' && !verificationPromptAdded) {
+            history.push({ role: 'system', content: '必须先调用 search_primary_sources 工具进行联网核查，不能仅凭模型既有知识回答；如参数不确定，也请先发起检索。' });
+            verificationPromptAdded = true;
+          }
+          emit({ type: 'llm', phase: 'tool_choice_fallback', from: typeof previous === 'string' ? previous : 'named', to: body.tool_choice });
+          continue;
+        }
+        throw new Error(`LLM 接口 HTTP ${res.status}：${detail}`);
       }
-      throw new Error(`LLM 接口 HTTP ${res.status}：${detail}`);
+      try { data = await res.json(); } catch {
+        if (thinkingController.signal.aborted) throw new Error('模型接口请求超时。');
+        throw new Error('LLM 返回了无效 JSON');
+      }
+    } finally {
+      clearTimeout(thinkingTimer);
     }
-    const data = await res.json();
     const u = realUsage(data.usage);
     if (u) {
       usage = usage || { prompt: 0, completion: 0, total: 0, estimated: false };
@@ -252,7 +266,8 @@ async function llmChatLoop({ messages, llm, enableTools, onEvent, searchConfig, 
       usage.completion += u.completion;
       usage.total += u.total;
     }
-    const msg = data.choices?.[0]?.message;
+    const choice = data.choices?.[0];
+    const msg = choice?.message;
     if (!msg) throw new Error('LLM 返回为空');
     const clean = { role: 'assistant', content: typeof msg.content === 'string' ? msg.content : '' };
     if (msg.tool_calls?.length) clean.tool_calls = msg.tool_calls;
@@ -312,6 +327,10 @@ async function llmChatLoop({ messages, llm, enableTools, onEvent, searchConfig, 
       emit({ type: 'llm', phase: 'verification_retry' });
       continue;
     }
+    if (!msg.tool_calls?.length || forceFinal) {
+      const completion = classifyCompletionChoice(choice);
+      if (!completion.ok) throw Object.assign(new Error(completion.message), { code: completion.code, status: 502 });
+    }
     let answer = msg.content || (toolResults.length ? '已完成检索，但模型未返回最终回答。' : '模型未返回内容。');
     if (verificationRequired && toolResults.length === 0) answer = '【未联网核查】本轮未成功调用检索工具，以下内容仅基于模型既有记忆，**未经一手原文核实**。\n\n' + answer;
     const verification = { verification_required: verificationRequired, verification_attempted: toolCallCount > 0, verification_performed: toolResults.length > 0 };
@@ -332,6 +351,7 @@ function validChatBody(body) {
 export function mountChatRoutes(app) {
   mountSearchRoutes(app);
   app.post('/api/primary-sources', async (req, res) => {
+    if (!checkSameOrigin(req)) return res.status(403).json({ error: '请从本工作台发起检索。' });
     try {
       const report = await searchPrimarySources(req.body || {}, { searchConfig: req.body?.search });
       res.json(report);
@@ -341,6 +361,7 @@ export function mountChatRoutes(app) {
   });
 
   app.post('/api/primary-sources/stream', async (req, res) => {
+    if (!checkSameOrigin(req)) return res.status(403).json({ error: '请从本工作台发起检索。' });
     const send = sseInit(res);
     try {
       const report = await searchPrimarySources(req.body || {}, { onEvent: ev => send('step', ev), searchConfig: req.body?.search });
@@ -352,6 +373,7 @@ export function mountChatRoutes(app) {
   });
 
   app.post('/api/chat', async (req, res) => {
+    if (!checkSameOrigin(req)) return res.status(403).json({ error: '请从本工作台发起对话。' });
     const { messages, llm, enableTools = true, search, scope, date_from, date_to, date_constraint_source } = req.body || {};
     if (!validChatBody(req.body)) {
       return res.status(400).json({ error: '需要 messages 与 llm:{baseUrl,apiKey,model}' });
@@ -363,7 +385,7 @@ export function mountChatRoutes(app) {
       const out = await llmChatLoop({ messages, llm, enableTools, searchConfig: search, toolDefaults: { scope, date_from, date_to, date_constraint_source } });
       res.json(out);
     } catch (e) {
-      res.status(e.status || 502).json({ error: String(e.message || e), code: e.code });
+      res.status(e.status || 502).json({ error: redactLlmError(e, llm?.apiKey), code: e.code });
     }
   });
 
@@ -383,7 +405,7 @@ export function mountChatRoutes(app) {
       const out = await llmChatLoop({ messages, llm, enableTools, onEvent: ev => send('step', ev), searchConfig: search, toolDefaults: { scope, date_from, date_to, date_constraint_source } });
       send('answer', out);
     } catch (e) {
-      send('error', { error: String(e.message || e), code: e.code, status: e.status });
+      send('error', { error: redactLlmError(e, llm?.apiKey), code: e.code, status: e.status });
     }
     res.end();
   });

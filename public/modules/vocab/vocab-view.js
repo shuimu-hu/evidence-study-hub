@@ -11,6 +11,7 @@ import { installWordLookup } from './word-lookup.js';
 import { mountDeepLearning } from './deep-learning.js';
 import { slideTabPanels } from '../../src/tab-slide.js';
 import { createTabInk, syncTabInk } from '../../src/tab-ink.js';
+import { readResponseJson, responseError } from '../../src/api.js';
 
 /* ---------------- 内置范文数据（原创编写，结构参考四六级考纲题材） ---------------- */
 
@@ -1903,6 +1904,14 @@ export function mountVocabModule(rootEl, hooks = {}) {
       return;
     }
     const llm = hooks.getLlmConfig?.() || null;
+    if (!llm) {
+      resultBox.textContent = '';
+      const tip = el('div', 'vc-aitip');
+      tip.appendChild(el('p', null, 'AI 批改暂不可用：尚未配置模型。'));
+      tip.appendChild(el('p', 'vc-muted', '这是可选增强功能。未配置模型不影响挖空背诵、默背打卡与字数自查。可点右上角「模型与工具设置」配置 OpenAI 兼容模型，或继续使用本地背诵与自查功能。'));
+      resultBox.appendChild(tip);
+      return;
+    }
     button.disabled = true;
     resultBox.textContent = '';
     resultBox.appendChild(el('div', 'vc-loading', 'AI 批改中，约需 10–30 秒…'));
@@ -1912,8 +1921,8 @@ export function mountVocabModule(rootEl, hooks = {}) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, level: essay.level, title: essay.title, llm }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+      const data = await readResponseJson(res, 'AI 批改服务未返回有效 JSON 结果。');
+      if (!res.ok || data?.error) throw responseError(res, data, 'AI 批改服务未返回有效结果。');
       renderAiResult(resultBox, data, essay);
       store.saveWritingRecord({ type: 'ai', essayId: essay.id, title: essay.title, level: essay.level, wordCount: countWords(text), score: data.score });
       toast(`批改完成：${data.score} 分（${data.level}）`);
@@ -1921,7 +1930,6 @@ export function mountVocabModule(rootEl, hooks = {}) {
       resultBox.textContent = '';
       const tip = el('div', 'vc-aitip');
       tip.appendChild(el('p', null, `AI 批改暂不可用：${err.message}`));
-      tip.appendChild(el('p', 'vc-muted', '这是可选增强功能。未配置模型不影响挖空背诵、默背打卡与字数自查。可在预览页底部「模型配置」中填入 OpenAI 兼容接口，或在服务端设置环境变量。'));
       resultBox.appendChild(tip);
     } finally {
       button.disabled = false;

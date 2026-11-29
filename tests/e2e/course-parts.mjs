@@ -112,7 +112,7 @@ try {
   };
   for (const number of [1, 3]) {
     await selectChapter(number);
-    ok(`P${number}-directory-only`, await page.$eval('.course-ws-chapter-detail', node => node.textContent.includes('仅目录') && node.textContent.includes('查看分P目录') && node.textContent.includes('AI 预习提纲 · 基于分P标题')));
+    ok(`P${number}-directory-only`, await page.$eval('.course-ws-chapter-detail', node => node.textContent.includes('仅目录') && node.textContent.includes('查看分P目录') && node.textContent.includes('公开分P目录（尚未 AI 精编）')));
   }
   await selectChapter(2);
   const p2Link = await page.evaluate(() => {
@@ -245,11 +245,11 @@ try {
 
   synthesisMode = 'failure';
   await page.click('[data-action="course-synthesize"]');
-  await page.waitForFunction(() => document.querySelector('.course-ws-status')?.textContent.includes('模型暂时不可用'));
+  await page.waitForFunction(() => document.querySelector('.course-ws-status')?.textContent.includes('AI 精编失败'));
   ok('model-failure-keeps-local-evidence', await page.evaluate(id => {
     const saved = JSON.parse(localStorage.getItem('tutor-module-state'));
     const note = saved.sessions.find(item => item.id === id).courseNote;
-    return note.chapters.length === 3 && Object.values(note.annotations).includes('P2 导数批注必须保留') && document.querySelector('.course-workspace').textContent.includes('本地正文和有效引用照常可读');
+    return note.chapters.length === 3 && Object.values(note.annotations).includes('P2 导数批注必须保留') && document.querySelector('.course-workspace').textContent.includes('已保留当前讲义与本地内容');
   }, sessionId));
 
   await page.click('[data-course-tab="lecture"]');
@@ -303,7 +303,7 @@ try {
   await page.reload({ waitUntil: 'networkidle0' });
   await page.click('.nav-item[data-view="learn"]');
   await page.waitForSelector('.course-workspace');
-  ok('old-outline-renders-as-directory', await page.$eval('.course-ws-chapter-detail', node => node.textContent.includes('仅目录') && node.textContent.includes('AI 预习提纲 · 基于分P标题')));
+  ok('old-outline-renders-as-directory', await page.$eval('.course-ws-chapter-detail', node => node.textContent.includes('仅目录') && node.textContent.includes('公开分P目录（尚未 AI 精编）')));
   await page.click('[data-course-tab="evidence"]');
   await page.$eval('.course-ws-question', node => { node.value = ''; node.dispatchEvent(new Event('input', { bubbles: true })); });
   await page.type('.course-ws-question', '极限 分P标题 课程简介');
@@ -314,7 +314,7 @@ try {
     const note = saved.sessions.find(item => item.id === 'legacy-outline-session').courseNote;
     const { buildCourseNoteMarkdown } = await import('/modules/tutor/course-workspace.js');
     const markdown = buildCourseNoteMarkdown(note);
-    return note.qa[0].refs.length === 0 && note.qa[0].answer.includes('只有分P目录') && markdown.includes('AI 预习提纲 · 基于分P标题') && markdown.includes('?p=1') && !markdown.includes('?p=1&t=0');
+    return note.qa[0].refs.length === 0 && note.qa[0].answer.includes('只有分P目录') && markdown.includes('公开分P目录（尚未 AI 精编）') && markdown.includes('?p=1') && !markdown.includes('?p=1&t=0');
   }));
   await page.screenshot({ path: path.join(OUT, 'desktop-legacy-outline.png') });
   report.screenshots.push('desktop-legacy-outline.png');

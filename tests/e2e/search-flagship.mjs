@@ -179,6 +179,8 @@ const Q_AMBIG_GOLD = '今日金价是80吗';
 const WEB_SEARCH_CONFIG = { providers: { tavily: { enabled: true, key: 'mock-provider-key' } } };
 let AI_REPORT = null;
 let AI_PRIMARY_SSE = '';
+let failHistoryOnce = false;
+const Q_HISTORY_FAILURE = '历史对话失败后重新生成验收';
 
 try {
   // scope=paper + date_from：路由覆盖 + OpenAlex 年份下限 + 元数据全量透传 + Crossref 撤稿回写
@@ -465,7 +467,7 @@ const CHAT_SSE = sse([
   ['step', { type: 'llm', phase: 'tool_call', name: 'search_primary_sources', args: { question: Q_PAPER } }],
   ['step', { type: 'llm', phase: 'tool_done', verdict: '已证实', evidence: 3 }],
   ['answer', {
-    answer: 'Transformer 论文在 WMT14 英德任务上的 BLEU 为 28.4[1]。缩放律研究进一步佐证了该结论[2]。恶意文本 <img src=x onerror=alert(1)> 应为纯文本[9]。',
+    answer: 'Transformer 论文在 WMT14 英德任务上的 BLEU 为 28.4[1]。缩放律研究进一步佐证了该结论[2]。行内导数公式 $f\'(x)=\\lim_{h\\to 0}\\frac{f(x+h)-f(x)}{h}$ 可安全渲染。恶意文本 <img src=x onerror=alert(1)> 应为纯文本[9]。',
     toolResults: [REPORT], iterations: 2, usage: { prompt: 100, completion: 40, total: 140, estimated: false },
   }],
 ]);
@@ -483,6 +485,7 @@ try {
   ok('search-js-no-innerhtml', !searchJs.includes('innerHTML'));
   ok('search-js-no-localhost', !/localhost|127\.0\.0\.1/.test(searchJs) && !/localhost|127\.0\.0\.1/.test(indexText));
   ok('search-js-cited-text', searchJs.includes('renderCitedText') && searchJs.includes('createTextNode'));
+  ok('search-js-inline-math-safe-config', searchJs.includes("{ left: '$', right: '$', display: false }") && searchJs.includes('trust: false'));
 
   browser = await puppeteer.launch({
     executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -509,6 +512,10 @@ try {
     if (u.includes('/api/primary-sources/stream')) {
       try { captured.primary.push(JSON.parse(req.postData())); } catch { /* ignore */ }
       const payload = captured.primary.at(-1) || {};
+      if (payload.question === Q_HISTORY_FAILURE && failHistoryOnce) {
+        failHistoryOnce = false;
+        return req.respond({ status: 200, contentType: 'text/event-stream; charset=utf-8', body: 'event: error\ndata: {"error":"模拟历史检索失败"}\n\n' });
+      }
       req.respond({ status: 200, contentType: 'text/event-stream; charset=utf-8', body: payload.question === Q_OFFICIAL_AI ? AI_PRIMARY_SSE : payload.question === Q_GOLD ? GOLD_SSE : payload.question === Q_DUP ? DUP_SSE : payload.question === Q_CN_PAPER ? CN_PAPER_SSE : payload.question === Q_AMBIG_GOLD ? AMBIG_GOLD_SSE : PRIMARY_SSE });
     } else if (u.includes('/api/chat/stream')) {
       try { captured.chat.push(JSON.parse(req.postData())); } catch { /* ignore */ }
@@ -581,16 +588,19 @@ try {
   ok('strip-click-pulse', await waitFor(() => page.evaluate(() => !!document.querySelector('.ev-item[data-ev-index="1"].pulse-highlight')), 3000));
   await shot('w612a-desktop-cards.png');
 
+  const primaryCountBeforeDup = captured.primary.length;
+  const cardCountBeforeDup = await page.evaluate(() => document.querySelectorAll('.evidence-card').length);
   await page.evaluate(q => {
     const input = document.getElementById('input');
     input.value = q;
     input.dispatchEvent(new Event('input'));
     document.getElementById('sendBtn').click();
   }, Q_DUP);
-  ok('duplicate-url-report-rendered', await waitFor(() => page.evaluate(() => {
-    const card = [...document.querySelectorAll('.evidence-card')].at(-1);
-    return card?.querySelectorAll('.ev-item').length === 3;
-  })));
+  ok('duplicate-url-report-rendered', await waitFor(async () => captured.primary.length > primaryCountBeforeDup && await page.evaluate(minCards => {
+    const cards = document.querySelectorAll('.evidence-card');
+    const card = cards[cards.length - 1];
+    return cards.length > minCards && document.getElementById('stopChatBtn')?.hidden && card?.querySelectorAll('.ev-item').length === 3;
+  }, cardCountBeforeDup)));
   const deduped = await page.evaluate(() => {
     const card = [...document.querySelectorAll('.evidence-card')].at(-1);
     return {
@@ -689,9 +699,13 @@ try {
       rawText: last.textContent.includes('<img src=x onerror=alert(1)>'),
       invalidPlain: last.textContent.includes('[9]') && ![...document.querySelectorAll('.inline-cite')].some(b => b.textContent === '[9]'),
       citeTitle: document.querySelector('.inline-cite')?.title || '',
+      katex: !!last.querySelector('.katex'),
+      retryTitle: last.querySelector('.assistant-actions button[title*="重新生成"]')?.title || '',
     };
   });
   ok('ai-xss-escaped', aiSafety.imgs === 0 && aiSafety.rawText, aiSafety);
+  ok('ai-inline-math-rendered', aiSafety.katex, aiSafety);
+  ok('ai-regenerate-title-explains-truncation', aiSafety.retryTitle === '重新生成这条回答（将替换其后轮次）', aiSafety.retryTitle);
   ok('ai-invalid-cite-plain', aiSafety.invalidPlain);
   ok('ai-cite-hover-preview', aiSafety.citeTitle.includes('Scaling Laws') && aiSafety.citeTitle.length > 20, aiSafety.citeTitle.slice(0, 60));
   await page.evaluate(() => document.querySelectorAll('.inline-cite')[0].click());
@@ -701,6 +715,53 @@ try {
     return !!last.querySelector('.ev-item[data-ev-index="0"].pulse-highlight');
   }), 3000));
   await shot('w612a-desktop-ai.png');
+
+  await page.evaluate(() => {
+    window.__searchLiveMathNode = document.querySelector('.msg.assistant .katex');
+    document.querySelector('.recent-item.active').click();
+  });
+  ok('ai-history-inline-math-rendered', await waitFor(() => page.evaluate(() => {
+    const node = document.querySelector('.msg.assistant .katex');
+    return !!node && node !== window.__searchLiveMathNode;
+  })));
+  await page.evaluate(() => { delete window.__searchLiveMathNode; });
+
+  /* ---------- E2. 历史失败气泡切走重开后保留重新生成 ---------- */
+  await page.setViewport({ width: 1440, height: 900 });
+  await page.evaluate(() => document.getElementById('modeDirect').click());
+  failHistoryOnce = true;
+  await page.evaluate(question => {
+    const input = document.getElementById('input');
+    input.value = question;
+    input.dispatchEvent(new Event('input'));
+    document.getElementById('sendBtn').click();
+  }, Q_HISTORY_FAILURE);
+  const historyFailureSaved = await waitFor(() => page.evaluate(question => {
+    const chats = JSON.parse(localStorage.getItem('chats') || '[]');
+    return chats.some(chat => chat.messages?.some(message => message.failed === true && message.text.includes('模拟历史检索失败')));
+  }, Q_HISTORY_FAILURE));
+  ok('history-failure-persists-failed-marker', historyFailureSaved);
+  const failedChatId = await page.evaluate(question => {
+    const chats = JSON.parse(localStorage.getItem('chats') || '[]');
+    return chats.find(chat => chat.messages?.some(message => message.failed === true && message.text.includes('模拟历史检索失败')))?.id;
+  }, Q_HISTORY_FAILURE);
+  await nav('review');
+  await nav('search');
+  await page.evaluate(id => document.querySelector(`#recentList .recent-item[data-id="${id}"]`).click(), failedChatId);
+  ok('reopened-history-failure-has-regenerate-action', await waitFor(() => page.evaluate(() => {
+    const bubble = [...document.querySelectorAll('.msg.assistant .bubble')].find(item => item.textContent.includes('模拟历史检索失败'));
+    return !!bubble?.querySelector('button[aria-label="重新生成这条回答"]');
+  })));
+  await page.evaluate(() => {
+    const bubble = [...document.querySelectorAll('.msg.assistant .bubble')].find(item => item.textContent.includes('模拟历史检索失败'));
+    bubble.querySelector('button[aria-label="重新生成这条回答"]').click();
+  });
+  ok('history-failure-regenerate-replaces-bubble-in-place', await waitFor(() => page.evaluate(question => {
+    const chats = JSON.parse(localStorage.getItem('chats') || '[]');
+    return !document.querySelector('.msg.assistant .bubble')?.textContent.includes('模拟历史检索失败')
+      && !!document.querySelector('.evidence-card')
+      && !chats.some(chat => chat.messages?.some(message => message.failed === true && message.text.includes('模拟历史检索失败')));
+  }, Q_HISTORY_FAILURE)));
 
   /* ---------- F. 三视口零横向溢出 ---------- */
   for (const [w, h, label] of [[1440, 900, 'desktop'], [1024, 768, 'ipad'], [390, 844, 'phone']]) {

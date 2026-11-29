@@ -111,6 +111,7 @@ function ensureLearn() {
       void drillCourseInQuiz(courseName || topic);
     },
     onOpenCourseIngest: session => hubRef.openPackHub?.('import', { type: 'course', sessionId: session?.id }),
+    onOpenModelSettings: () => hubRef.openLlmModal('model'),
     // W6.8 Studio：验收题一键入库「循证刷题」并直接开刷
     async onImportQuizBank(name, questions) {
       hubRef.showView('practice');

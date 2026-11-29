@@ -1,7 +1,7 @@
 // 循证学习工作台 Service Worker：仅预缓存轻量应用代码壳（HTML / CSS / JS / 图标 / KaTeX）。
 // 题库 / 词书 / 作文 / 语料等内容 JSON 一律不进预缓存，全走按需 fetch + 可选 IndexedDB 离线。
 // /api/*（含 SSE）与非 GET 请求一律直接交给网络，绝不拦截缓存。
-const VERSION = 'quiz-views-v24';
+const VERSION = 'quiz-views-v40';
 const SHELL_CACHE = 'esh-shell-' + VERSION;
 const RUNTIME_CACHE = 'esh-runtime-' + VERSION;
 

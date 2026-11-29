@@ -1,17 +1,22 @@
 import {
   buildExtensionCoursePayload,
   extractBvidFromUrl,
+  pickBestSubtitleTrack,
   subtitleBodyToSrt,
   validateHubUrl,
 } from './lib/bilibili-parser.js';
 
 const DEFAULT_HUB_URL = 'http://127.0.0.1:8787';
+const BATCH_PAGE_LIMIT = 15;
+const BATCH_INTERVAL_MS = 400;
+const BATCH_CANCELLED = Symbol('batch-cancelled');
 const elements = Object.fromEntries(
   [
-    'notice', 'noticeTitle', 'noticeText', 'courseSection', 'courseTitle', 'courseBvid',
+    'notice', 'noticeTitle', 'noticeText', 'batchProgress', 'courseSection', 'courseTitle', 'courseBvid',
     'courseOwner', 'currentPage', 'pageCount', 'courseDuration', 'subtitleCard',
     'subtitleTitle', 'subtitleBadge', 'subtitleMessage', 'subtitlePreview', 'hubUrl',
-    'hubUrlHint', 'importOptions', 'importButton', 'downloadButton', 'resultMessage',
+    'hubUrlHint', 'importOptions', 'batchSubtitleOption', 'batchSubtitle', 'importButton',
+    'downloadButton', 'cancelButton', 'resultMessage',
   ].map((id) => [id, document.getElementById(id)]),
 );
 
@@ -19,15 +24,21 @@ const state = {
   tabId: null,
   collection: null,
   srtText: '',
+  pageSubtitles: new Map(),
   hubUrl: DEFAULT_HUB_URL,
   hubValid: true,
   busy: false,
+  batchRunning: false,
+  cancelBatch: false,
+  cancelBatchResolver: null,
+  cancelDelay: null,
 };
 
 function setNotice(title, text, kind = '') {
   elements.notice.className = `notice${kind ? ` ${kind}` : ''}`;
   elements.noticeTitle.textContent = title;
   elements.noticeText.textContent = text;
+  elements.batchProgress.hidden = true;
   const spinner = elements.notice.querySelector('.spinner');
   if (spinner) spinner.hidden = Boolean(kind);
 }
@@ -43,6 +54,9 @@ function setBusy(busy) {
   elements.downloadButton.disabled = busy || !state.srtText;
   elements.importOptions.disabled = busy || !state.collection;
   elements.hubUrl.disabled = busy;
+  elements.cancelButton.hidden = !busy || !state.batchRunning;
+  elements.cancelButton.disabled = !busy || !state.batchRunning || state.cancelBatch;
+  elements.cancelButton.textContent = state.cancelBatch ? '正在停止…' : '停止读取并导入已读内容';
 }
 
 function formatDuration(seconds) {
@@ -63,6 +77,11 @@ function getSrtPreview(srt) {
     .filter(Boolean);
 }
 
+function updateBatchSubtitleVisibility() {
+  const scope = document.querySelector('input[name="importScope"]:checked')?.value || 'current';
+  elements.batchSubtitleOption.hidden = scope !== 'all';
+}
+
 function renderCollection(collection) {
   const { meta, currentPage, subtitleTrack, subtitleBody, subtitleError } = collection;
   const pages = Array.isArray(meta.pages) ? meta.pages : [];
@@ -77,7 +96,12 @@ function renderCollection(collection) {
   elements.pageCount.textContent = String(pages.length);
   elements.courseDuration.textContent = formatDuration(meta.duration);
   state.srtText = subtitleBodyToSrt(subtitleBody);
+  state.pageSubtitles = new Map();
+  if (state.srtText) {
+    state.pageSubtitles.set(Number(currentPage), { page: Number(currentPage), ext: 'srt', text: state.srtText });
+  }
   elements.subtitlePreview.replaceChildren();
+  updateBatchSubtitleVisibility();
 
   if (state.srtText) {
     const language = subtitleTrack?.lan_doc || subtitleTrack?.lan || '公开字幕';
@@ -150,6 +174,12 @@ async function collectCurrentPage() {
 
 async function collectBilibiliPageData() {
   const fail = (message) => { throw new Error(message); };
+  const assertApiResponse = (response, requestUrl) => {
+    const responseUrl = new URL(response.url || String(requestUrl));
+    if (responseUrl.protocol !== 'https:' || responseUrl.hostname !== 'api.bilibili.com') {
+      throw new Error('接口返回地址不受信任，已停止读取');
+    }
+  };
   const pageUrl = new URL(location.href);
   const metaUrl = document?.querySelector?.('meta[itemprop="url"]')?.getAttribute('content') || '';
   const canonicalUrl = document?.querySelector?.('link[rel="canonical"]')?.getAttribute('href') || '';
@@ -166,30 +196,34 @@ async function collectBilibiliPageData() {
     || '';
   if (!bvid && !aid) fail('未能识别 BV 号，请确认当前是 B 站视频播放页。');
   const initialState = window.__INITIAL_STATE__;
-  let video = initialState?.videoData || null;
-  if (!video || !Array.isArray(video.pages) || !video.pages.length) {
-    const viewQuery = bvid ? `bvid=${encodeURIComponent(bvid)}` : `aid=${encodeURIComponent(aid)}`;
-    const response = await fetch(`https://api.bilibili.com/x/web-interface/view?${viewQuery}`, {
-      credentials: 'include',
-      headers: { Accept: 'application/json' },
-    });
-    if (!response.ok) fail(`分 P 目录读取失败（HTTP ${response.status}）。`);
-    const json = await response.json();
-    if (json.code !== 0 || !json.data) fail(json.message || '分 P 目录读取失败，请刷新后重试。');
-    video = json.data;
-  }
+  const viewQuery = bvid ? `bvid=${encodeURIComponent(bvid)}` : `aid=${encodeURIComponent(aid)}`;
+  const response = await fetch(`https://api.bilibili.com/x/web-interface/view?${viewQuery}`, {
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+    redirect: 'error',
+  });
+  assertApiResponse(response, `https://api.bilibili.com/x/web-interface/view?${viewQuery}`);
+  if (!response.ok) fail(`分 P 目录读取失败（HTTP ${response.status}）。`);
+  const json = await response.json();
+  if (json.code !== 0 || !json.data) fail(json.message || '分 P 目录读取失败，请刷新后重试。');
+  const video = json.data;
   const resolvedBvid = video.bvid || bvid;
   if (!resolvedBvid) fail('未能解析到有效的 BV 号，请刷新视频页后重试。');
-  const pages = video.pages.map((item, index) => ({
+  const allPages = video.pages.map((item, index) => ({
     page: Number(item.page) || index + 1,
     cid: Number(item.cid) || 0,
     part: typeof item.part === 'string' ? item.part : `第 ${index + 1} P`,
     duration: Number(item.duration) || 0,
   })).filter((item) => item.cid > 0);
-  if (!pages.length) fail('该视频没有可读取的公开分 P。');
+  if (!allPages.length) fail('该视频没有可读取的公开分 P。');
   const urlPage = Number(pageUrl.searchParams.get('p'));
-  const currentPage = Number(initialState?.p) > 0 ? Number(initialState.p) : (urlPage > 0 ? urlPage : pages[0].page);
-  const current = pages.find((item) => item.page === currentPage) || pages[0];
+  const requestedPage = Number.isSafeInteger(urlPage) && urlPage > 0 ? urlPage : Number(initialState?.p);
+  const current = (Number.isSafeInteger(requestedPage) && requestedPage > 0
+    ? allPages.find((item) => item.page === requestedPage)
+    : null) || allPages[0];
+  const pages = allPages.length > 200 && !allPages.slice(0, 199).includes(current)
+    ? [...allPages.slice(0, 199), current]
+    : allPages.slice(0, 200);
   const meta = {
     bvid: resolvedBvid,
     title: video.title || document.title.replace(/_哔哩哔哩_bilibili$/, ''),
@@ -213,7 +247,9 @@ async function collectBilibiliPageData() {
         const playerResponse = await fetch(playerUrl, {
           credentials: 'include',
           headers: { Accept: 'application/json' },
+          redirect: 'error',
         });
+        assertApiResponse(playerResponse, playerUrl);
         if (!playerResponse.ok) continue;
         const playerJson = await playerResponse.json();
         if (playerJson.code !== 0) continue;
@@ -241,15 +277,17 @@ async function collectBilibiliPageData() {
       null;
     if (subtitleTrack) {
       const subtitleUrl = new URL(subtitleTrack.subtitle_url, 'https://www.bilibili.com');
-      const allowedHost = subtitleUrl.hostname === 'bilibili.com'
-        || subtitleUrl.hostname.endsWith('.bilibili.com')
-        || subtitleUrl.hostname === 'hdslb.com'
-        || subtitleUrl.hostname.endsWith('.hdslb.com');
+      const allowedHost = subtitleUrl.hostname.endsWith('.hdslb.com');
       if (subtitleUrl.protocol !== 'https:' || !allowedHost) throw new Error('字幕地址不受信任，已停止读取');
       const subtitleResponse = await fetch(subtitleUrl, {
         credentials: 'omit',
         headers: { Accept: 'application/json' },
+        redirect: 'error',
       });
+      const subtitleResponseUrl = new URL(subtitleResponse.url || subtitleUrl.href);
+      if (subtitleResponseUrl.protocol !== 'https:' || !subtitleResponseUrl.hostname.endsWith('.hdslb.com')) {
+        throw new Error('字幕返回地址不受信任，已停止读取');
+      }
       if (!subtitleResponse.ok) throw new Error(`字幕文件返回 HTTP ${subtitleResponse.status}`);
       const subtitleJson = await subtitleResponse.json();
       subtitleBody = Array.isArray(subtitleJson) ? subtitleJson : subtitleJson.body;
@@ -264,6 +302,75 @@ async function collectBilibiliPageData() {
     subtitleTrack: subtitleTrack ? { lan: subtitleTrack.lan || '', lan_doc: subtitleTrack.lan_doc || '' } : null,
     subtitleBody,
     subtitleError,
+  };
+}
+
+async function collectBilibiliPageSubtitle(bvid, cid) {
+  const assertApiResponse = (response, requestUrl) => {
+    const responseUrl = new URL(response.url || String(requestUrl));
+    if (responseUrl.protocol !== 'https:' || responseUrl.hostname !== 'api.bilibili.com') {
+      throw new Error('接口返回地址不受信任，已停止读取');
+    }
+  };
+  let subtitleTracks = [];
+  for (const endpoint of ['https://api.bilibili.com/x/player/wbi/v2', 'https://api.bilibili.com/x/player/v2']) {
+    try {
+      const playerUrl = new URL(endpoint);
+      playerUrl.searchParams.set('bvid', bvid);
+      playerUrl.searchParams.set('cid', String(cid));
+      const response = await fetch(playerUrl, {
+        credentials: 'include',
+        headers: { Accept: 'application/json' },
+        redirect: 'error',
+      });
+      assertApiResponse(response, playerUrl);
+      if (!response.ok) continue;
+      const json = await response.json();
+      const list = json.data?.subtitle?.subtitles;
+      if (json.code === 0 && Array.isArray(list) && list.length) {
+        subtitleTracks = list;
+        break;
+      }
+    } catch {
+      continue;
+    }
+  }
+  const validTracks = subtitleTracks.filter(
+    (track) => track && typeof track === 'object' && typeof track.subtitle_url === 'string' && track.subtitle_url.trim(),
+  );
+  const isChinese = (track) => /zh|chinese|中文|汉语|简体|繁體|繁体/i.test(`${track.lan || ''} ${track.lan_doc || ''}`);
+  const subtitleTrack =
+    validTracks.find((track) => String(track.lan || '').toLowerCase() === 'zh-cn') ||
+    validTracks.find((track) => String(track.lan || '').toLowerCase() === 'ai-zh') ||
+    validTracks.find(isChinese) ||
+    validTracks[0] ||
+    null;
+  if (!subtitleTrack) return { subtitleTrack: null, subtitleTracks: [], subtitleBody: [] };
+  const subtitleUrl = new URL(subtitleTrack.subtitle_url);
+  if (subtitleUrl.protocol !== 'https:' || !subtitleUrl.hostname.endsWith('.hdslb.com')) {
+    throw new Error('字幕地址不受信任，已停止读取');
+  }
+  const response = await fetch(subtitleUrl, {
+    credentials: 'omit',
+    headers: { Accept: 'application/json' },
+    redirect: 'error',
+  });
+  const responseUrl = new URL(response.url || subtitleUrl.href);
+  if (responseUrl.protocol !== 'https:' || !responseUrl.hostname.endsWith('.hdslb.com')) {
+    throw new Error('字幕返回地址不受信任，已停止读取');
+  }
+  if (!response.ok) throw new Error(`字幕文件返回 HTTP ${response.status}`);
+  const json = await response.json();
+  const subtitleBody = Array.isArray(json) ? json : json.body;
+  if (!Array.isArray(subtitleBody)) throw new Error('字幕文件格式无法识别');
+  return {
+    subtitleTrack: { lan: subtitleTrack.lan || '', lan_doc: subtitleTrack.lan_doc || '' },
+    subtitleTracks: validTracks.map((track) => ({
+      lan: track.lan || '',
+      lan_doc: track.lan_doc || '',
+      subtitle_url: track.subtitle_url,
+    })),
+    subtitleBody,
   };
 }
 
@@ -298,6 +405,105 @@ function selectedImportPages() {
   return scope === 'all' ? state.collection.meta.pages.map((page) => page.page) : [Number(state.collection.currentPage)];
 }
 
+function waitForBatchInterval() {
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(() => {
+      state.cancelDelay = null;
+      resolve();
+    }, BATCH_INTERVAL_MS);
+    state.cancelDelay = () => {
+      window.clearTimeout(timer);
+      state.cancelDelay = null;
+      resolve();
+    };
+  });
+}
+
+function stopBatchReading() {
+  if (!state.batchRunning) return;
+  state.cancelBatch = true;
+  state.cancelBatchResolver?.(BATCH_CANCELLED);
+  setBusy(true);
+  state.cancelDelay?.();
+}
+
+function showBatchProgress(completed, total, hits) {
+  const current = Math.min(completed + 1, total);
+  setNotice(
+    `正在读取分 P 字幕 ${current}/${total}（已命中 ${hits} 集）…`,
+    '每集间隔 400ms；无字幕或请求受限的分 P 会静默保留目录。',
+  );
+  elements.batchProgress.max = total;
+  elements.batchProgress.value = completed;
+  elements.batchProgress.hidden = false;
+}
+
+async function readSelectedPageSubtitles(selectedPages) {
+  const currentPage = Number(state.collection.currentPage);
+  let targetPages = selectedPages.slice(0, BATCH_PAGE_LIMIT);
+  if (state.pageSubtitles.has(currentPage) && !targetPages.includes(currentPage)) {
+    targetPages = [...targetPages.slice(0, BATCH_PAGE_LIMIT - 1), currentPage];
+  }
+  let completed = targetPages.includes(currentPage) ? 1 : 0;
+  if (completed >= targetPages.length) return;
+  state.batchRunning = true;
+  state.cancelBatch = false;
+  const cancelled = new Promise((resolve) => { state.cancelBatchResolver = resolve; });
+  setBusy(true);
+  showBatchProgress(completed, targetPages.length, state.pageSubtitles.size);
+  try {
+    for (const page of targetPages) {
+      if (state.cancelBatch) break;
+      if (page === currentPage) continue;
+      const pageData = state.collection.meta.pages.find((item) => Number(item.page) === Number(page));
+      if (pageData?.cid) {
+        try {
+          const execution = chrome.scripting.executeScript({
+            target: { tabId: state.tabId },
+            func: collectBilibiliPageSubtitle,
+            args: [state.collection.meta.bvid, Number(pageData.cid)],
+          });
+          const outcome = await Promise.race([execution, cancelled]);
+          if (outcome === BATCH_CANCELLED) break;
+          const [result] = outcome;
+          const data = result?.result;
+          const subtitleTrack = data?.subtitleTrack || pickBestSubtitleTrack(data?.subtitleTracks);
+          if (subtitleTrack && Array.isArray(data?.subtitleBody)) {
+            const text = subtitleBodyToSrt(data.subtitleBody);
+            if (text) state.pageSubtitles.set(Number(page), { page: Number(page), ext: 'srt', text });
+          }
+        } catch {
+          // 单 P 失败不影响目录导入。
+        }
+      }
+      completed += 1;
+      if (state.cancelBatch) break;
+      showBatchProgress(completed, targetPages.length, state.pageSubtitles.size);
+      if (completed < targetPages.length) await waitForBatchInterval();
+    }
+  } finally {
+    state.cancelDelay = null;
+    state.cancelBatchResolver = null;
+    state.batchRunning = false;
+    setBusy(true);
+  }
+  if (state.cancelBatch) {
+    setNotice('已停止批量读取', `已命中的 ${state.pageSubtitles.size} 集字幕将随分 P 目录一起导入。`, 'success');
+  } else {
+    setNotice(
+      '分 P 字幕读取完成',
+      `已检查 ${completed}/${targetPages.length} 个分 P，命中 ${state.pageSubtitles.size} 集；其余分 P 保留目录。`,
+      'success',
+    );
+  }
+}
+
+function formatImportSummary(payload) {
+  const selectedPages = Array.isArray(payload.selectedPages) ? payload.selectedPages : [];
+  const subtitleCount = selectedPages.filter((page) => payload.materials[page]?.text).length;
+  return `已送入工作台：共 ${selectedPages.length} 个分 P（其中 ${subtitleCount} 个含逐字字幕、${selectedPages.length - subtitleCount} 个为目录）。`;
+}
+
 async function importCourse() {
   if (!state.collection || state.busy) return;
   let hubUrl;
@@ -310,44 +516,73 @@ async function importCourse() {
   }
   setBusy(true);
   try {
+    const selectedPages = selectedImportPages();
+    const scope = document.querySelector('input[name="importScope"]:checked')?.value || 'current';
     const originPattern = `${new URL(hubUrl).origin}/*`;
+    const currentMaterials = Object.fromEntries(
+      [...state.pageSubtitles.entries()]
+        .filter(([page]) => selectedPages.includes(page))
+        .map(([page, material]) => [page, material]),
+    );
+    const currentBasePayload = buildExtensionCoursePayload({
+      meta: state.collection.meta,
+      currentPage: state.collection.currentPage,
+      materials: currentMaterials,
+      selectedPages,
+    });
+    const pendingPermissionWrite = chrome.storage.local.set({
+      eshPendingPermissionImport: {
+        payload: currentBasePayload,
+        hubUrl,
+        originPattern,
+        createdAt: Date.now(),
+      },
+    });
+    pendingPermissionWrite.catch(() => {});
+    const granted = await chrome.permissions.request({ origins: [originPattern] });
+    if (!granted) {
+      await pendingPermissionWrite.catch(() => {});
+      await chrome.storage.local.remove('eshPendingPermissionImport');
+      setResult('未获得工作台域名访问权限。请使用“下载当前分 P 字幕 (.srt)”兜底，再离线拖入工作台。', 'error');
+      return;
+    }
+    await pendingPermissionWrite.catch(() => {});
+    await chrome.storage.local.remove('eshPendingPermissionImport');
+    if (scope === 'all' && elements.batchSubtitle.checked) {
+      await readSelectedPageSubtitles(selectedPages);
+    }
+    const materials = Object.fromEntries(
+      [...state.pageSubtitles.entries()]
+        .filter(([page]) => selectedPages.includes(page))
+        .map(([page, material]) => [page, material]),
+    );
     const payload = buildExtensionCoursePayload({
       meta: state.collection.meta,
       currentPage: state.collection.currentPage,
-      subtitleTrack: state.collection.subtitleTrack,
-      srtText: state.srtText,
+      materials,
+      selectedPages,
     });
-    payload.selectedPages = selectedImportPages();
-    const hasPermission = await chrome.permissions.contains({ origins: [originPattern] });
-    if (!hasPermission) {
-      setResult(`需要授权访问工作台域名 ${new URL(hubUrl).origin}，仅用于打开页面并发送课程载荷。`);
-      await chrome.storage.local.set({
-        eshPendingPermissionImport: { payload, hubUrl, originPattern, createdAt: Date.now() },
-      });
-      const granted = await chrome.permissions.request({ origins: [originPattern] });
-      if (!granted) {
-        await chrome.storage.local.remove('eshPendingPermissionImport');
-        setResult('未获得工作台域名访问权限。请使用“下载当前分 P 字幕 (.srt)”兜底，再离线拖入工作台。', 'error');
-        return;
-      }
-    }
+    const summary = formatImportSummary(payload);
     setResult('正在暂存白名单载荷并打开工作台…');
     const response = await chrome.runtime.sendMessage({
       type: 'ESH_EXTENSION_IMPORT_COURSE',
       hubUrl,
       payload,
-      permissionImport: !hasPermission,
+      permissionImport: false,
     });
     if (response?.continuedInBackground) {
-      setResult('已获得工作台域名权限，正在后台自动导入…');
+      setResult(`已获得工作台域名权限，正在后台导入：${summary}`);
       return;
     }
     if (!response?.ok) throw new Error(response?.error || '工作台没有确认接收。');
-    await chrome.storage.local.remove('eshLastImportResult');
-    setResult(`工作台已确认接收 ${response.bvid || payload.bvid}，临时载荷已清理。`, 'success');
+    await chrome.storage.local.remove(['eshLastImportResult', 'eshPendingPermissionImport']);
+    setResult(response.message || summary, 'success');
   } catch (error) {
-    setResult(`${error.message || '发送失败'} 已读取字幕仍可下载后离线拖入工作台。`, 'error');
+    setResult(`${error.message || '发送失败'} 已读取的当前分 P 字幕仍可下载后离线拖入工作台。`, 'error');
   } finally {
+    state.cancelBatch = false;
+    state.cancelBatchResolver = null;
+    state.batchRunning = false;
     setBusy(false);
   }
 }
@@ -357,7 +592,7 @@ async function saveHubUrl() {
     state.hubUrl = validateHubUrl(elements.hubUrl.value);
     state.hubValid = true;
     elements.hubUrl.removeAttribute('aria-invalid');
-    elements.hubUrlHint.textContent = '地址仅保存在本机 chrome.storage.local。';
+    elements.hubUrlHint.textContent = '地址仅保存在本机 chrome.storage.local；未保存时默认 http://127.0.0.1:8787。';
     elements.hubUrlHint.className = 'field-hint';
     await chrome.storage.local.set({ eshHubUrl: state.hubUrl });
   } catch (error) {
@@ -372,6 +607,10 @@ async function saveHubUrl() {
 async function initialize() {
   elements.importButton.addEventListener('click', importCourse);
   elements.downloadButton.addEventListener('click', downloadSrt);
+  elements.cancelButton.addEventListener('click', stopBatchReading);
+  document.querySelectorAll('input[name="importScope"]').forEach((input) => {
+    input.addEventListener('change', updateBatchSubtitleVisibility);
+  });
   let saveTimer;
   elements.hubUrl.addEventListener('input', () => {
     window.clearTimeout(saveTimer);

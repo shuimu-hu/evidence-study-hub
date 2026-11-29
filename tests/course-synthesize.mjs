@@ -8,6 +8,7 @@ import {
   synthesizeCourseNote,
   mountCourseRoutes,
 } from '../server/course-ingest.js';
+import { buildCourseNoteMarkdown, mergeSynthesizedCourseNote } from '../public/modules/tutor/course-workspace.js';
 
 const sections = [
   { index: 1, startSec: 0, ts: '00:00', heading: '信号与频率', text: '傅里叶变换把信号分解为不同频率的分量。' },
@@ -93,9 +94,113 @@ test('model request prefers frontend config and enforces transport limits', asyn
   assert.equal(body.model, 'front-model');
   assert.equal(body.temperature, 0.35);
   assert.equal(body.max_tokens, 3600);
+  assert.equal(body.reasoning_effort, undefined);
   assert.equal(result.source, 'model');
   assert.equal(result.style, 'concise');
   assert.equal(JSON.stringify(result).includes('front-secret'), false);
+});
+
+test('Qwen models reserve the output budget for JSON on every provider', async () => {
+  for (const [baseUrl, model] of [
+    ['https://dashscope.aliyuncs.com/compatible-mode/v1', 'qwen4-max'],
+    ['https://workspace.cn-beijing.maas.aliyuncs.com/compatible-mode/v1', 'qwen4-max-preview'],
+    ['https://gateway.example/v1', 'qwen4-max'],
+    ['https://gateway.example/v1', 'qwen3-max'],
+  ]) {
+    const result = await synthesizeCourseNote({ sections, llmConfig: { baseUrl, model } }, {
+      assertLlmUrl: async () => {},
+      fetchImpl: async (_url, options) => {
+        const request = JSON.parse(options.body);
+        assert.equal(request.max_tokens, 8192);
+        assert.equal(request.reasoning_effort, 'none');
+        return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(modelNote) } }] });
+      },
+    });
+    assert.equal(result.source, 'model');
+  }
+});
+
+test('compatible gateway retries once without unsupported reasoning_effort', async () => {
+  const calls = [];
+  const result = await synthesizeCourseNote({ sections, llmConfig: { baseUrl: 'https://gateway.example/v1', model: 'qwen4-max' } }, {
+    assertLlmUrl: async () => {},
+    fetchImpl: async (_url, options) => {
+      const request = JSON.parse(options.body);
+      calls.push(request);
+      if (calls.length === 1) return new Response('unknown field: reasoning_effort in extra_body', { status: 400 });
+      return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(modelNote) } }] });
+    },
+  });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].reasoning_effort, 'none');
+  assert.equal('reasoning_effort' in calls[1], false);
+  assert.equal(result.source, 'model');
+});
+
+test('model-not-found HTTP 400 is not retried as a reasoning fallback', async () => {
+  let calls = 0;
+  await assert.rejects(synthesizeCourseNote({ sections, llmConfig: { baseUrl: 'https://gateway.example/v1', model: 'qwen4-max' } }, {
+    assertLlmUrl: async () => {},
+    fetchImpl: async () => {
+      calls++;
+      return new Response('Unknown model: reasoning_effort is invalid for this model', { status: 400 });
+    },
+  }), /HTTP 400/);
+  assert.equal(calls, 1);
+});
+
+test('batch merge keeps the first AI summary and deduplicates takeaways up to eight', () => {
+  const first = {
+    source: 'model', summary: '首批课程摘要', takeaways: ['结论一', '结论二'],
+    chapters: [], mindmap: { branches: [] }, glossary: [], reviewCards: [], suggestedQuestions: [],
+  };
+  const second = mergeSynthesizedCourseNote(first, {
+    summary: '后续局部批次摘要', takeaways: ['结论二', '结论三'],
+    chapters: [], mindmap: { branches: [] }, glossary: [], reviewCards: [], suggestedQuestions: [],
+  });
+  assert.equal(second.summary, '首批课程摘要');
+  assert.deepEqual(second.takeaways, ['结论一', '结论二', '结论三']);
+  const capped = mergeSynthesizedCourseNote(second, {
+    summary: '再次覆盖', takeaways: Array.from({ length: 12 }, (_, index) => `结论${index + 1}`),
+    chapters: [], mindmap: { branches: [] }, glossary: [], reviewCards: [], suggestedQuestions: [],
+  });
+  assert.equal(capped.takeaways.length, 8);
+  assert.equal(new Set(capped.takeaways).size, 8);
+});
+
+test('legacy lecture export replaces stale top-right instructions', () => {
+  const markdown = buildCourseNoteMarkdown({
+    title: '旧讲义', summary: '点击右上角查看原文', takeaways: ['点击右上角展开课程原文'],
+    chapters: [{ title: '第一章', keyPoints: ['点击右上角打开原文'], rawExcerpt: '', sectionIds: [] }],
+  });
+  assert.doesNotMatch(markdown, /点击右上角/);
+  assert.match(markdown, /查看原文/);
+});
+
+test('unrelated HTTP 400 is not retried', async () => {
+  let calls = 0;
+  await assert.rejects(synthesizeCourseNote({ sections, llmConfig: { baseUrl: 'https://gateway.example/v1', model: 'qwen4-max' } }, {
+    assertLlmUrl: async () => {},
+    fetchImpl: async () => {
+      calls++;
+      return new Response('insufficient quota', { status: 400 });
+    },
+  }), /HTTP 400/);
+  assert.equal(calls, 1);
+});
+
+test('synthesis distinguishes truncated output, reasoning-only output, and empty replies', async () => {
+  for (const [choice, expected] of [
+    [{ finish_reason: 'length', message: { content: '{"summary":"incomplete' } }, /达到输出上限/],
+    [{ finish_reason: 'stop', message: { content: null, reasoning_content: 'private reasoning fixture' } }, /只返回了思考过程/],
+    [{ finish_reason: 'stop', message: { content: ' ' } }, /已响应但正文为空/],
+  ]) {
+    await assert.rejects(synthesizeCourseNote({ sections }, {
+      envConfig: { baseUrl: 'https://8.8.8.8/v1', model: 'model' },
+      assertLlmUrl: async () => {},
+      fetchImpl: async () => Response.json({ choices: [choice] }),
+    }), error => error.status === 502 && expected.test(error.message) && !error.message.includes('private reasoning fixture'));
+  }
 });
 
 test('server model config is an optional fallback', async () => {
@@ -150,6 +255,71 @@ test('outline mode uses directory prompt while preserving allowed anchors and pa
   assert.equal(result.sourceMode, 'outline');
   assert.equal(result.chapters[0].page, 1);
   assert.equal(result.chapters[0].rawExcerpt, outlineSections[0].text);
+});
+
+test('chapter batch limits output and preserves requested page anchors', async () => {
+  const batchPages = [7, 8, 9];
+  const allSections = Array.from({ length: 10 }, (_, index) => ({
+    id: `p${index + 1}`, page: index + 1, startSec: index * 95, ts: formatTsFixture(index * 95),
+    text: `P${index + 1} 原文`, heading: `P${index + 1} 标题`, sourceKind: 'outline', sourceName: 'B 站公开分P目录', hasTime: false,
+  }));
+  let request;
+  const result = await synthesizeCourseNote({
+    sourceMode: 'outline', batchMode: 'chapters', batchIndex: 3, batchTotal: 4,
+    pages: batchPages.map(page => ({ page, part: `分 P ${page}` })), sections: allSections,
+    llmConfig: { baseUrl: 'https://gateway.example/v1', model: 'qwen4-max' },
+  }, {
+    assertLlmUrl: async () => {},
+    fetchImpl: async (_url, options) => {
+      request = JSON.parse(options.body);
+      return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+        summary: '本批三个分P的核心主旨', takeaways: ['本批结论'],
+        chapters: batchPages.map(page => ({ title: `P${page} 精编`, page, startSec: (page - 1) * 95, ts: formatTsFixture((page - 1) * 95), keyPoints: [`P${page} 要点`] })),
+        glossary: [{ term: '术语', definition: '定义', page: 8, ts: formatTsFixture(7 * 95) }],
+        suggestedQuestions: [{ q: '追问', page: 7, ts: formatTsFixture(6 * 95) }],
+        reviewCards: [{ title: '复习', front: '问题', back: '答案', page: 9, ts: formatTsFixture(8 * 95) }],
+        mindmap: { branches: batchPages.map(page => ({ label: `P${page}`, page, ts: formatTsFixture((page - 1) * 95), children: [{ label: '要点', page, ts: formatTsFixture((page - 1) * 95), children: [] }] })) },
+      }) } }] });
+    },
+  });
+  assert.equal(request.max_tokens, 4096);
+  assert.match(request.messages[0].content, /4,096 tokens/);
+  assert.match(request.messages[0].content, /每个分P恰好 1 个分支/);
+  const payload = JSON.parse(request.messages[1].content);
+  assert.deepEqual(payload.course.pages.map(page => page.page), batchPages);
+  assert.deepEqual(payload.sections.map(section => section.page), batchPages);
+  assert.deepEqual(result.chapters.map(chapter => chapter.page), batchPages);
+  assert.deepEqual(result.chapters.map(chapter => chapter.startSec), [570, 665, 760]);
+  assert.deepEqual(result.chapters.map(chapter => chapter.rawExcerpt), ['P7 原文', 'P8 原文', 'P9 原文']);
+  assert.deepEqual([result.glossary[0].page, result.suggestedQuestions[0].page, result.reviewCards[0].page], [8, 7, 9]);
+  assert.equal(result.batchIndex, 3);
+  assert.equal(result.batchTotal, 4);
+});
+
+function formatTsFixture(seconds) {
+  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+test('small outline stays backward compatible and single requests allow 90 seconds', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let observeRequest;
+  const started = new Promise(resolve => { observeRequest = resolve; });
+  const resultPromise = synthesizeCourseNote({
+    sourceMode: 'outline', pages: [{ page: 1, part: '唯一分P' }],
+    sections: [{ page: 1, startSec: 0, ts: '00:00', text: '目录', sourceKind: 'outline' }],
+    llmConfig: { baseUrl: 'https://8.8.8.8/v1', model: 'model' },
+  }, {
+    assertLlmUrl: async () => {},
+    fetchImpl: (_url, { body, signal }) => new Promise(resolve => { observeRequest({ signal, body: JSON.parse(body), finish: resolve }); }),
+  });
+  const { signal, body, finish } = await started;
+  assert.match(body.messages[0].content, /每个所选分P独立成章/);
+  assert.doesNotMatch(body.messages[0].content, /本批仅处理/);
+  t.mock.timers.tick(61000);
+  assert.equal(signal.aborted, false);
+  finish(Response.json({ choices: [{ message: { content: JSON.stringify(modelNote) } }] }));
+  const result = await resultPromise;
+  assert.deepEqual(Object.keys(result).sort(), ['chapters', 'glossary', 'mindmap', 'ok', 'reviewCards', 'source', 'sourceMode', 'style', 'summary', 'suggestedQuestions', 'takeaways'].sort());
 });
 
 test('same timestamps on different pages stay distinct and untimed material has no seconds', () => {

@@ -3,7 +3,7 @@
 import { checkSameOrigin, assertSafeExternalUrl } from './net-guard.js';
 
 const MAX_SYNC_BYTES = 2 * 1024 * 1024;
-const SENSITIVE_KEYS = new Set(['llmProfiles', 'apiKey', 'tavilyKey', 'webdavPassword', 'llmRouting', 'webdavConnection']);
+const SENSITIVE_KEYS = new Set(['llmprofiles', 'apikey', 'tavilykey', 'webdavpassword', 'llmrouting', 'webdavconnection', 'password', 'key', 'token', 'secret']);
 
 function httpError(message, status = 400) {
   return Object.assign(new Error(message), { status });
@@ -27,7 +27,7 @@ function sanitize(value) {
   if (value && typeof value === 'object') {
     const out = {};
     for (const [k, v] of Object.entries(value)) {
-      if (SENSITIVE_KEYS.has(k)) continue;
+      if (SENSITIVE_KEYS.has(k.toLowerCase())) continue;
       out[k] = sanitize(v);
     }
     return out;

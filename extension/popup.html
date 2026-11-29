@@ -10,7 +10,7 @@
   <body>
     <main class="shell">
       <header class="header">
-        <div class="brand-mark" aria-hidden="true">证</div>
+        <img src="icons/icon-192.png" alt="甲乙" class="brand-mark" />
         <div>
           <p class="eyebrow">EVIDENCE STUDY HUB</p>
           <h1>网课收课助手</h1>
@@ -23,6 +23,7 @@
         <div>
           <strong id="noticeTitle">正在读取当前视频页</strong>
           <p id="noticeText">只读取公开分 P 与当前分 P 字幕，不读取 Cookie。</p>
+          <progress id="batchProgress" class="batch-progress" max="1" value="0" hidden></progress>
         </div>
       </section>
 
@@ -65,7 +66,7 @@
       <section class="settings-section">
         <label class="section-label" for="hubUrl">循证学习工作台地址</label>
         <input id="hubUrl" type="url" value="http://127.0.0.1:8787" spellcheck="false" autocomplete="url" />
-        <p id="hubUrlHint" class="field-hint">支持本机 8787 / 8798 端口，或 HTTPS 工作台地址。</p>
+        <p id="hubUrlHint" class="field-hint">默认 http://127.0.0.1:8787；支持任意 http://127.0.0.1:* / http://localhost:* 或 https://* 地址。</p>
 
         <fieldset id="importOptions" class="import-options" disabled>
           <legend class="section-label">导入范围</legend>
@@ -75,7 +76,11 @@
           </label>
           <label class="radio-row">
             <input type="radio" name="importScope" value="all" />
-            <span><strong>导入全部分 P 目录</strong><small>当前分 P 自动附带已读取字幕</small></span>
+            <span><strong>导入全部分 P 目录</strong><small>可同时批量读取前 15 集可见字幕</small></span>
+          </label>
+          <label id="batchSubtitleOption" class="batch-subtitle-option" hidden>
+            <input id="batchSubtitle" type="checkbox" checked />
+            <span><strong>同时批量读取各分 P 可见字幕（最多前 15 集，每集间隔 400ms 防限流）</strong><small>已读取的当前分 P 会自动复用；无字幕或受限的分 P 保留目录。</small></span>
           </label>
         </fieldset>
       </section>
@@ -83,6 +88,7 @@
       <div class="actions">
         <button id="importButton" class="primary-button" type="button" disabled>一键送入循证学习工作台</button>
         <button id="downloadButton" class="secondary-button" type="button" disabled>下载当前分 P 字幕 (.srt)</button>
+        <button id="cancelButton" class="cancel-button" type="button" hidden>停止读取并导入已读内容</button>
       </div>
 
       <p id="resultMessage" class="result-message" role="status" aria-live="polite"></p>

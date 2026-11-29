@@ -133,14 +133,9 @@ body.sidebar-collapsed .sidebar { margin-left: -248px; }
 .sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 18px 6px; }
 .workspace-mark { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .workspace-mark .mark {
-  position: relative; width: 26px; height: 26px; flex: 0 0 auto;
-  border-radius: 7px; background: var(--text); color: var(--bg);
-  display: grid; place-items: center;
-}
-.workspace-mark .mark::before {
-  content: "E";
-  font-family: var(--serif); font-size: 15px; font-weight: 700; font-style: italic;
-  line-height: 1; letter-spacing: -.04em;
+  position: relative; width: 28px; height: 28px; flex: 0 0 auto;
+  border-radius: 8px;
+  background: url('/assets/icons/icon.svg') center / cover no-repeat;
 }
 .workspace-mark strong { display: block; font-size: 13.5px; font-weight: 600; letter-spacing: -.015em; line-height: 1.2; }
 .workspace-mark small { display: block; margin-top: 2px; color: var(--text-faint); font-family: var(--mono); font-size: 8.5px; font-weight: 500; letter-spacing: .12em; }

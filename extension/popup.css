@@ -44,16 +44,12 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 }
 
 .brand-mark {
-  display: grid;
+  display: block;
   width: 42px;
   height: 42px;
   flex: 0 0 auto;
-  place-items: center;
-  border-radius: 12px;
-  background: var(--ink);
-  color: #fffdf8;
-  font-family: Georgia, "Songti SC", serif;
-  font-size: 21px;
+  object-fit: contain;
+  border-radius: 10px;
 }
 
 .eyebrow, .section-label {
@@ -94,6 +90,7 @@ h3 { margin-bottom: 0; font-size: 14px; }
 .notice p { margin: 0; color: var(--muted); font-size: 12px; }
 .notice.error { border-color: #edcec8; background: var(--danger-soft); }
 .notice.success { border-color: #cfe0d4; background: var(--success-soft); }
+.batch-progress { display: block; width: 100%; height: 5px; margin-top: 9px; accent-color: var(--accent); }
 
 .spinner {
   width: 15px;
@@ -212,6 +209,21 @@ input[type="url"][aria-invalid="true"] { border-color: var(--danger); }
 .radio-row strong, .radio-row small { display: block; }
 .radio-row strong { font-size: 12px; font-weight: 650; }
 .radio-row small { margin-top: 1px; color: var(--muted); font-size: 11px; }
+.batch-subtitle-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 7px;
+  padding: 10px 11px;
+  border: 1px dashed #c9937d;
+  border-radius: 8px;
+  background: #fdf8f4;
+  cursor: pointer;
+}
+.batch-subtitle-option input { margin: 3px 0 0; accent-color: var(--accent); }
+.batch-subtitle-option strong, .batch-subtitle-option small { display: block; }
+.batch-subtitle-option strong { font-size: 12px; font-weight: 650; }
+.batch-subtitle-option small { margin-top: 2px; color: var(--muted); font-size: 11px; }
 
 .actions { display: grid; gap: 8px; }
 .primary-button, .secondary-button {
@@ -225,6 +237,16 @@ input[type="url"][aria-invalid="true"] { border-color: var(--danger); }
 .primary-button:hover:not(:disabled) { border-color: var(--accent-dark); background: var(--accent-dark); }
 .secondary-button { border: 1px solid #dcd7ce; background: var(--surface); color: var(--ink); }
 .secondary-button:hover:not(:disabled) { border-color: #bfb7ab; background: var(--surface-soft); }
+.cancel-button {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid #edcec8;
+  border-radius: 8px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-weight: 650;
+}
+.cancel-button:hover:not(:disabled) { border-color: var(--danger); }
 
 .result-message { min-height: 18px; margin: 10px 0 0; color: var(--muted); font-size: 12px; }
 .result-message.error { color: var(--danger); }

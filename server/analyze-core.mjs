@@ -1,4 +1,5 @@
 import { assertSafeUrlLiteral, llmLoopbackAllowed } from './net-guard.js';
+import { applyThinkingBudget, classifyCompletionChoice, shouldRetryWithoutThinking } from '../functions/shared/llm-compat.js';
 
 const labels = new Set(['supported', 'insufficient', 'contradicted']);
 const idPattern = /^[A-Za-z0-9_-]{1,64}$/;
@@ -55,8 +56,8 @@ const responseSchema = {
   },
 };
 
-function problem(status, message) {
-  return Object.assign(new Error(message), { status });
+function problem(status, message, code) {
+  return Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
 }
 
 function hasText(value, max) {
@@ -305,30 +306,45 @@ async function completion(config, messages, requestSignal, timeout) {
   if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
   let response;
   let body;
+  const requestBody = {
+    model: config.model,
+    ...(config.responseFormat ? { response_format: config.responseFormat } : {}),
+    messages,
+  };
+  applyThinkingBudget(requestBody, { model: config.model, thinking: config.thinking, task: 'verify' });
   try {
-    response = await fetch(config.url, {
-      method: 'POST',
-      headers,
-      signal: requestSignal,
-      redirect: 'error',
-      body: JSON.stringify({
-        model: config.model,
-        ...(config.responseFormat ? { response_format: config.responseFormat } : {}),
-        messages,
-      }),
-    });
-    if (response.ok) body = await response.json();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      response = await fetch(config.url, {
+        method: 'POST',
+        headers,
+        signal: requestSignal,
+        redirect: 'error',
+        body: JSON.stringify(requestBody),
+      });
+      if (response.ok) {
+        body = await response.json();
+        break;
+      }
+      const detail = (await response.text().catch(() => '')).slice(0, 1000);
+      if (attempt === 0 && shouldRetryWithoutThinking(response.status, detail, requestBody)) {
+        delete requestBody.reasoning_effort;
+        delete requestBody.thinking;
+        delete requestBody.enable_thinking;
+        delete requestBody.extra_body;
+        continue;
+      }
+      throw problem(502, `模型服务返回 HTTP ${response.status}。请检查账号、模型配置或服务额度，然后重试。`);
+    }
   } catch (error) {
     if (timeout.aborted) throw problem(504, '模型分析超时，输入已保留，可以重试。');
     if (error instanceof SyntaxError) throw problem(502, '模型服务返回了无效的响应。');
+    if (error.status) throw error;
     throw problem(502, '无法连接模型服务，请检查 .env 中的接口地址，或稍后重试。');
   }
-  if (!response.ok) {
-    throw problem(502, `模型服务返回 HTTP ${response.status}。请检查账号、模型配置或服务额度，然后重试。`);
-  }
-  const content = body?.choices?.[0]?.message?.content;
-  if (typeof content !== 'string') throw problem(502, '模型服务没有返回分析文本，请重试。');
-  return content;
+  const choice = body?.choices?.[0];
+  const completion = classifyCompletionChoice(choice, { requireCompleteJson: true });
+  if (!completion.ok) throw problem(502, completion.message, completion.code);
+  return completion.content;
 }
 
 // 通用单轮补全：复用 completion 的超时 / 中断 / 错误语义，供 /api/verify/* 深度审稿接口使用

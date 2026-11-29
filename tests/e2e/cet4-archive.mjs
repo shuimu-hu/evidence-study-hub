@@ -225,6 +225,15 @@ try {
   await sleep(300);
   ok('essay-word-count-check', (await text('.vc-countlabel')).includes('120–180') && (await text('.vc-countlabel')).includes('达标'), await text('.vc-countlabel'));
   ok('essay-ai-diff-button', await page.evaluate(() => [...document.querySelectorAll('.vc-writing-right .vc-btn')].some(b => b.textContent.includes('AI 批改'))));
+  const writingRequestsBefore = reqs.filter(url => url.includes('/api/writing/evaluate')).length;
+  await page.evaluate(() => [...document.querySelectorAll('.vc-writing-right .vc-btn')].find(b => b.textContent.includes('AI 批改')).click());
+  await sleep(300);
+  const noModelWriting = await page.evaluate(() => ({
+    text: document.querySelector('.vc-airesult')?.textContent || '',
+    buttonDisabled: [...document.querySelectorAll('.vc-writing-right .vc-btn')].find(b => b.textContent.includes('AI 批改'))?.disabled,
+  }));
+  ok('essay-no-model-local-fallback', noModelWriting.text.includes('尚未配置模型') && noModelWriting.text.includes('模型与工具设置') && !noModelWriting.buttonDisabled, noModelWriting);
+  ok('essay-no-model-skips-request', reqs.filter(url => url.includes('/api/writing/evaluate')).length === writingRequestsBefore);
   await shot('w69-cet4-essays.png');
   // 关键词搜索
   await page.evaluate(() => {
@@ -235,6 +244,13 @@ try {
   await sleep(500);
   const searchHits = await page.evaluate(() => [...document.querySelectorAll('.vc-select.wide option')].length);
   ok('essay-search-works', searchHits >= 1 && searchHits < 6, searchHits);
+  await clickText('.vc-tab', '精听与长难句');
+  await page.waitForSelector('.vc-dl-tools', { timeout: 15000 });
+  const deepModelHint = await page.evaluate(() => {
+    const hint = [...document.querySelectorAll('.vc-dl-tools .vc-muted')].find(node => node.textContent.includes('未配置模型'));
+    return { visible: !!hint && hint.getClientRects().length > 0, text: hint?.textContent || '' };
+  });
+  ok('deep-translation-visible-model-hint', deepModelHint.visible && deepModelHint.text.includes('模型与工具设置') && deepModelHint.text.includes('本地参考译文'), deepModelHint);
 
   /* ---------- D. 希沃白板 Bug 1：侧栏胶囊坞 AI / 带去辅助学习 100% 可见可点 ---------- */
   await nav('practice', 1200);
@@ -363,6 +379,28 @@ try {
     };
   });
   ok('mobile-dock-not-clipped', mobileDock.check && mobileDock.learn && mobileDock.noVOverflow && mobileDock.noHPageOverflow, mobileDock);
+  const mobileActionHit = await page.evaluate(() => {
+    const tabbar = document.querySelector('.mobile-tabbar').getBoundingClientRect();
+    return ['.qz-pad-tool.check', '.qz-pad-tool.learn'].map(selector => {
+      const button = document.querySelector(selector);
+      const rect = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return { selector, aboveTabbar: rect.bottom <= tabbar.top, clickable: !!hit && (hit === button || button.contains(hit)) };
+    });
+  });
+  ok('mobile-390-actions-not-intercepted', mobileActionHit.every(item => item.aboveTabbar && item.clickable), mobileActionHit);
+  await page.setViewport({ width: 360, height: 740 });
+  await sleep(500);
+  const narrowActionHit = await page.evaluate(() => {
+    const tabbar = document.querySelector('.mobile-tabbar').getBoundingClientRect();
+    return ['.qz-pad-tool.check', '.qz-pad-tool.learn'].map(selector => {
+      const button = document.querySelector(selector);
+      const rect = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return { selector, aboveTabbar: rect.bottom <= tabbar.top, clickable: !!hit && (hit === button || button.contains(hit)) };
+    });
+  });
+  ok('mobile-360-actions-not-intercepted', narrowActionHit.every(item => item.aboveTabbar && item.clickable), narrowActionHit);
   await page.setViewport({ width: 1440, height: 900 });
   await sleep(400);
   await page.keyboard.press('d');

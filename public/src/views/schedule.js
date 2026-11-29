@@ -3,6 +3,7 @@ import { byId, el } from '../dom.js';
 import * as store from '../store.js';
 import { buildIcs, parseIcs } from '../ics.js';
 import { askTutor, openReviewCardsDialog, drillCourseInQuiz } from './modules.js';
+import { readResponseJson, responseError } from '../api.js';
 
 const DAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 const PALETTE = ['#5b8ff9', '#61c9a8', '#d4a72c', '#e8684a', '#6dc8ec', '#9270ca', '#e58c42', '#269a99', '#dd82ad', '#7262fd'];
@@ -39,6 +40,11 @@ function weeksBadge(c) {
 
 export function initSchedule(hub) {
   const sched = store.getSchedule();
+  let viewWeek = Math.max(1, Math.min(20, store.realCurrentWeek()));
+  if (sched.currentWeek !== viewWeek) {
+    sched.currentWeek = viewWeek;
+    store.saveSchedule();
+  }
   const saveSched = () => store.saveSchedule();
   const ttGrid = byId('ttGrid');
   const ttScroll = document.querySelector('.tt-scroll');
@@ -54,14 +60,18 @@ export function initSchedule(hub) {
   }
 
   function renderWeekNav() {
-    const w = sched.currentWeek || 1;
-    byId('ttWeekLabel').textContent = `第 ${w} 周 · ${w % 2 === 1 ? '单周' : '双周'}`;
-    byId('ttWeekPrev').disabled = w <= 1;
-    byId('ttWeekNext').disabled = w >= 20;
+    byId('ttWeekLabel').textContent = `第 ${viewWeek} 周 · ${viewWeek % 2 === 1 ? '单周' : '双周'}`;
+    byId('ttWeekPrev').disabled = viewWeek <= 1;
+    byId('ttWeekNext').disabled = viewWeek >= 20;
   }
-  byId('ttWeekPrev').addEventListener('click', () => { store.setCurrentWeek((sched.currentWeek || 1) - 1); renderSchedule(); });
-  byId('ttWeekNext').addEventListener('click', () => { store.setCurrentWeek((sched.currentWeek || 1) + 1); renderSchedule(); });
-  byId('ttWeekToday').addEventListener('click', () => { store.setCurrentWeek(store.realCurrentWeek()); renderSchedule(); });
+  byId('ttWeekPrev').addEventListener('click', () => { viewWeek = Math.max(1, viewWeek - 1); renderSchedule(); });
+  byId('ttWeekNext').addEventListener('click', () => { viewWeek = Math.min(20, viewWeek + 1); renderSchedule(); });
+  byId('ttWeekToday').addEventListener('click', () => {
+    viewWeek = Math.max(1, Math.min(20, store.realCurrentWeek()));
+    sched.currentWeek = viewWeek;
+    store.saveSchedule();
+    renderSchedule();
+  });
 
   // ---- 此刻时间红线 + 当前 / 下节动态状态胶囊 ----
   const nowMinutes = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60; };
@@ -176,7 +186,7 @@ export function initSchedule(hub) {
       const dayCourses = sched.courses.filter(c => c.day === d + 1);
       const layout = layoutDay(dayCourses);
       dayCourses.forEach(c => {
-        const inWeek = store.courseInWeek(c);
+        const inWeek = store.courseInWeek(c, viewWeek);
         const past = d === todayIdx && inWeek && nowMins > toMin(sched.periods[c.end - 1]?.end || '23:59');
         const card = el('div', undefined, 'tt-course' + (inWeek ? '' : ' off-week') + (past ? ' past' : ''));
         card.dataset.id = c.id;
@@ -621,13 +631,11 @@ export function initSchedule(hub) {
     try {
       const events = parseIcs(await file.text());
       if (!events.length) { setIcsStatus('未在该 .ics 中解析到可用的 VEVENT 课程事件。', true); return; }
-      // 自定义周的逐周事件按 GROUPID 聚合还原为一门课
-      const byGroup = new Map();
-      const merged = [];
+      const grouped = new Map();
       for (const ev of events) {
-        if (ev.groupId) {
-          if (!byGroup.has(ev.groupId)) { byGroup.set(ev.groupId, ev); merged.push(ev); }
-        } else merged.push(ev);
+        const key = ev.groupId || `name:${ev.summary.trim().toLocaleLowerCase()}`;
+        if (!grouped.has(key)) grouped.set(key, { summary: ev.summary, groupId: ev.groupId, events: [] });
+        grouped.get(key).events.push(ev);
       }
       const nearestPeriod = (date, key) => {
         const mins = date.getHours() * 60 + date.getMinutes();
@@ -638,29 +646,56 @@ export function initSchedule(hub) {
         });
         return best + 1;
       };
-      let added = 0;
-      for (const ev of merged) {
-        const day = (ev.start.getDay() + 6) % 7 + 1;
-        const start = nearestPeriod(ev.start, 'start');
-        const end = Math.max(start, ev.end ? nearestPeriod(ev.end, 'end') : start);
-        if (sched.courses.some(c => c.name === ev.summary && c.day === day && c.start === start)) continue;
-        const teacher = ev.teacher || (/教师：([^\n]+)/.exec(ev.description)?.[1] || '').trim();
-        sched.courses.push({
-          id: 'ics-' + Date.now() + '-' + added,
-          groupId: ev.groupId || undefined,
-          name: ev.summary.slice(0, 40),
-          teacher: teacher.slice(0, 20),
-          location: ev.location.slice(0, 20),
-          day, start, end,
-          color: /^#[0-9a-fA-F]{6}$/.test(ev.color) ? ev.color : PALETTE[sched.courses.length % PALETTE.length],
-          weekMode: ev.weekMode, startWeek: ev.startWeek, endWeek: Math.max(ev.startWeek, ev.endWeek),
-          weeks: ev.weeks.length ? ev.weeks : undefined,
-        });
-        added += 1;
+      let added = 0, importedGroups = 0;
+      for (const group of grouped.values()) {
+        const name = group.summary.slice(0, 40);
+        const existing = sched.courses.find(c => c.name === name);
+        const groupId = existing?.groupId || group.groupId || 'g-ics-' + Date.now() + '-' + importedGroups;
+        const slots = new Map();
+        for (const ev of group.events) {
+          const day = (ev.start.getDay() + 6) % 7 + 1;
+          const start = nearestPeriod(ev.start, 'start');
+          const end = Math.max(start, ev.end ? nearestPeriod(ev.end, 'end') : start);
+          const slotKey = `${day}:${start}:${end}`;
+          if (!slots.has(slotKey)) {
+            slots.set(slotKey, {
+              day, start, end,
+              teacher: (ev.teacher || (/教师：([^\n]+)/.exec(ev.description)?.[1] || '').trim()).slice(0, 20),
+              location: ev.location.slice(0, 20),
+              color: /^#[0-9a-fA-F]{6}$/.test(ev.color) ? ev.color : '',
+              weeks: new Set(),
+            });
+          }
+          const slot = slots.get(slotKey);
+          if (!slot.teacher) slot.teacher = (ev.teacher || (/教师：([^\n]+)/.exec(ev.description)?.[1] || '').trim()).slice(0, 20);
+          if (!slot.location) slot.location = ev.location.slice(0, 20);
+          if (!slot.color && /^#[0-9a-fA-F]{6}$/.test(ev.color)) slot.color = ev.color;
+          const weeks = ev.weeks.length ? ev.weeks : range(ev.startWeek, ev.endWeek).filter(w => ev.weekMode === 'odd' ? w % 2 === 1 : ev.weekMode === 'even' ? w % 2 === 0 : true);
+          weeks.forEach(w => slot.weeks.add(w));
+        }
+        let groupAdded = 0;
+        for (const slot of slots.values()) {
+          if (sched.courses.some(c => c.name === name && c.day === slot.day && c.start === slot.start && c.end === slot.end)) continue;
+          const weeks = [...slot.weeks].sort((a, b) => a - b);
+          if (!weeks.length) continue;
+          sched.courses.push({
+            id: 'ics-' + Date.now() + '-' + added,
+            groupId, name,
+            teacher: slot.teacher,
+            location: slot.location,
+            day: slot.day, start: slot.start, end: slot.end,
+            color: slot.color || PALETTE[sched.courses.length % PALETTE.length],
+            weekMode: 'all', startWeek: weeks[0], endWeek: weeks[weeks.length - 1],
+            weeks,
+          });
+          added += 1;
+          groupAdded += 1;
+        }
+        if (groupAdded) importedGroups += 1;
       }
       if (added) { saveSched(); renderSchedule(); }
       hub.closeModals();
-      setIcsStatus(added ? `已导入 ${added} 门课程（解析 ${events.length} 个事件）` : '事件均已存在，未重复导入。');
+      setIcsStatus(added ? `已导入 ${added} 个课程时间段（${importedGroups} 门课程，解析 ${events.length} 个事件）` : '事件均已存在，未重复导入。');
     } catch (err) {
       setIcsStatus('导入失败：' + (err.message || '文件无法解析'), true);
     }
@@ -773,8 +808,8 @@ export function initSchedule(hub) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ llm, imageDataUrl: imgDataUrl }),
       });
-      const data = await res.json();
-      if (!res.ok || data.error) throw new Error(data.error || '识别失败，请重试。');
+      const data = await readResponseJson(res, '课表识别服务未返回有效 JSON 结果。');
+      if (!res.ok || data?.error) throw responseError(res, data, '课表识别请求失败。');
       const rows = (Array.isArray(data.courses) ? data.courses : []).map(normalizeImportRow).filter(r => r.name);
       if (!rows.length) throw new Error('未识别到课程，请换更清晰的截图，或改用文本导入。');
       setImgStatus(`识别到 ${rows.length} 个课程时间段，请在下方预览校对后入库。`);

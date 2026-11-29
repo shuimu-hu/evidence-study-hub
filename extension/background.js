@@ -3,6 +3,8 @@ import { buildExtensionCoursePayload, validateHubUrl } from './lib/bilibili-pars
 const IMPORT_TIMEOUT_MS = 8000;
 const PERMISSION_IMPORT_TTL_MS = 120000;
 const PENDING_PERMISSION_IMPORT_KEY = 'eshPendingPermissionImport';
+const IMPORT_DEDUPE_MS = 3000;
+const importInFlight = new Map();
 let permissionImportInFlight = false;
 
 function inspectHubPage() {
@@ -41,33 +43,35 @@ function dispatchCourseImport(payload, timeoutMs) {
 
 function sanitizePayload(payload) {
   if (!payload || typeof payload !== 'object') throw new Error('导入载荷无效');
-  const materialPage = Number(Object.keys(payload.materials || {})[0]);
+  const materialPage = Object.keys(payload.materials || {}).map(Number).find((page) => Number.isSafeInteger(page) && page > 0);
   const firstSelected = Number(Array.isArray(payload.selectedPages) ? payload.selectedPages[0] : 0);
   const currentPage = materialPage > 0 ? materialPage : (firstSelected > 0 ? firstSelected : 1);
-  const material = payload.materials?.[currentPage];
-  const clean = buildExtensionCoursePayload({
+  return buildExtensionCoursePayload({
     meta: payload,
     currentPage,
-    subtitleTrack: material ? { lan: '', lan_doc: '' } : null,
-    srtText: material?.text,
+    materials: payload.materials,
+    selectedPages: payload.selectedPages,
   });
-  const validPages = new Set(clean.pages.map((page) => page.page));
-  clean.selectedPages = Array.isArray(payload.selectedPages)
-    ? [...new Set(payload.selectedPages.map(Number).filter((page) => validPages.has(page)))]
-    : [currentPage];
-  if (!clean.selectedPages.length) clean.selectedPages = [currentPage];
-  return clean;
+}
+
+function importResultMessage(payload) {
+  const selectedPages = Array.isArray(payload.selectedPages) ? payload.selectedPages : [];
+  const subtitleCount = selectedPages.filter((page) => typeof payload.materials?.[page]?.text === 'string').length;
+  return `已送入工作台：共 ${selectedPages.length} 个分 P（其中 ${subtitleCount} 个含逐字字幕、${selectedPages.length - subtitleCount} 个为目录）。`;
 }
 
 async function openOrActivateHub(hubUrl) {
-  const expectedOrigin = new URL(hubUrl).origin;
+  const expectedUrl = new URL(hubUrl);
+  const normalizePath = (url) => url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : '/';
+  const expectedPath = normalizePath(expectedUrl);
   const stored = await chrome.storage.local.get('eshHubTabId');
   if (Number.isInteger(stored.eshHubTabId)) {
     try {
       const tab = await chrome.tabs.get(stored.eshHubTabId);
       if (tab.id && tab.url) {
         try {
-          if (new URL(tab.url).origin === expectedOrigin) {
+          const tabUrl = new URL(tab.url);
+          if (tabUrl.origin === expectedUrl.origin && normalizePath(tabUrl) === expectedPath) {
             await chrome.tabs.update(tab.id, { active: true });
             return tab.id;
           }
@@ -110,6 +114,22 @@ async function waitUntilInjected(tabId, expectedOrigin, deadline) {
 async function importCourse(message) {
   const hubUrl = validateHubUrl(message.hubUrl);
   const payload = sanitizePayload(message.payload);
+  const key = `${new URL(hubUrl).origin}\n${payload.bvid}`;
+  const now = Date.now();
+  for (const [existingKey, entry] of importInFlight) {
+    if (entry.completedAt !== null && now - entry.completedAt >= IMPORT_DEDUPE_MS) importInFlight.delete(existingKey);
+  }
+  const existing = importInFlight.get(key);
+  if (existing && (existing.completedAt === null || now - existing.completedAt < IMPORT_DEDUPE_MS)) return existing.promise;
+  const entry = { completedAt: null, promise: null };
+  entry.promise = runCourseImport(hubUrl, payload).finally(() => {
+    entry.completedAt = Date.now();
+  });
+  importInFlight.set(key, entry);
+  return entry.promise;
+}
+
+async function runCourseImport(hubUrl, payload) {
   await chrome.storage.local.remove(PENDING_PERMISSION_IMPORT_KEY);
   await chrome.storage.local.set({
     eshPendingImport: { payload, hubUrl, createdAt: Date.now() },
@@ -128,11 +148,12 @@ async function importCourse(message) {
     const error = typeof ack?.error === 'string' ? ack.error : (typeof ack?.message === 'string' ? ack.message : '');
     throw new Error(error || '工作台回执无效');
   }
+  const resultMessage = importResultMessage(payload);
   await chrome.storage.local.remove(['eshPendingImport', 'eshLastImportResult', PENDING_PERMISSION_IMPORT_KEY]);
   await chrome.storage.local.set({
-    eshLastImportResult: { ok: true, message: '工作台已确认接收，临时载荷已清理。', bvid: payload.bvid },
+    eshLastImportResult: { ok: true, message: resultMessage, bvid: payload.bvid },
   });
-  return { ok: true, bvid: payload.bvid };
+  return { ok: true, bvid: payload.bvid, message: resultMessage };
 }
 
 async function getPendingPermissionImport() {
@@ -161,7 +182,8 @@ chrome.permissions.onAdded.addListener((permissions) => {
     const pending = await getPendingPermissionImport();
     if (!pending || Date.now() - pending.createdAt > PERMISSION_IMPORT_TTL_MS) return;
     const origins = Array.isArray(permissions?.origins) ? permissions.origins : [];
-    if (!origins.includes(pending.originPattern)) return;
+    const originPattern = pending.originPattern || `${new URL(pending.hubUrl).origin}/*`;
+    if (!origins.includes(originPattern)) return;
     await chrome.storage.local.remove(PENDING_PERMISSION_IMPORT_KEY);
     await importCourse(pending);
   })().catch(recordImportFailure).finally(() => {
