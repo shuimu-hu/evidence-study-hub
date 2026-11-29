@@ -6,6 +6,7 @@ import * as packDb from './pack-db.js';
 import { fetchJsonSmart, searchKbs } from './kb-query.js';
 import { askTutor, ensureQuizMounted, getQuizApi, ensureVocabMounted, getVocabApi } from './views/modules.js';
 import { OFFICIAL_BANKS, readHiddenBanks, writeHiddenBanks } from '../modules/quiz/quiz-store.js';
+import { getLastSaveError } from '../modules/tutor/tutor-store.js';
 import { renderImportCenter } from './import-center.js';
 import { buildCourseBundle, buildCourseSections, buildLocalCourseNote, parseTranscript } from './course-ingest.js';
 
@@ -31,6 +32,14 @@ const fmtBytes = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 102
 const hostOf = url => { try { return new URL(url).hostname; } catch { return ''; } };
 const FORBIDDEN_IMPORT_FIELDS = new Set(['cookie', 'cookies', 'token', 'authorization', 'headers']);
 const BVID_RE = /^BV[0-9A-Za-z]{10}$/;
+const STORAGE_QUOTA_ERROR = '浏览器本地存储空间不足，请清理旧课程或减少批量字幕集数后重试';
+
+function isQuotaExceededError(error) {
+  return error?.name === 'QuotaExceededError'
+    || error?.code === 22
+    || error?.code === 1014
+    || /quota|storage.*full/i.test(String(error?.message || ''));
+}
 
 function importRecord(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('无效的课程数据格式');
@@ -118,6 +127,41 @@ export function sanitizeExtensionCourseImport(data) {
   };
 }
 
+export function mergeExtensionCourseImport(existing, payload) {
+  const previousMaterials = existing?.materials;
+  const materials = {
+    ...(Array.isArray(previousMaterials) ? Object.fromEntries(previousMaterials.map(material => [material.page, material])) : previousMaterials),
+    ...payload.materials,
+  };
+  const mergedPages = new Map((existing?.pages || []).map(page => [page.page, page]));
+  for (const page of payload.pages) mergedPages.set(page.page, page);
+  const incomingPages = new Set(payload.selectedPages);
+  const protectedPages = new Set([
+    ...Object.keys(materials).map(Number),
+    ...incomingPages,
+    ...(existing?.chapters || [])
+      .filter(chapter => chapter.sourceKind !== 'outline' || !chapter.keyPoints?.some(point => point.startsWith('研学指引：')))
+      .map(chapter => chapter.page),
+  ]);
+  let pages = [...mergedPages.values()].sort((a, b) => a.page - b.page);
+  const trimTail = candidates => {
+    while (pages.length > 200 && candidates.length) {
+      const candidate = candidates.pop();
+      pages = pages.filter(page => page.page !== candidate);
+    }
+  };
+  trimTail(pages.filter(page => !protectedPages.has(page.page)).map(page => page.page));
+  trimTail(pages.filter(page => !incomingPages.has(page.page) && !payload.materials[page.page]).map(page => page.page));
+  trimTail(pages.map(page => page.page));
+  const keptPages = new Set(pages.map(page => page.page));
+  const selectedPages = [...new Set([...(existing?.pages || payload.pages).map(page => page.page), ...payload.selectedPages])].filter(page => keptPages.has(page));
+  return {
+    pages,
+    selectedPages,
+    materials: Object.fromEntries(Object.entries(materials).filter(([page]) => keptPages.has(Number(page)))),
+  };
+}
+
 function num(text) { return el('span', text, 'ph-num'); }
 function badge(text, tone) { return el('span', text, 'ph-badge ph-' + (tone || 'muted')); }
 function btn(label, cls, onclick, title) {
@@ -198,23 +242,26 @@ export function initPackHub(hub) {
         const saved = JSON.parse(localStorage.getItem('tutor-module-state') || '{}');
         const existing = payload.sessionId
           ? saved.sessions?.find(session => session.id === payload.sessionId && session.courseNote?.bvid === payload.bvid)
-          : null;
-        const sections = buildCourseSections({ meta: payload, selectedPages: payload.selectedPages, sections: [], materials: payload.materials });
+          : saved.sessions?.find(session => session.courseNote?.bvid === payload.bvid);
+        const merged = mergeExtensionCourseImport(existing?.courseNote, payload);
+        const { pages, selectedPages, materials } = merged;
+        const mergedPayload = { ...payload, pages, selectedPages, materials };
+        const sections = buildCourseSections({ meta: mergedPayload, selectedPages, sections: [], materials });
         const sourceMode = sections.length && sections.every(section => section.sourceKind === 'outline') ? 'outline' : 'transcript';
         const title = payload.title || `B 站网课 ${payload.bvid}`;
         const courseNote = buildLocalCourseNote({
-          meta: payload,
-          selectedPages: payload.selectedPages,
+          meta: mergedPayload,
+          selectedPages,
           title,
           owner: payload.owner,
           sections: [],
-          materials: payload.materials,
+          materials,
           previousNote: existing?.courseNote,
           sessionId: existing?.id,
           style: existing?.courseNote?.style || 'exam',
           sourceMode,
         });
-        const bundle = buildCourseBundle({ meta: payload, selectedPages: payload.selectedPages, title, sections: [], materials: payload.materials });
+        const bundle = buildCourseBundle({ meta: mergedPayload, selectedPages, title, sections: [], materials });
         if (existing) {
           courseNote.qa = existing.courseNote?.qa || [];
           const { updateSession } = await import('../modules/tutor/tutor-store.js');
@@ -230,9 +277,18 @@ export function initPackHub(hub) {
           goals: ['梳理本节知识脉络', '厘清关键概念与易错点', '完成 3 道验收题自测'],
           openMindmap: false,
         });
+        const saveError = getLastSaveError();
+        if (saveError) {
+          extensionImportAck({
+            ok: false,
+            bvid: payload.bvid,
+            error: isQuotaExceededError(saveError) ? STORAGE_QUOTA_ERROR : `课程写入本地存储失败：${saveError.message || '未知错误'}`,
+          });
+          return;
+        }
         extensionImportAck({ ok: true, bvid: payload.bvid });
       } catch {
-        extensionImportAck({ ok: false, error: '无效的课程数据格式' });
+        extensionImportAck({ ok: false, bvid: payload.bvid, error: '无效的课程数据格式' });
       }
     })();
   });

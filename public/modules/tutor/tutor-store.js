@@ -21,10 +21,25 @@ function load() {
   return { ...DEFAULT_STATE };
 }
 
+let lastSaveError = null;
+
 function save(state) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch (e) { /* quota exceeded - silently skip */ }
+    const serialized = JSON.stringify(state);
+    localStorage.setItem(STORAGE_KEY, serialized);
+    if (localStorage.getItem(STORAGE_KEY) !== serialized) {
+      throw new Error('本地存储写入校验失败');
+    }
+    lastSaveError = null;
+    return true;
+  } catch (error) {
+    lastSaveError = error;
+    return false;
+  }
+}
+
+export function getLastSaveError() {
+  return lastSaveError;
 }
 
 let state = load();

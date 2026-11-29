@@ -1,4 +1,7 @@
 export const MAX_PAYLOAD_BYTES = 120 * 1024;
+export const MAX_TOTAL_SUBTITLE_BYTES = 600 * 1024;
+export const MAX_COURSE_PAGES = 200;
+export const MAX_SUBTITLE_FILES = 15;
 
 export function extractBvidFromUrl(raw) {
   if (typeof raw !== 'string') return null;
@@ -98,7 +101,8 @@ function cleanPages(pages) {
       part: cleanText(item?.part, 300),
       duration: cleanDuration(item?.duration),
     }))
-    .filter((page) => page.cid > 0);
+    .filter((page) => page.cid > 0)
+    .slice(0, MAX_COURSE_PAGES);
 }
 
 function splitSrtEntries(srt) {
@@ -107,8 +111,34 @@ function splitSrtEntries(srt) {
   return headers.map((header, index) => srt.slice(header.index, headers[index + 1]?.index).replace(/\n+$/, ''));
 }
 
+function utf8ByteLength(value) {
+  return new TextEncoder().encode(value).length;
+}
+
+function truncateUtf8(value, maxBytes) {
+  if (!value || maxBytes <= 0) return '';
+  const encoder = new TextEncoder();
+  if (encoder.encode(value).length <= maxBytes) return value;
+  let low = 0;
+  let high = value.length;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    const splitsSurrogate = middle < value.length
+      && /[\uD800-\uDBFF]/.test(value[middle - 1])
+      && /[\uDC00-\uDFFF]/.test(value[middle]);
+    const end = splitsSurrogate ? middle - 1 : middle;
+    if (end <= low) {
+      high = middle - 1;
+      continue;
+    }
+    if (encoder.encode(value.slice(0, end)).length <= maxBytes) low = end;
+    else high = end - 1;
+  }
+  return value.slice(0, low);
+}
+
 function truncateSrtToFit(srt, maxBytes) {
-  if (!srt) return '';
+  if (!srt || maxBytes <= 0) return '';
   const encoder = new TextEncoder();
   if (encoder.encode(srt).length <= maxBytes) return srt;
   const kept = [];
@@ -119,10 +149,24 @@ function truncateSrtToFit(srt, maxBytes) {
     kept.push(cue);
     size += addition;
   }
-  return kept.join('\n\n');
+  return kept.length ? kept.join('\n\n') : truncateUtf8(srt, maxBytes);
 }
 
-export function buildExtensionCoursePayload({ meta, currentPage, subtitleTrack, srtText } = {}) {
+function collectMaterialSources(materials, actualPage, subtitleTrack, srtText) {
+  if (materials !== undefined && materials !== null) {
+    if (Array.isArray(materials)) {
+      return materials.map((material) => ({ key: undefined, material }));
+    }
+    if (typeof materials === 'object') {
+      return Object.entries(materials).map(([key, material]) => ({ key, material }));
+    }
+    return [];
+  }
+  if (!subtitleTrack || typeof srtText !== 'string' || !srtText.trim()) return [];
+  return [{ key: String(actualPage), material: { page: actualPage, ext: 'srt', text: srtText } }];
+}
+
+export function buildExtensionCoursePayload({ meta, currentPage, subtitleTrack, srtText, materials, selectedPages } = {}) {
   const pages = cleanPages(meta?.pages);
   const page = Number.isSafeInteger(Number(currentPage)) && Number(currentPage) > 0 ? Number(currentPage) : 1;
   const matchedPage = pages.find((item) => item.page === page) || pages[0];
@@ -142,40 +186,69 @@ export function buildExtensionCoursePayload({ meta, currentPage, subtitleTrack, 
     selectedPages: [],
     materials: {},
   };
-  const hasSubtitle = Boolean(subtitleTrack && typeof srtText === 'string' && srtText.trim());
-  const materialName = `P${actualPage}-B站字幕.srt`;
-  if (hasSubtitle) {
-    payload.materials[actualPage] = {
-      page: actualPage,
-      name: materialName,
-      ext: 'srt',
-      text: srtText,
+  const validPages = new Set(pages.map((item) => item.page));
+  const sources = collectMaterialSources(materials, actualPage, subtitleTrack, srtText)
+    .map(({ key, material }) => {
+      if (!material || typeof material !== 'object') return null;
+      const page = Number(material.page === undefined ? key : material.page);
+      const ext = material.ext === undefined ? 'srt' : material.ext;
+      if (!Number.isSafeInteger(page) || page <= 0 || !validPages.has(page)) return null;
+      if (ext !== 'srt' || typeof material.text !== 'string') return null;
+      const text = material.text.replace(/\r\n?/g, '\n').trim();
+      return text ? { page, ext, text } : null;
+    })
+    .filter(Boolean);
+  const uniqueSources = [];
+  const seenPages = new Set();
+  for (const source of sources) {
+    if (seenPages.has(source.page)) continue;
+    seenPages.add(source.page);
+    uniqueSources.push(source);
+  }
+  const boundedSources = uniqueSources.slice(0, MAX_SUBTITLE_FILES);
+  const currentSource = uniqueSources.find((source) => source.page === actualPage);
+  if (currentSource && !boundedSources.includes(currentSource)) {
+    boundedSources[boundedSources.length - 1] = currentSource;
+  }
+  let remainingSubtitleBytes = MAX_TOTAL_SUBTITLE_BYTES;
+  for (const [index, source] of boundedSources.entries()) {
+    if (remainingSubtitleBytes <= 0) break;
+    const share = Math.floor(remainingSubtitleBytes / (boundedSources.length - index));
+    const maxBytes = Math.min(MAX_PAYLOAD_BYTES, share);
+    const truncated = truncateSrtToFit(source.text, maxBytes);
+    if (!truncated) continue;
+    payload.materials[source.page] = {
+      page: source.page,
+      name: `P${source.page}-B站字幕.srt`,
+      ext: source.ext,
+      text: truncated,
     };
+    remainingSubtitleBytes -= utf8ByteLength(truncated);
   }
-  payload.selectedPages = pages.some((item) => item.page === actualPage) ? [actualPage] : pages.map((item) => item.page);
-  let text = payload.materials[actualPage]?.text;
-  if (typeof text === 'string') {
-    text = truncateSrtToFit(text, MAX_PAYLOAD_BYTES - 4096);
-    const cues = text ? splitSrtEntries(text) : [];
-    const encoder = new TextEncoder();
-    let low = 0;
-    let high = cues.length;
-    let best = '';
-    while (low <= high) {
-      const middle = Math.floor((low + high) / 2);
-      const candidate = cues.slice(0, middle).join('\n\n');
-      payload.materials[actualPage].text = candidate;
-      if (encoder.encode(JSON.stringify(payload)).length <= MAX_PAYLOAD_BYTES) {
-        best = candidate;
-        low = middle + 1;
-      } else {
-        high = middle - 1;
-      }
+  const requestedPages = Array.isArray(selectedPages)
+    ? [...new Set(selectedPages.map(Number).filter((page) => validPages.has(page)))].slice(0, MAX_COURSE_PAGES)
+    : [];
+  payload.selectedPages = requestedPages.length
+    ? requestedPages
+    : (validPages.has(actualPage) ? [actualPage] : pages.map((item) => item.page));
+
+  const materialPages = Object.keys(payload.materials);
+  if (materialPages.length === 1) {
+    const page = Number(materialPages[0]);
+    const material = payload.materials[page];
+    const source = sources.find(({ key, material: raw }) => Number(raw?.page === undefined ? key : raw?.page) === page);
+    const originalText = source?.material?.text || material.text;
+    let textBytes = Math.max(0, MAX_PAYLOAD_BYTES - utf8ByteLength(JSON.stringify({
+      ...payload,
+      materials: { [page]: { ...material, text: '' } },
+    })));
+    while (textBytes >= 0) {
+      material.text = truncateSrtToFit(originalText, textBytes);
+      const payloadBytes = utf8ByteLength(JSON.stringify(payload));
+      if (payloadBytes <= MAX_PAYLOAD_BYTES) break;
+      if (textBytes === 0) throw new Error('课程目录过大，无法压缩到 120KB 以内');
+      textBytes = Math.max(0, textBytes - (payloadBytes - MAX_PAYLOAD_BYTES) - 1);
     }
-    payload.materials[actualPage].text = best;
-  }
-  if (new TextEncoder().encode(JSON.stringify(payload)).length > MAX_PAYLOAD_BYTES) {
-    throw new Error('课程目录过大，无法压缩到 120KB 以内');
   }
   return payload;
 }
