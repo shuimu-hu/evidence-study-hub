@@ -1,5 +1,5 @@
 import { el, safeLink } from '../../src/dom.js';
-import { buildLocalCourseNote, formatTs } from '../../src/course-ingest.js';
+import { buildLocalCourseNote, courseSynthesisLimits, formatTs } from '../../src/course-ingest.js';
 import { renderMindmap as renderConceptMindmap } from './concept-canvas.js';
 import * as store from './tutor-store.js';
 
@@ -11,6 +11,32 @@ const COURSE_STYLES = [
 ];
 const STOP_WORDS = new Set(['我们', '你们', '他们', '这个', '那个', '什么', '为什么', '怎么', '如何', '是否', '可以', '一个', '以及', '因为', '所以', '如果', '就是', '不是', '进行', '通过', '课程', '内容', '问题', '解释', '一下', '请问']);
 const BVID_RE = /^BV[0-9A-Za-z]{10}$/;
+const MINDMAP_MATH_COMMANDS = {
+  to: '→', rightarrow: '→', Rightarrow: '⇒',
+  le: '≤', leq: '≤', ge: '≥', geq: '≥', ne: '≠', neq: '≠', approx: '≈',
+  infty: '∞', cdot: '·', times: '×', pm: '±', int: '∫', sum: '∑',
+  partial: '∂', nabla: '∇', lim: 'lim',
+  alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', theta: 'θ',
+  lambda: 'λ', pi: 'π', sigma: 'σ', phi: 'φ', omega: 'ω', Delta: 'Δ', Gamma: 'Γ',
+  quad: ' ', qquad: ' ', left: '', right: '',
+};
+
+export function formatMindmapMathLabel(text) {
+  return String(text ?? '')
+    .replace(/\$\$?/g, '')
+    .replaceAll('\\(', '')
+    .replaceAll('\\)', '')
+    .replaceAll('\\[', '')
+    .replaceAll('\\]', '')
+    .replace(/\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_, numerator, denominator) => `(${numerator})/(${denominator})`)
+    .replace(/\\([A-Za-z]+)/g, (_, command) => MINDMAP_MATH_COMMANDS[command] ?? command)
+    .replace(/\\[,;:!]/g, ' ')
+    .replace(/\^\s*\{?([23])\}?/g, (_, exponent) => exponent === '2' ? '²' : '³')
+    .replace(/\\/g, '')
+    .replace(/\{\s*\}/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 function button(text, className, onClick) {
   const node = el('button', text, className);
@@ -44,6 +70,8 @@ function paintMath(container) {
       { left: '\\(', right: '\\)', display: false },
     ],
     throwOnError: false,
+    strict: 'ignore',
+    trust: false,
   });
 }
 
@@ -95,13 +123,137 @@ function mergeBySource(localItems, modelItems, note, merge, key, matches = sameS
     if (index < 0) return local;
     return merge(local, remaining.splice(index, 1)[0]);
   });
-  return merged.concat(remaining.map((item, index) => ({ ...item, id: item.id || `model-${key}-${index + 1}` })));
+  return merged.concat(remaining.map((item, index) => ({
+    ...item,
+    id: item.id || `model-${key}-${index + 1}`,
+    ...(key === 'chapter' ? { aiSynthesized: true } : {}),
+  })));
+}
+
+export function courseSynthesisPageGroups(note) {
+  const values = note?.sourceMode === 'outline'
+    ? (note.pages || []).map(page => page.page)
+    : [...(note.sections || []), ...(note.chapters || []), ...(note.pages || [])].map(source => source.page);
+  const pages = [...new Set(values.map(Number).filter(page => Number.isInteger(page) && page > 0))];
+  if (!pages.length) return [[]];
+  const groups = [];
+  for (let index = 0; index < pages.length; index += 3) groups.push(pages.slice(index, index + 3));
+  return groups;
+}
+
+function synthesisPageLabel(pages) {
+  if (!pages.length) return '全部材料';
+  return pages.length === 1 ? `P${pages[0]}` : `P${pages[0]}–P${pages.at(-1)}`;
+}
+
+const MINDMAP_PLACEHOLDER_RE = /本集主题：|所属课程：|课程简介：|研学指引：/;
+
+function isAiChapter(chapter) {
+  return chapter?.aiSynthesized === true || chapter?.source === 'model'
+    || (chapter?.keyPoints || []).some(point => !MINDMAP_PLACEHOLDER_RE.test(String(point || '')))
+    || (chapter?.formulas || []).length > 0 || (chapter?.pitfalls || []).length > 0;
+}
+
+function hasMindmapPlaceholder(node) {
+  if (!node || typeof node !== 'object') return false;
+  if (MINDMAP_PLACEHOLDER_RE.test(`${node.label || ''}\n${node.detail || ''}`)) return true;
+  return (node.children || []).some(hasMindmapPlaceholder);
+}
+
+function chapterMindmapNode(label, chapter, detail = '') {
+  return {
+    label: String(label || '').trim(),
+    detail: String(detail || '').trim(),
+    page: chapter.page,
+    startSec: chapter.startSec,
+    ts: chapter.ts,
+    sourceKind: chapter.sourceKind,
+    sourceName: chapter.sourceName,
+    hasTime: chapter.hasTime,
+    needsPageConfirmation: chapter.needsPageConfirmation,
+    chapterId: chapter.id,
+    children: [],
+  };
+}
+
+function buildChapterMindmapBranch(chapter) {
+  const points = (chapter.keyPoints || []).filter(point => typeof point === 'string' && point.trim() && !MINDMAP_PLACEHOLDER_RE.test(point)).slice(0, 3);
+  const details = [
+    ...(chapter.formulas || []).map(formula => ({ label: formula.name || '公式', detail: formula.expr || '' })),
+    ...(chapter.pitfalls || []).map(pitfall => ({ label: '易错边界', detail: pitfall })),
+  ].filter(item => item.label || item.detail);
+  const groups = [];
+  if (points.length) groups.push({ label: '核心要点', items: points.map(point => ({ label: point, detail: point })) });
+  if (details.length) groups.push({ label: '公式与易错边界', items: details });
+  if (!groups.length) groups.push({ label: '核心概念', items: [{ label: chapter.title || '本章主题', detail: '' }] });
+  const branch = chapterMindmapNode(chapter.title, chapter, points[0] || details[0]?.detail || '');
+  branch.children = groups.map(group => {
+    const node = chapterMindmapNode(group.label, chapter);
+    node.children = group.items.map(item => chapterMindmapNode(item.label, chapter, item.detail));
+    return node;
+  });
+  return branch;
+}
+
+function mergeCourseMindmapBranches(note, chapters, branches) {
+  const remaining = (branches || []).filter(branch => branch && typeof branch === 'object');
+  return chapters.map(chapter => {
+    const matches = branch => {
+      if (sameSource(branch, chapter, note)) return true;
+      return Number(branch.page) === Number(chapter.page)
+        && inferSourceKind(branch, note) === inferSourceKind(chapter, note)
+        && (branch.startSec === undefined || chapter.startSec === undefined || Number(branch.startSec) === Number(chapter.startSec));
+    };
+    const candidates = remaining.map((branch, index) => ({ branch, index })).filter(item => matches(item.branch));
+    const selected = (isAiChapter(chapter) && candidates.find(item => !hasMindmapPlaceholder(item.branch))) || candidates[0];
+    if (selected) remaining.splice(selected.index, 1);
+    if (isAiChapter(chapter) && (!selected || hasMindmapPlaceholder(selected.branch))) return buildChapterMindmapBranch(chapter);
+    return selected?.branch || buildChapterMindmapBranch(chapter);
+  });
+}
+
+function courseMindmapTopic(title) {
+  return String(title || '网课研学').trim().slice(0, 28) || '网课研学';
+}
+
+function courseMindmapForRender(note) {
+  return {
+    ...(note.mindmap || {}),
+    topic: courseMindmapTopic(note.title || note.mindmap?.topic),
+    branches: mergeCourseMindmapBranches(note, note.chapters || [], note.mindmap?.branches || []),
+  };
+}
+
+function courseMindmapDisplayData(mindmap) {
+  const formatNode = node => ({
+    ...node,
+    sourceLabel: node.label,
+    sourceDetail: node.detail,
+    label: formatMindmapMathLabel(node.label),
+    detail: formatMindmapMathLabel(node.detail),
+    children: (node.children || []).map(formatNode),
+  });
+  return {
+    ...mindmap,
+    topic: formatMindmapMathLabel(mindmap.topic),
+    branches: (mindmap.branches || []).map(formatNode),
+  };
+}
+
+function fullCourseSummary(chapters) {
+  const overview = chapters.map(chapter => {
+    const point = (chapter.keyPoints || []).find(item => !MINDMAP_PLACEHOLDER_RE.test(String(item || '')));
+    const theme = String(point || chapter.title || '未命名章节').trim();
+    return `${chapter.page ? `P${chapter.page} ` : ''}${chapter.title || '未命名章节'}${point ? `：${theme}` : ''}`;
+  }).join('；');
+  return `全课共 ${chapters.length} 章，按分P梳理核心知识：${overview}`.slice(0, 900);
 }
 
 export function mergeSynthesizedCourseNote(localNote, modelNote) {
   const annotations = { ...(localNote.annotations || {}) };
   const chapters = mergeBySource(localNote.chapters || [], modelNote.chapters || [], localNote, (local, model) => ({
     ...model,
+    aiSynthesized: true,
     id: local.id,
     page: local.page,
     startSec: local.startSec,
@@ -121,15 +273,29 @@ export function mergeSynthesizedCourseNote(localNote, modelNote) {
     const target = chapters.find(chapter => chapter.id === oldChapter.id || sameSource(chapter, oldChapter, localNote));
     if (target) annotations[target.id] = annotations[oldChapter.id];
   }
-  const omittedPoints = chapters.filter(chapter => !(modelNote.chapters || []).some(model => sameSource(chapter, model, localNote)))
+  const omittedPoints = chapters.filter(chapter => chapter.aiSynthesized !== true && chapter.source !== 'model')
     .flatMap(chapter => chapter.keyPoints || []);
-  const takeaways = [...new Set([...(modelNote.takeaways || []), ...omittedPoints])].slice(0, 12);
-  const branches = mergeBySource(localNote.mindmap?.branches || [], modelNote.mindmap?.branches || [], localNote, (local, model) => ({
-    ...model, page: local.page, startSec: local.startSec, ts: local.ts, sourceKind: local.sourceKind, hasTime: local.hasTime, needsPageConfirmation: local.needsPageConfirmation,
-  }), 'branch', (local, model, note) => local.label === model.label || sameSource(local, model, note));
+  const realTakeaways = value => (Array.isArray(value) ? value : []).filter(item => typeof item === 'string' && item.trim() && !/^P\d+\s*·/.test(item.trim()));
+  const localPoints = new Set(localNote.takeawaysSource ? [] : omittedPoints.map(point => String(point).trim()));
+  const previousTakeaways = localNote.source === 'model' && localNote.takeawaysSource !== 'local' ? realTakeaways(localNote.takeaways) : [];
+  const aiTakeaways = previousTakeaways.filter(item => !localPoints.has(item.trim()))
+    .concat(realTakeaways(modelNote.takeaways));
+  const takeaways = [...new Set(aiTakeaways.length
+    ? aiTakeaways
+    : [...(localNote.takeaways || []), ...omittedPoints])].slice(0, 8);
+  const branches = mergeCourseMindmapBranches(localNote, chapters, [
+    ...(localNote.mindmap?.branches || []),
+    ...(modelNote.mindmap?.branches || []),
+  ]);
   const glossary = mergeBySource(localNote.glossary || [], modelNote.glossary || [], localNote, (local, model) => ({ ...model, term: local.term }), 'term', (local, model) => local.term === model.term && Number(local.page) === Number(model.page));
   const reviewCards = mergeBySource(localNote.reviewCards || [], modelNote.reviewCards || [], localNote, (local, model) => ({ ...model, title: local.title }), 'card', (local, model) => local.title === model.title && local.front === model.front && Number(local.page) === Number(model.page));
   const suggestedQuestions = mergeBySource(localNote.suggestedQuestions || [], modelNote.suggestedQuestions || [], localNote, (local, model) => ({ ...model, q: local.q }), 'question', (local, model) => local.q === model.q && Number(local.page) === Number(model.page));
+  const previousSummary = localNote.source === 'model' ? String(localNote.summary || '') : '';
+  const completedBatch = Number(modelNote.batchTotal) > 1 && Number(modelNote.batchIndex) === Number(modelNote.batchTotal)
+    && chapters.length > 0 && chapters.every(isAiChapter);
+  const summary = completedBatch || /前\s*[一二三四五六七八九十百\d]+\s*[讲章]|前几|本批|批次|第[一二三四五六七八九十百\d]+\s*批|只精编|仅覆盖/.test(previousSummary)
+    ? fullCourseSummary(chapters)
+    : (previousSummary || modelNote.summary || localNote.summary);
   return {
     ...localNote,
     ...modelNote,
@@ -140,11 +306,12 @@ export function mergeSynthesizedCourseNote(localNote, modelNote) {
     pages: localNote.pages,
     sections: localNote.sections,
     materials: localNote.materials || [],
-    summary: modelNote.summary || localNote.summary,
-    takeaways: takeaways.length ? takeaways : (localNote.takeaways || []),
+    summary,
+    takeaways,
+    takeawaysSource: aiTakeaways.length ? 'model' : 'local',
     chapters,
     annotations,
-    mindmap: { ...(localNote.mindmap || {}), ...(modelNote.mindmap || {}), topic: modelNote.mindmap?.topic || localNote.title, branches },
+    mindmap: { ...(localNote.mindmap || {}), ...(modelNote.mindmap || {}), topic: courseMindmapTopic(localNote.title || modelNote.title), branches },
     glossary,
     reviewCards,
     suggestedQuestions,
@@ -240,6 +407,47 @@ export function searchCourseEvidence(index, query, topK = 4) {
   }));
 }
 
+export function searchAiCourseChapters(note, query, topK = 3) {
+  if (note?.sourceMode !== 'outline') return [];
+  const chunks = (note.chapters || []).filter(isAiChapter).map((chapter, index) => {
+    const points = (chapter.keyPoints || []).filter(point => !MINDMAP_PLACEHOLDER_RE.test(String(point || '')));
+    const formulas = (chapter.formulas || []).map(formula => `${formula.name || '公式'}：${formula.expr || ''}`);
+    const pitfalls = chapter.pitfalls || [];
+    const text = [
+      `AI 精编讲义（非原视频逐字稿）· P${chapter.page || index + 1}`,
+      `章节：${chapter.title || ''}`,
+      ...points,
+      ...formulas,
+      ...pitfalls.map(pitfall => `易错点：${pitfall}`),
+    ].filter(Boolean).join('\n');
+    return {
+      id: chapter.id,
+      index,
+      startSec: Number(chapter.startSec) || 0,
+      ts: chapter.ts || '',
+      heading: String(chapter.title || `P${chapter.page || index + 1} 精编讲义`),
+      text,
+      page: chapter.page || null,
+      chapterId: chapter.id,
+      sourceKind: 'outline',
+      sourceName: 'AI 预习讲义',
+      hasTime: false,
+      needsPageConfirmation: false,
+      jumpUrl: '',
+      evidenceKind: 'ai-note',
+      tokens: tokenizeCourseText(text),
+    };
+  }).filter(chunk => chunk.text.trim());
+  const df = new Map();
+  let totalLength = 0;
+  for (const chunk of chunks) {
+    totalLength += chunk.tokens.length;
+    for (const token of new Set(chunk.tokens)) df.set(token, (df.get(token) || 0) + 1);
+  }
+  return searchCourseEvidence({ chunks, df, avgLength: chunks.length ? totalLength / chunks.length : 1, size: chunks.length }, query, topK)
+    .map(hit => ({ ...hit, ref: `P${hit.page || hit.index + 1}` }));
+}
+
 export function buildLocalEvidenceAnswer(question, hits) {
   if (!hits.length) return '课程原文中没有检索到足够直接的依据。请换一个更具体的术语，或从精编讲义中选择时间戳回看上下文。';
   const queryTerms = new Set(tokenizeCourseText(question));
@@ -253,6 +461,11 @@ export function buildLocalEvidenceAnswer(question, hits) {
   if (!selected.length) selected.push(...candidates.slice(0, 2));
   const lines = selected.map(item => `[${item.hit.ref}] ${item.sentence}`);
   return `以下结论仅摘录自检索到的课程原文：\n\n${lines.join('\n\n')}\n\n可点开对应时间戳核对完整上下文；若原文没有直接回答，请继续查看相邻段落。`;
+}
+
+export function buildAiEvidenceAnswer(hits) {
+  if (!hits.length) return '基于 AI 预习讲义回答（未核对逐字稿）\n\n当前精编章节中没有检索到足够相关的要点。请换用更具体的知识点名称，或配置模型后继续提问。';
+  return `基于 AI 预习讲义回答（未核对逐字稿）\n\n${hits.map(hit => `[${hit.ref}] ${hit.text}`).join('\n\n')}\n\n以上内容来自 AI 精编讲义，不是原视频逐字稿；可配置模型获得连贯推导，或补充字幕/课件升级为逐字时间戳溯源。`;
 }
 
 function courseJumpUrl(note, startSec, page) {
@@ -347,7 +560,9 @@ function sourceJumpUrl(note, source) {
 export function buildCourseNoteMarkdown(note) {
   const sourceLabel = source => {
     const kind = inferSourceKind(source, note);
-    return kind === 'outline' ? 'AI 预习提纲 · 基于分P标题' : source?.sourceName || (kind === 'courseware' ? '导入课件' : kind === 'legacy' ? '旧版课程材料' : '导入字幕');
+    return kind === 'outline'
+      ? (note.source === 'model' && source?.aiSynthesized === true ? 'AI 预习提纲 · 基于分P标题' : '公开分P目录（尚未 AI 精编）')
+      : source?.sourceName || (kind === 'courseware' ? '导入课件' : kind === 'legacy' ? '旧版课程材料' : '导入字幕');
   };
   const sourceLink = source => {
     if (source?.needsPageConfirmation) return '分P待确认，不生成精确跳转';
@@ -382,7 +597,7 @@ export function buildCourseNoteMarkdown(note) {
   }).join('\n\n');
   const glossary = (note.glossary || []).map(item => `- **${item.term}** ${sourceLink(item)}：${item.definition}`).join('\n');
   const qa = (note.qa || []).map(item => `### ${item.q}\n\n${item.answer}\n\n依据：\n${(item.refs || []).map(ref => `- [${ref.ref}] ${sourceLink(ref)} · ${sourceLabel(ref)}`).join('\n')}`).join('\n\n');
-  return `# ${note.title}\n\n${note.summary}\n\n## 核心结论\n\n${(note.takeaways || []).map(item => `- ${item}`).join('\n')}\n\n${chapters}\n\n## 术语速查\n\n${glossary}\n\n## 循证问答\n\n${qa}\n`;
+  return `# ${note.title}\n\n${note.summary}\n\n## 核心结论\n\n${(note.takeaways || []).map(item => `- ${item}`).join('\n')}\n\n${chapters}\n\n## 术语速查\n\n${glossary}\n\n## 循证问答\n\n${qa}\n`.replace(/点击右上角(?:查看|展开|打开)(?:原文|课程原文)/g, '查看原文');
 }
 
 export function courseNoteMarkdown(note) {
@@ -413,10 +628,12 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
   state.lectureQuery = state.lectureQuery || '';
   state.flipped = state.flipped || new Set();
   state.mmState = state.mmState || { collapsed: new Set(), zoom: 1 };
+  state.activeNode = state.activeNode || null;
   state.current = state.current || null;
   let searchIndex = null;
   let indexSignature = '';
   let requestController = null;
+  let mindmapKeyController = null;
 
   const ensureIndex = () => {
     const signature = `${note.updatedAt || 0}:${note.sections?.length || 0}:${note.style || ''}:${note.sourceMode || 'transcript'}`;
@@ -490,13 +707,15 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
       const option = button(style.label, `course-ws-style${state.style === style.value ? ' active' : ''}`, () => {
         if (state.style === style.value && note.source === 'local') return;
         state.style = style.value;
+        state.synthesisStatus = '';
+        state.synthesisRetry = null;
         commitNote(rebuildLocal(style.value), `已切换为「${style.label}」本地精编；可继续请求 AI 深度重编。`);
       });
       option.title = style.hint;
       option.setAttribute('aria-pressed', String(state.style === style.value));
       styleGroup.append(option);
     }
-    const synth = button(state.busy ? 'AI 精编中…' : 'AI 深度精编', 'course-ws-primary', () => void synthesize());
+    const synth = button(state.busy ? 'AI 精编中…' : state.synthesisRetry ? '继续 AI 精编' : 'AI 深度精编', 'course-ws-primary', () => void synthesize());
     synth.disabled = !!state.busy;
     synth.dataset.action = 'course-synthesize';
     const supplement = button('补充字幕或课件', 'course-ws-secondary', () => hooks.onOpenCourseIngest?.(session));
@@ -541,7 +760,10 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
   };
 
   const askChapterQuestion = chapter => {
-    const question = `请结合课程原文详细解释「${chapter.title}」的核心原理与易错点。`;
+    const aiEvidenceMode = ensureIndex().size === 0 && note.sourceMode === 'outline' && (note.chapters || []).some(isAiChapter);
+    const question = aiEvidenceMode
+      ? `请结合 AI 精编讲义详细解释「${chapter.title}」的核心原理与易错点。`
+      : `请结合课程原文详细解释「${chapter.title}」的核心原理与易错点。`;
     state.qaDraft = question;
     state.tab = 'evidence';
     void askQuestion(question);
@@ -632,7 +854,9 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
       const sourceMeta = el('div', undefined, 'course-ws-source-meta');
       const chapterKind = inferSourceKind(chapter, note);
       sourceMeta.append(el('span', chapterKind === 'outline' ? '仅目录' : chapterKind === 'courseware' ? '课件' : chapterKind === 'legacy' ? '旧版材料' : '字幕', 'course-ws-source'));
-      sourceMeta.append(el('span', chapterKind === 'outline' ? 'AI 预习提纲 · 基于分P标题' : `材料来源：${chapter.sourceName || (chapterKind === 'legacy' ? '旧版课程材料' : '用户导入材料')}`));
+      sourceMeta.append(el('span', chapterKind === 'outline'
+        ? (note.source === 'model' && chapter.aiSynthesized === true ? 'AI 预习提纲 · 基于分P标题' : '公开分P目录（尚未 AI 精编）')
+        : `材料来源：${chapter.sourceName || (chapterKind === 'legacy' ? '旧版课程材料' : '用户导入材料')}`));
       if (chapter.needsPageConfirmation) sourceMeta.append(el('span', '分P待确认，已暂停精确跳转', 'course-ws-source'));
       detail.append(sourceMeta);
       const points = el('section', undefined, 'course-ws-points');
@@ -647,17 +871,17 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
       if (!list.children.length) list.append(el('li', query ? '本章没有匹配的要点。' : '本章未提炼独立要点，请展开原文核对。', 'course-ws-muted'));
       points.append(list);
       detail.append(points);
-      if (chapterKind === 'outline' && note.source !== 'model') {
+      if (chapterKind === 'outline' && chapter.aiSynthesized !== true) {
         const cta = el('div', undefined, 'course-ws-outline-cta');
         const actions = el('div', undefined, 'course-ws-outline-actions');
-        const synthesizeButton = button(state.busy ? 'AI 精编中…' : '立即 AI 深度精编本课', 'course-ws-primary', () => {
+        const synthesizeButton = button(state.busy ? 'AI 精编中…' : state.synthesisRetry ? '继续 AI 精编' : '立即 AI 深度精编本课', 'course-ws-primary', () => {
           if (hooks.getLlmConfig?.()) {
             void synthesize();
             return;
           }
-          state.status = '配置模型后即可按分P大纲生成核心公式、定理与导图';
+          state.status = state.synthesisStatus = '配置模型后即可按分P大纲生成核心公式、定理与导图';
           render();
-          document.getElementById('llmBtn')?.click();
+          hooks.onOpenModelSettings?.();
         });
         synthesizeButton.dataset.action = 'course-outline-synthesize';
         synthesizeButton.disabled = !!state.busy;
@@ -666,6 +890,11 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
         actions.append(synthesizeButton, supplementButton);
         cta.append(actions, el('p', '合规说明：浏览器扩展可一键带入本机可见官方字幕，也可直接拖入 .srt/.pdf/.pptx', 'course-ws-outline-compliance'));
         detail.append(cta);
+      }
+      if (state.synthesisStatus) {
+        const feedback = el('p', state.synthesisStatus, 'course-ws-status course-ws-synthesis-status');
+        feedback.setAttribute('role', 'status');
+        detail.append(feedback);
       }
       const formulas = (chapter.formulas || []).filter(item => matches(`${item.name} ${item.expr}`));
       if (formulas.length) {
@@ -735,24 +964,44 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
     return wrap;
   };
 
-  const renderNodePreview = previewEl => {
+  const closeNodePreview = () => {
+    state.activeNode = null;
+    const preview = container.querySelector('[data-course-node-preview]');
+    const wrap = container.querySelector('.course-ws-mindmap');
+    if (!preview || !wrap) return;
+    preview.hidden = true;
+    preview.replaceChildren();
+    wrap.classList.remove('course-ws-mindmap-preview-open');
+  };
+
+  const renderNodePreview = (previewEl, wrap) => {
     const preview = previewEl;
     if (!preview) return;
     preview.replaceChildren();
-    const node = state.selectedNode;
-    if (!node) {
-      preview.append(el('strong', '节点速览'), el('p', '点击导图任意节点，这里会显示解释、真实时间戳与原文定位。', 'course-ws-muted'));
-      return;
-    }
+    const node = state.activeNode;
+    preview.hidden = !node;
+    wrap.classList.toggle('course-ws-mindmap-preview-open', !!node);
+    if (!node) return;
+    const previewHead = el('div', undefined, 'course-ws-node-preview-head');
+    const close = button('收起 ×', 'course-ws-node-close', closeNodePreview);
+    close.setAttribute('aria-label', '收起节点速览');
+    previewHead.append(el('strong', '节点速览'), close);
+    const label = String(node.sourceLabel ?? node.label ?? '');
+    const detail = String(node.sourceDetail ?? node.detail ?? '');
     const source = note.sections?.[0] || { startSec: 0, ts: '00:00' };
     const anchor = Number.isFinite(Number(node.startSec)) ? node : { ...node, startSec: source.startSec, ts: node.ts || source.ts, page: node.page || source.page };
     const head = el('div', undefined, 'course-ws-node-head');
-    head.append(el('strong', node.label), timestampNode(note, anchor.startSec, anchor.ts, 'course-ws-timestamp', anchor.page));
-    preview.append(head, richParagraph(node.detail || '该节点没有额外解释，可定位对应章节查看原文。', 'course-ws-node-detail'));
+    head.append(el('strong', label), timestampNode(note, anchor.startSec, anchor.ts, 'course-ws-timestamp', anchor.page));
+    preview.append(previewHead, head);
+    if (!detail.trim()) preview.append(el('p', '该节点没有额外解释，可定位对应章节查看原文。', 'course-ws-node-detail course-ws-muted'));
+    else if (detail.trim() !== label.trim()) preview.append(richParagraph(detail, 'course-ws-node-detail'));
     const actions = el('div', undefined, 'course-ws-node-actions');
     actions.append(button('定位到讲义', 'course-ws-secondary', () => locateTimestamp(anchor.startSec, anchor.page)));
     actions.append(button('围绕此节点问 AI', 'course-ws-secondary course-ws-node-ask', () => {
-      const question = `请结合课程原文详细解释「${node.label}」的核心原理与易错点。`;
+      const aiEvidenceMode = ensureIndex().size === 0 && note.sourceMode === 'outline' && (note.chapters || []).some(isAiChapter);
+      const question = aiEvidenceMode
+        ? `请结合 AI 精编讲义详细解释「${label}」的核心原理与易错点。`
+        : `请结合课程原文详细解释「${label}」的核心原理与易错点。`;
       state.qaDraft = question;
       state.tab = 'evidence';
       void askQuestion(question);
@@ -765,19 +1014,34 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
 
   const renderMindmap = () => {
     const wrap = el('div', undefined, 'course-ws-mindmap');
-    const intro = el('p', '主题 → 模块 → 核心概念 → 公式 / 易错点，共四层；点击节点折叠、展开并查看速览。', 'course-ws-muted');
+    const intro = el('p', '主题 → 模块 → 核心概念 → 公式 / 易错点，共四层；点击节点查看速览，点空白处或按 Escape 收起。', 'course-ws-muted');
     const map = el('div', undefined, 'course-ws-map');
     const preview = el('aside', undefined, 'course-ws-node-preview');
+    const mindmap = courseMindmapForRender(note);
     preview.dataset.courseNodePreview = 'true';
+    preview.setAttribute('aria-label', '节点速览');
     wrap.append(intro, map, preview);
-    if (!state.selectedNode && note.mindmap?.branches?.[0]) state.selectedNode = note.mindmap.branches[0];
-    renderConceptMindmap(map, note.mindmap || { topic: note.title, branches: [] }, state.mmState, {
+    renderConceptMindmap(map, courseMindmapDisplayData(mindmap), state.mmState, {
       onNodeSelect: node => {
-        state.selectedNode = node;
-        renderNodePreview(preview);
+        state.activeNode = {
+          ...node,
+          label: node.sourceLabel ?? node.label,
+          detail: node.sourceDetail ?? node.detail,
+        };
+        renderNodePreview(preview, wrap);
       },
     });
-    renderNodePreview(preview);
+    map.addEventListener('click', event => {
+      if (event.target.closest('g[role="button"], button, .mm-bar')) return;
+      closeNodePreview();
+    });
+    mindmapKeyController?.abort();
+    mindmapKeyController = new AbortController();
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || state.tab !== 'mindmap') return;
+      closeNodePreview();
+    }, { signal: mindmapKeyController.signal });
+    renderNodePreview(preview, wrap);
     return wrap;
   };
 
@@ -822,11 +1086,18 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
     }
     for (const hit of hits) {
       const card = el('article', undefined, 'course-ws-evidence');
+      const aiNote = hit.evidenceKind === 'ai-note';
+      if (aiNote) card.dataset.courseAiEvidence = 'true';
       const head = el('div', undefined, 'course-ws-evidence-head');
-      head.append(el('span', `[${hit.ref}]`, 'course-ws-ref'), timestampNode(note, hit.startSec, hit.ts, 'course-ws-timestamp', hit.page, hit), el('strong', hit.heading), el('span', `相关度 ${hit.score.toFixed(2)}`, 'course-ws-score'));
+      head.append(el('span', `[${hit.ref}]`, 'course-ws-ref'));
+      if (!aiNote) head.append(timestampNode(note, hit.startSec, hit.ts, 'course-ws-timestamp', hit.page, hit));
+      head.append(el('strong', hit.heading), el('span', `相关度 ${hit.score.toFixed(2)}`, 'course-ws-score'));
       const text = el('p', hit.text, 'course-ws-evidence-text');
-      const locate = button('定位原文', 'course-ws-link-button', () => locateTimestamp(hit.startSec, hit.page, hit.chapterId));
-      card.append(head, el('p', `来源：P${hit.page || '?'} · ${hit.sourceName || '用户导入材料'}`, 'course-ws-evidence-source'), text, locate);
+      const locate = button(aiNote ? '查看讲义' : '定位原文', 'course-ws-link-button', () => locateTimestamp(hit.startSec, hit.page, hit.chapterId));
+      const source = aiNote
+        ? `来源：AI 预习讲义 · P${hit.page || '?'} · 非原视频逐字稿`
+        : `来源：P${hit.page || '?'} · ${hit.sourceName || '用户导入材料'}`;
+      card.append(head, el('p', source, 'course-ws-evidence-source'), text, locate);
       list.append(card);
     }
     return list;
@@ -846,7 +1117,11 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
       row.append(answer);
       if (item.refs?.length) {
         const refs = el('div', undefined, 'course-ws-qa-refs');
-        for (const ref of item.refs) refs.append(timestampNode(note, ref.startSec, `[${ref.ref}] P${ref.page || '?'} · ${ref.hasTime === false ? '课件正文' : ref.ts || ''}`, 'course-ws-text-link', ref.page, ref));
+        for (const ref of item.refs) {
+          refs.append(ref.evidenceKind === 'ai-note'
+            ? el('span', `[${ref.ref}] AI 预习讲义 · 非原视频逐字稿`, 'course-ws-text-link')
+            : timestampNode(note, ref.startSec, `[${ref.ref}] P${ref.page || '?'} · ${ref.hasTime === false ? '课件正文' : ref.ts || ''}`, 'course-ws-text-link', ref.page, ref));
+        }
         row.append(refs);
       }
       history.append(row);
@@ -857,10 +1132,12 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
   const renderEvidence = () => {
     const wrap = el('div', undefined, 'course-ws-evidence-layout');
     const main = el('section', undefined, 'course-ws-ask');
-    const evidenceEmpty = ensureIndex().size === 0;
-    main.append(el('h3', '课程级循证问答'), el('p', evidenceEmpty
-      ? '当前笔记只有分P目录，没有可引用的课程原文。请先补充字幕或课件，再开始循证问答。'
-      : '先在本课程时间戳原文中做 BM25 检索，再仅依据召回段落回答；每条依据都可回看原视频。', 'course-ws-muted'));
+    const aiEvidenceMode = ensureIndex().size === 0 && note.sourceMode === 'outline' && (note.chapters || []).some(isAiChapter);
+    main.append(el('h3', '课程级循证问答'), el('p', aiEvidenceMode
+      ? '当前为分P大纲精编模式：问答将基于 AI 精编讲义章节作答（非原视频逐字稿），补充字幕或课件后可升级为逐字时间戳溯源。'
+      : ensureIndex().size === 0
+        ? '当前笔记只有分P目录，没有可引用的课程原文。请先点击「立即 AI 深度精编本课」或补充字幕/课件，再开始循证问答。'
+        : '先在本课程时间戳原文中做 BM25 检索，再仅依据召回段落回答；每条依据都可回看原视频。', 'course-ws-muted'));
     const form = el('form', undefined, 'course-ws-ask-form');
     const input = el('textarea', undefined, 'course-ws-question');
     input.rows = 2;
@@ -893,9 +1170,16 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
       answer.append(el('h4', state.current.question));
       const answerText = el('p', undefined, 'course-ws-answer');
       answerText.dataset.courseAnswer = 'true';
-      renderCitationText(answerText, state.current.answer || '正在检索课程原文…', state.current.evidence || []);
+      renderCitationText(answerText, state.current.answer || (state.current.evidenceKind === 'ai-note' ? '正在检索 AI 精编讲义…' : '正在检索课程原文…'), state.current.evidence || []);
       answer.append(answerText);
-      if (state.current.source) answer.append(el('span', state.current.source === 'model' ? '模型依据召回原文回答' : '本地原文证据回答', 'course-ws-source'));
+      if (state.current.source) {
+        const label = state.current.evidenceKind === 'ai-note'
+          ? '基于 AI 预习讲义回答（未核对逐字稿）'
+          : state.current.source === 'model' ? '模型依据召回原文回答' : '本地原文证据回答';
+        const source = el('span', label, 'course-ws-source');
+        source.dataset.courseAnswerSource = state.current.evidenceKind === 'ai-note' ? 'ai-note' : 'transcript';
+        answer.append(source);
+      }
       main.append(answer);
     }
     main.append(renderQaHistory());
@@ -956,34 +1240,107 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
 
   const synthesize = async () => {
     if (state.busy) return;
+    const llmConfig = hooks.getLlmConfig?.() || null;
+    const sourceMode = note.sourceMode || 'transcript';
+    const { timeoutMs } = courseSynthesisLimits(sourceMode, note.pages?.length || 0);
+    const retry = state.synthesisRetry;
+    const groups = retry?.pages?.length
+      ? Array.from({ length: Math.ceil(retry.pages.length / 3) }, (_, index) => retry.pages.slice(index * 3, index * 3 + 3))
+      : courseSynthesisPageGroups(note);
+    const firstBatch = retry?.batchIndex || 1;
+    const batchTotal = retry?.batchTotal || groups.length;
+    const batched = groups.length > 1 || !!retry;
+    const modelLabel = llmConfig?.model || '未指定模型';
+    const synthesizedPages = new Set((note.chapters || [])
+      .filter(chapter => chapter.aiSynthesized === true)
+      .map(chapter => Number(chapter.page))
+      .filter(page => Number.isInteger(page) && page > 0));
     state.busy = true;
-    state.status = '正在按所选风格精编，并核对所有时间戳锚点…';
+    state.status = state.synthesisStatus = batched
+      ? `正在分批精编（第 ${firstBatch}/${batchTotal} 批：${synthesisPageLabel(groups[0])}）…`
+      : sourceMode === 'outline' ? '正在根据分 P 目录生成精编讲义…' : '正在按所选风格精编，并核对所有时间戳锚点…';
     render();
+    const failBatch = (batchNumber, batchPages, reason) => {
+      const requestedPages = [...new Set((note.pages || []).map(page => Number(page.page)).filter(page => Number.isInteger(page) && page > 0))];
+      const remaining = [...new Set([
+        ...groups.slice(batchNumber - firstBatch).flat(),
+        ...requestedPages.filter(page => !synthesizedPages.has(page)),
+      ])].sort((a, b) => a - b);
+      if (remaining.length) state.synthesisRetry = { pages: remaining, batchIndex: batchNumber, batchTotal };
+      const preserved = batchNumber - firstBatch;
+      state.synthesisStatus = batched
+        ? `第 ${batchNumber}/${batchTotal} 批（${synthesisPageLabel(batchPages)}）AI 精编失败（${modelLabel}）：${reason} ${remaining.length ? `剩余待补：${remaining.map(page => `P${page}`).join('、')}。` : ''}${preserved ? `已保留本次前 ${preserved} 批的精编成果；` : ''}未完成分P保留本地内容，点击「${remaining.length ? '继续 AI 精编' : '重试 AI 精编'}」重试，批注不会丢失。`
+        : `AI 精编失败（${modelLabel}）：${reason} 已保留当前讲义与本地内容，可以重试，批注不会丢失。`;
+      state.status = state.synthesisStatus;
+    };
+    let activeBatch = firstBatch;
+    let activePages = groups[0] || [];
     try {
-      const llmConfig = hooks.getLlmConfig?.() || null;
-      const response = await fetch('/api/course/synthesize', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: note.title,
-          owner: note.owner,
-          bvid: note.bvid,
-          pages: note.pages,
-          sections: note.sections,
-          style: state.style,
-          sourceMode: note.sourceMode || 'transcript',
-          ...(llmConfig ? { llmConfig } : {}),
-        }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || data.ok === false) throw new Error(data.error || '模型精编不可用');
-      const localNote = rebuildLocal(state.style);
-      const modelNote = mergeSynthesizedCourseNote(localNote, data);
-      const retained = localNote.chapters.length - (data.chapters || []).length;
-      commitNote(modelNote, `AI 精编完成：已按真实来源合并${retained > 0 ? `，并保留 ${retained} 个模型未生成章节` : ''}；批注与原文锚点保持不变。`);
-    } catch {
-      commitNote(rebuildLocal(state.style), '模型暂时不可用，已无缝切换为本地精编；本地正文和有效引用照常可读，分P归属不明的材料已暂停精确跳转。');
+      for (let index = 0; index < groups.length; index++) {
+        const batchPages = groups[index];
+        const batchNumber = firstBatch + index;
+        activeBatch = batchNumber;
+        activePages = batchPages;
+        if (batched) {
+          state.status = state.synthesisStatus = `正在分批精编（第 ${batchNumber}/${batchTotal} 批：${synthesisPageLabel(batchPages)}）…`;
+          render();
+        }
+        const selectedPages = new Set(batchPages);
+        const sections = batchPages.length ? note.sections.filter(section => selectedPages.has(Number(section.page))) : note.sections;
+        if (batchPages.length && !sections.length) {
+          failBatch(batchNumber, batchPages, '本批缺少可用目录或课程材料。');
+          return;
+        }
+        const pages = batchPages.length ? note.pages.filter(page => selectedPages.has(Number(page.page))) : note.pages;
+        const response = await fetch('/api/course/synthesize', {
+          method: 'POST',
+          credentials: 'same-origin',
+          signal: AbortSignal.timeout(timeoutMs + 5000),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: note.title,
+            owner: note.owner,
+            bvid: note.bvid,
+            pages,
+            sections,
+            style: state.style,
+            sourceMode,
+            ...(batched ? { batchMode: 'chapters', batchIndex: batchNumber, batchTotal } : {}),
+            ...(llmConfig ? { llmConfig } : {}),
+          }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || data?.ok !== true || !Array.isArray(data.chapters)) {
+          const reason = typeof data?.error === 'string' && data.error.trim()
+            ? data.error.trim().slice(0, 180)
+            : response.ok ? '服务未返回有效讲义。' : `请求失败（HTTP ${response.status}）。`;
+          failBatch(batchNumber, batchPages, reason);
+          return;
+        }
+        for (const chapter of data.chapters) {
+          const page = Number(chapter.page);
+          if (Number.isInteger(page) && page > 0 && (!selectedPages.size || selectedPages.has(page))) synthesizedPages.add(page);
+        }
+        const modelNote = mergeSynthesizedCourseNote(note, data);
+        state.synthesisStatus = batched
+          ? `第 ${batchNumber}/${batchTotal} 批（${synthesisPageLabel(batchPages)}）已完成并保存，正在准备${batchNumber < batchTotal ? '下一批' : '汇总'}…`
+          : 'AI 精编完成：已按真实来源合并；批注与原文锚点保持不变。';
+        commitNote(modelNote, state.synthesisStatus);
+      }
+      const requestedPages = [...new Set((note.pages || []).map(page => Number(page.page)).filter(page => Number.isInteger(page) && page > 0))];
+      const missingPages = batched ? requestedPages.filter(page => !synthesizedPages.has(page)) : [];
+      state.synthesisRetry = missingPages.length
+        ? { pages: missingPages, batchIndex: activeBatch, batchTotal }
+        : null;
+      if (missingPages.length) {
+        state.synthesisStatus = `已完成 ${synthesizedPages.size}/${requestedPages.length} 个分 P，${missingPages.map(page => `P${page}`).join('、')} 未生成完整，点击重试可仅补全缺失分 P。已保留现有精编成果与批注。`;
+      } else {
+        const completed = (note.chapters || []).filter(chapter => chapter.aiSynthesized === true).length;
+        state.synthesisStatus = `AI 精编完成：${completed}/${note.chapters?.length || 0} 章已按真实来源合并；批注与原文锚点保持不变。`;
+      }
+      commitNote(note, state.synthesisStatus);
+    } catch (error) {
+      failBatch(activeBatch, activePages, error?.name === 'TimeoutError' ? '请求超时。' : '网络请求失败，请检查连接。');
     } finally {
       state.busy = false;
       render();
@@ -994,14 +1351,18 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
     const question = String(rawQuestion || '').trim().slice(0, 1000);
     if (!question || state.busy) return;
     state.qaDraft = question;
-    const hits = searchCourseEvidence(ensureIndex(), question, 4);
+    const index = ensureIndex();
+    const aiEvidenceMode = index.size === 0 && note.sourceMode === 'outline' && (note.chapters || []).some(isAiChapter);
+    const hits = aiEvidenceMode ? searchAiCourseChapters(note, question, 3) : searchCourseEvidence(index, question, 4);
     state.busy = true;
-    state.current = { question, evidence: hits, answer: '', source: '' };
+    state.current = { question, evidence: hits, evidenceKind: aiEvidenceMode ? 'ai-note' : 'transcript', answer: '', source: '' };
     render();
     if (!hits.length) {
-      state.current.answer = ensureIndex().size === 0
-        ? '当前笔记只有分P目录，没有可引用的课程原文。请补充字幕或课件后再提问。'
-        : buildLocalEvidenceAnswer(question, hits);
+      state.current.answer = aiEvidenceMode
+        ? '基于 AI 预习讲义回答（未核对逐字稿）\n\n当前精编章节中没有检索到足够相关的要点。请换用更具体的知识点名称，或补充字幕/课件后再提问。'
+        : index.size === 0
+          ? '当前笔记只有分P目录，没有可引用的课程原文。请先点击「立即 AI 深度精编本课」或补充字幕/课件后再提问。'
+          : buildLocalEvidenceAnswer(question, hits);
       state.current.source = 'local';
       finishQuestion(question, state.current.answer, 'local', hits);
       state.busy = false;
@@ -1010,7 +1371,7 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
     }
     const llmConfig = hooks.getLlmConfig?.() || null;
     if (!llmConfig) {
-      state.current.answer = buildLocalEvidenceAnswer(question, hits);
+      state.current.answer = aiEvidenceMode ? buildAiEvidenceAnswer(hits) : buildLocalEvidenceAnswer(question, hits);
       state.current.source = 'local';
       finishQuestion(question, state.current.answer, 'local', hits);
       state.busy = false;
@@ -1034,7 +1395,9 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
             { role: 'user', content: item.q },
             { role: 'assistant', content: item.answer },
           ]).flat(),
-          userText: `${question}\n\n只依据参考段落回答，并用 [P1] 等编号引用；如果证据不足，请明确说明，不要补造课程内容。`,
+          userText: aiEvidenceMode
+            ? `${question}\n\n只依据参考段落回答；这些段落是 AI 预习讲义，不是原视频逐字稿。请基于讲义与学科严谨推导回答，用 [P2] 等分P编号引用；不得捏造原视频原话或时间戳，证据不足时明确说明。`
+            : `${question}\n\n只依据参考段落回答，并用 [P1] 等编号引用；如果证据不足，请明确说明，不要补造课程内容。`,
           topic: note.title,
           material: `${note.summary}\n${(note.takeaways || []).join('\n')}`,
           context,
@@ -1058,7 +1421,7 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
       finishQuestion(question, answer, 'model', hits);
     } catch {
       if (controller.signal.aborted && requestController !== controller) return;
-      answer = buildLocalEvidenceAnswer(question, hits);
+      answer = aiEvidenceMode ? buildAiEvidenceAnswer(hits) : buildLocalEvidenceAnswer(question, hits);
       state.current.answer = answer;
       state.current.source = 'local';
       finishQuestion(question, answer, 'local', hits);
@@ -1075,7 +1438,7 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
       q: question,
       answer,
       source,
-      refs: hits.map(hit => ({ ref: hit.ref, ts: hit.ts, startSec: hit.startSec, page: hit.page, heading: hit.heading, chapterId: hit.chapterId, sourceKind: hit.sourceKind, sourceName: hit.sourceName, hasTime: hit.hasTime, needsPageConfirmation: hit.needsPageConfirmation, jumpUrl: hit.jumpUrl })),
+      refs: hits.map(hit => ({ ref: hit.ref, ts: hit.ts, startSec: hit.startSec, page: hit.page, heading: hit.heading, chapterId: hit.chapterId, sourceKind: hit.sourceKind, sourceName: hit.sourceName, hasTime: hit.hasTime, needsPageConfirmation: hit.needsPageConfirmation, jumpUrl: hit.jumpUrl, evidenceKind: hit.evidenceKind })),
       at: Date.now(),
     };
     note = { ...note, qa: [...(note.qa || []), item].slice(-8), updatedAt: Date.now() };
@@ -1085,6 +1448,7 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
   };
 
   const render = () => {
+    if (state.tab !== 'mindmap') mindmapKeyController?.abort();
     container.replaceChildren();
     const root = el('section', undefined, 'course-workspace');
     root.setAttribute('aria-label', '网课研学工作台');
@@ -1109,6 +1473,7 @@ export function mountCourseWorkspace(container, session, hooks = {}, uiState = {
     refresh: render,
     destroy() {
       requestController?.abort();
+      mindmapKeyController?.abort();
       container.replaceChildren();
     },
   };

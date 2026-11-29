@@ -5,6 +5,11 @@ const MAX_SECTIONS = 40;
 const SECTION_WINDOW_SEC = 90;
 const SECTION_TEXT_LIMIT = 280;
 
+export function courseSynthesisLimits(sourceMode, pageCount) {
+  const compact = sourceMode === 'outline' && pageCount <= 4;
+  return { compact, timeoutMs: 90000 };
+}
+
 export function extractBvid(input) {
   const match = String(input || '').match(BVID_RE);
   return match ? match[0] : '';
@@ -422,7 +427,7 @@ export function buildLocalCourseNote({ meta = {}, selectedPages = [], title = ''
       `本集主题：${outlinePartName(group[0].heading)}（时长 ${durationLabel}）`,
       `所属课程：${cleanTitle}${cleanOwner ? ` · UP 主：${cleanOwner}` : ''}`,
       ...(courseDescription && courseDescription !== cleanTitle ? [`课程简介：${courseDescription}`] : []),
-      '研学指引：配好模型点击右上角「AI 深度精编」按本集大纲补全核心公式与易错点，或点击「重新收课」补充字幕/课件获取逐字溯源。',
+      '研学指引：配好模型点击下方「立即 AI 深度精编本课」按分P大纲补全核心公式与易错点，或点击「补充字幕 / 课件」获取逐字溯源。',
     ] : sentences.slice(0, pointLimit).map(item => item.sentence);
     const formulas = sentences.filter(item => /(=|\\frac|\\sum|\\int|\^|≥|≤|→)/.test(item.sentence)).slice(0, 4).map(item => ({
       name: item.section.heading,
@@ -460,7 +465,7 @@ export function buildLocalCourseNote({ meta = {}, selectedPages = [], title = ''
   const glossary = localGlossary(linkedSections);
   const mindmap = {
     topic: cleanTitle,
-    branches: chapters.slice(0, 8).map(chapter => ({
+    branches: chapters.slice(0, 40).map(chapter => ({
       label: chapter.title,
       ts: chapter.ts,
       startSec: chapter.startSec,
